@@ -1,7 +1,7 @@
 cloud.google.com/go v0.26.0/go.mod h1:aQUYkXzVsufM+DwF1aE+0xfcU+56JwCaLick0ClmMTw=
 github.com/BurntSushi/toml v0.3.1/go.mod h1:xHWCNGjB5oqiDr8zfno3MHue2Ht5sIBksp03qcyfWMU=
-github.com/Hedronite/go-tops v0.0.0-20261128195547-cd0bd73f90e3 h1:FXkAooopKegO+QTG9fPsgxFVrTpeZ2oKi9m7jtTLrB4=
-github.com/Hedronite/go-tops v0.0.0-20261128195547-cd0bd73f90e3/go.mod h1:EuBn3rRPwbB7Z7ULAmPtU0L79KTiQ26tgnIAS4t9mPk=
+github.com/Hedronite/go-tops v0.0.0-20261129040633-f6fe6e126e55 h1:4jqRWSB+VH4q+ffvIj9BfjoYF8XHFc2Hoc4XA60fLZM=
+github.com/Hedronite/go-tops v0.0.0-20261129040633-f6fe6e126e55/go.mod h1:EuBn3rRPwbB7Z7ULAmPtU0L79KTiQ26tgnIAS4t9mPk=
 github.com/bitfield/gotestdox v0.2.2 h1:x6RcPAbBbErKLnapz1QeAlf3ospg8efBsedU93CDsnE=
 github.com/bitfield/gotestdox v0.2.2/go.mod h1:D+gwtS0urjBrzguAkTM2wodsTQYFHdpx8eqRJ3N+9pY=
 github.com/census-instrumentation/opencensus-proto v0.2.1/go.mod h1:f6KPmirojxKA12rnyqOA5BBL4O983OfeGPqjHWSTneU=

@@ -5,7 +5,7 @@ go 1.27.4
 tool github.com/Hedronite/go-tops/cmd/gotops
 
 require (
-	github.com/Hedronite/go-tops v0.0.0-20261128195547-cd0bd73f90e3 // indirect
+	github.com/Hedronite/go-tops v0.0.0-20261129040633-f6fe6e126e55 // indirect
 	github.com/bitfield/gotestdox v0.2.2 // indirect
 	github.com/davecgh/go-spew v1.1.1 // indirect
 	github.com/dnephin/pflag v1.0.7 // indirect
