@@ -5,13 +5,42 @@
     "goos": "linux",
     "tags": []
   },
-  "judged_laws": 0,
+  "judged_laws": 16,
   "ledger": {
-    "findings": {
-      "errcheck": {
-        "cmd/vigil/cli.go": 3,
+    "functions": {
+      "github.com/Hedronite/vigil/cmd/vigil.newRoot": 12,
+      "github.com/Hedronite/vigil/internal/config.Config.validate": 26.92336589030804,
+      "github.com/Hedronite/vigil/internal/config.Overlay.validate": 12.144,
+      "github.com/Hedronite/vigil/internal/config.checkAddress": 11.968,
+      "github.com/Hedronite/vigil/internal/httpx.Client.Get": 14.030955718318758,
+      "github.com/Hedronite/vigil/internal/httpx.parseBase": 12,
+      "github.com/Hedronite/vigil/internal/httpx.validPath": 14,
+      "github.com/Hedronite/vigil/internal/promclient.Query": 14.05436837346922
+    },
+    "laws": {
+      "G-08": {
+        "cmd/vigil/serve_test.go": 1,
+        "internal/grafana/grafana_test.go": 2,
+        "internal/httpx/httpx_test.go": 1,
+        "internal/httpx/registry_test.go": 1,
+        "internal/promclient/promclient_test.go": 1,
+        "internal/server/prune_test.go": 5,
+        "internal/server/server_test.go": 2,
+        "internal/sources/sources_test.go": 1
+      },
+      "G-11": {
+        "cmd/vigil/cli.go": 7,
+        "internal/exitcode/error_test.go": 1,
+        "internal/httpx/httpx_test.go": 1,
+        "internal/schematest/contract_test.go": 2,
+        "internal/server/server_test.go": 2,
+        "internal/server/token_test.go": 6,
+        "internal/signals/decode.go": 1,
+        "internal/simplexdoc/decode_test.go": 1
+      },
+      "G-12": {
+        "cmd/vigil/cli.go": 1,
         "cmd/vigil/main_test.go": 4,
-        "cmd/vigil/nolistener_test.go": 1,
         "cmd/vigil/wire_grafana_test.go": 2,
         "cmd/vigil/wire_test.go": 3,
         "internal/config/config_test.go": 3,
@@ -24,17 +53,69 @@
         "internal/render/render_test.go": 10,
         "internal/schematest/schematest_test.go": 8,
         "internal/sources/sources_test.go": 2
+      },
+      "G-16": {
+        "cmd/vigil/cli.go": 1,
+        "cmd/vigil/serve_signals_test.go": 1,
+        "cmd/vigil/serve_test.go": 5,
+        "cmd/vigil/serve_testimony_test.go": 2,
+        "internal/schematest/schematest_test.go": 1,
+        "internal/server/prune_test.go": 2,
+        "internal/server/server.go": 2,
+        "internal/server/server_test.go": 7,
+        "internal/server/signals_test.go": 6,
+        "internal/server/testimony_test.go": 2
+      },
+      "G-17": {
+        "internal/server/server.go": 1
+      },
+      "G-19": {
+        "internal/httpx/httpx.go": 2
       }
-    },
-    "functions": {
-      "github.com/Hedronite/vigil/cmd/vigil.newRoot": 14,
-      "github.com/Hedronite/vigil/internal/config.Config.validate": 41.88184531464335,
-      "github.com/Hedronite/vigil/internal/config.Overlay.validate": 12.144,
-      "github.com/Hedronite/vigil/internal/config.checkAddress": 11.968,
-      "github.com/Hedronite/vigil/internal/httpx.Client.Get": 14.030955718318758,
-      "github.com/Hedronite/vigil/internal/httpx.parseBase": 12,
-      "github.com/Hedronite/vigil/internal/httpx.validPath": 14,
-      "github.com/Hedronite/vigil/internal/promclient.Query": 23.085848234410218
     }
-  }
+  },
+  "regressions": [
+    {"from": null, "key": "G-08:cmd/vigil/serve_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 1},
+    {"from": null, "key": "G-08:internal/grafana/grafana_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 2},
+    {"from": null, "key": "G-08:internal/httpx/httpx_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 1},
+    {"from": null, "key": "G-08:internal/httpx/registry_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 1},
+    {"from": null, "key": "G-08:internal/promclient/promclient_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 1},
+    {"from": null, "key": "G-08:internal/server/prune_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 5},
+    {"from": null, "key": "G-08:internal/server/server_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 2},
+    {"from": null, "key": "G-08:internal/sources/sources_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 1},
+    {"from": null, "key": "G-11:cmd/vigil/cli.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 7},
+    {"from": null, "key": "G-11:internal/exitcode/error_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 1},
+    {"from": null, "key": "G-11:internal/httpx/httpx_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 1},
+    {"from": null, "key": "G-11:internal/schematest/contract_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 2},
+    {"from": null, "key": "G-11:internal/server/server_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 2},
+    {"from": null, "key": "G-11:internal/server/token_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 6},
+    {"from": null, "key": "G-11:internal/signals/decode.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 1},
+    {"from": null, "key": "G-11:internal/simplexdoc/decode_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 1},
+    {"from": null, "key": "G-12:cmd/vigil/cli.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 1},
+    {"from": null, "key": "G-12:cmd/vigil/main_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 4},
+    {"from": null, "key": "G-12:cmd/vigil/wire_grafana_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 2},
+    {"from": null, "key": "G-12:cmd/vigil/wire_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 3},
+    {"from": null, "key": "G-12:internal/config/config_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 3},
+    {"from": null, "key": "G-12:internal/exitcode/error_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 1},
+    {"from": null, "key": "G-12:internal/exitcode/exitcode_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 1},
+    {"from": null, "key": "G-12:internal/exitcode/semantics_names_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 1},
+    {"from": null, "key": "G-12:internal/grafana/grafana_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 4},
+    {"from": null, "key": "G-12:internal/httpx/httpx_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 15},
+    {"from": null, "key": "G-12:internal/promclient/promclient_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 6},
+    {"from": null, "key": "G-12:internal/render/render_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 10},
+    {"from": null, "key": "G-12:internal/schematest/schematest_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 8},
+    {"from": null, "key": "G-12:internal/sources/sources_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 2},
+    {"from": null, "key": "G-16:cmd/vigil/cli.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 1},
+    {"from": null, "key": "G-16:cmd/vigil/serve_signals_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 1},
+    {"from": null, "key": "G-16:cmd/vigil/serve_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 5},
+    {"from": null, "key": "G-16:cmd/vigil/serve_testimony_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 2},
+    {"from": null, "key": "G-16:internal/schematest/schematest_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 1},
+    {"from": null, "key": "G-16:internal/server/prune_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 2},
+    {"from": null, "key": "G-16:internal/server/server.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 2},
+    {"from": null, "key": "G-16:internal/server/server_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 7},
+    {"from": null, "key": "G-16:internal/server/signals_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 6},
+    {"from": null, "key": "G-16:internal/server/testimony_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 2},
+    {"from": null, "key": "G-17:internal/server/server.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 1},
+    {"from": null, "key": "G-19:internal/httpx/httpx.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 2}
+  ]
 }
