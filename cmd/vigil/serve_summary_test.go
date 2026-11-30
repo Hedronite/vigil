@@ -49,14 +49,14 @@ func TestPushAuthorityServeReadsTestimonyStore(t *testing.T) {
 	st := server.NewState()
 	body := []byte(vendoredDoc(t, "green"))
 	now := time.Date(2026, 11, 13, 18, 0, 0, 0, time.UTC)
-	doc, code, _ := server.DecodeTestimonyBody(body)
-	if code != "" || doc == nil {
+	generated, code, _ := server.DecodeTestimonyBody("simplex", body)
+	if code != "" || generated.IsZero() {
 		t.Fatal("decode green")
 	}
-	if _, err := store.Accept("simplex", body, doc, st, now); err != nil {
+	if _, err := store.Accept("simplex", body, generated, st, now); err != nil {
 		t.Fatal(err)
 	}
-	auth, err := pushAuthorityServe(
+	auth, _, err := pushAuthorityServe(
 		context.Background(),
 		&config.Freshness{StaleAfter: "120s"},
 		config.Authority{ID: "simplex", Via: "push"},
@@ -68,7 +68,7 @@ func TestPushAuthorityServeReadsTestimonyStore(t *testing.T) {
 }
 
 func TestPushAuthorityServeNilTestimonyUnavailable(t *testing.T) {
-	auth, err := pushAuthorityServe(
+	auth, _, err := pushAuthorityServe(
 		context.Background(),
 		&config.Freshness{StaleAfter: "120s"},
 		config.Authority{ID: "simplex", Via: "push"},
@@ -79,15 +79,40 @@ func TestPushAuthorityServeNilTestimonyUnavailable(t *testing.T) {
 	}
 }
 
-func TestPushAuthorityAugurPushStaysUnavailable(t *testing.T) {
-	auth, err := pushAuthorityServe(
+func TestPushAuthorityAugurPushWithoutTestimonyIsUnavailable(t *testing.T) {
+	auth, block, err := pushAuthorityServe(
 		context.Background(),
 		&config.Freshness{StaleAfter: "120s"},
 		config.Authority{ID: "augur", Via: "push"},
 		server.NewState(), server.NewTestimonyStore(), generated,
 	)
-	if err != nil || auth.DetailCode != reasons.SourceUnavailable {
-		t.Fatalf("auth = %+v", auth)
+	if err != nil || auth.DetailCode != reasons.SourceUnavailable || block != nil {
+		t.Fatalf("auth = %+v block = %s err %v", auth, block, err)
+	}
+}
+
+// TestPushAuthorityAugurReadsTheStore: a document the route accepted is what
+// the summary reads, through the same freshness rules as any authority.
+func TestPushAuthorityAugurReadsTheStore(t *testing.T) {
+	store := server.NewTestimonyStore()
+	st := server.NewState()
+	now := time.Date(2026, 11, 13, 18, 0, 0, 0, time.UTC)
+	body := []byte(freshAugur(t, "red-escalated", now))
+	generatedAt, code, _ := server.DecodeTestimonyBody("augur", body)
+	if code != "" {
+		t.Fatalf("decode: %s", code)
+	}
+	if _, err := store.Accept("augur", body, generatedAt, st, now); err != nil {
+		t.Fatal(err)
+	}
+	auth, block, err := pushAuthorityServe(
+		context.Background(),
+		&config.Freshness{StaleAfter: "120s"},
+		config.Authority{ID: "augur", Via: "push"},
+		st, store, now,
+	)
+	if err != nil || auth.Document == nil || auth.Document.Severity != "RED" || len(block) == 0 {
+		t.Fatalf("auth = %+v block = %s err %v", auth, block, err)
 	}
 }
 

@@ -12,7 +12,6 @@ import (
 
 	"github.com/Hedronite/vigil/internal/config"
 	"github.com/Hedronite/vigil/internal/signals"
-	"github.com/Hedronite/vigil/internal/simplexdoc"
 	"github.com/Hedronite/vigil/internal/summary"
 )
 
@@ -132,7 +131,7 @@ func routes(opts Options) http.Handler {
 }
 
 func (o Options) needsTestimonyToken() bool {
-	return o.Config != nil && pushAuthorityConfigured(o.Config, simplexdoc.Source)
+	return anyPushAuthority(o.Config)
 }
 
 func allowGET(next http.Handler) http.Handler {

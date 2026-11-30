@@ -6,7 +6,7 @@ document, `vigil.summary/v0`, that a person, an agent or Facet can read without
 knowing where anything lives. Today it builds that document from Simplex and
 Augur on the command line. V3 also serves it over HTTP on a loopback listener (`vigil serve`).
 
-What Vigil does today (V1 and V2):
+What Vigil does today (V1, V2, V3 and V5a):
 
 - Queries named **backends** (Prometheus, Grafana) through names in its
   config (`prom targets`, `prom query`, `grafana health`, `sources`). No
@@ -19,25 +19,27 @@ What Vigil does today (V1 and V2):
 - Reads **Augur** as a second authority: its verdict contributes an entry, a
   source row and the `augur{}` block. The block is data; it never changes
   `overall` or `hosts[]`, which stays Simplex's.
+- Serves the summary on a loopback listener (`vigil serve`) with read routes,
+  authenticated **signals** (`POST /v0/signals`) and **testimony push** for
+  Simplex and Augur (`POST /v0/testimony/{source}` with the testimony token).
+  Signals are information, never a verdict.
 
-Planned (not yet shipped):
-
-- **V3 (shipped):** `vigil serve` on loopback exposes read routes, authenticated
-  **signals** (`POST /v0/signals`) and **testimony push** for Simplex
-  (`POST /v0/testimony/simplex` with the testimony token). Signals are
-  information, never a verdict. Binding on production hosts outside loopback
-  still needs its own go-ahead.
+V5a is shipped: Augur's contract is vendored and frozen into `augur{}`,
+`vigil simplex summary` and `serve` read an Augur file authority, and the
+testimony route accepts Augur's verdict, so a pushed verdict reaches the
+summary with its block. What is not shipped is the live bind on the
+production host: it needs its own go-ahead.
 
 What Vigil does not do: it is not a prober (it never dials a host), it offers
 no free-form PromQL, it has no web UI (Grafana stays the deep-metrics UI,
 Facet is the chrome), and it never computes severity from raw data.
 
-The planned shape. Today the named backend queries exist, and so does the path
-from Simplex to a summary; the rest arrives later:
+The shape. The named backend queries, both authority readers and the listener
+exist; Cubit and Scry's informational blocks arrive later:
 
 ```
-Simplex ──verdict document (file)──────▶            ──vigil.summary/v0 (pull, read token)──▶ Facet
-Augur   ──verdict document (file)──────▶  Vigil  ◀──vigil.signal/v0 (POST, write token)─────
+Simplex ──verdict document (file or push)──▶         ──vigil.summary/v0 (pull, read token)──▶ Facet
+Augur   ──verdict document (file or push)──▶  Vigil  ◀──vigil.signal/v0 (POST, write token)─────
 prom (lab) · grafana (lab) ──named──▶          Cubit / Scry ──▶ informational blocks
 ```
 

@@ -283,7 +283,7 @@ Routes on `vigil serve`:
 | `/v0/hosts`, `/v0/hosts/{id}` | GET | read token |
 | `/v0/sources` | GET | read token (the authority rows of `vigil.summary/v0`, not a live backend probe) |
 | `/v0/signals` | GET, POST | read token for GET; signal token for POST |
-| `/v0/testimony/{source}` | POST | testimony token only (`simplex` + `via: push` in V3) |
+| `/v0/testimony/{source}` | POST | testimony token only (an authority with `via: push`: `simplex` or `augur`) |
 
 `GET /v0/summary` returns the same bytes as `vigil simplex summary --json` for
 the same config, overlay check, and clock. `GET /v0/hosts` returns the
@@ -293,9 +293,9 @@ the same config, overlay check, and clock. `GET /v0/hosts` returns the
 `GET /v0/signals` returns the live in-memory signals (read token).
 `POST /v0/signals` accepts a `vigil.signal/v0` body up to 4 KiB (signal token
 only; the read token on POST yields the same 401 as a missing credential).
-`POST /v0/testimony/{source}` accepts a Simplex witness document up to 4 MiB
-with the testimony token when the authority is `simplex` and `via: push`; success
-is **202** with `vigil.receipt/v0`. The read token is required on every other
+`POST /v0/testimony/{source}` accepts a witness document up to 4 MiB with the
+testimony token when the authority is configured `via: push` (`simplex` or
+`augur`); success is **202** with `vigil.receipt/v0`. The read token is required on every other
 `/v0/*` route on any bind. Missing and wrong
 credentials get byte-identical 401 bodies with no `WWW-Authenticate` header:
 

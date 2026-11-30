@@ -116,15 +116,15 @@ A `vigil.signal/v0` is ephemeral and arrives only by authenticated `POST /v0/sig
 
 ## 9. Testimony (push)
 
-`POST /v0/testimony/{source}` accepts a witness document with the **testimony token only**. The read token, the signal token, a missing credential and a wrong credential all get the byte-identical G2 401. The path `{source}` must name a configured authority with `via: push` **and** be `simplex` in V3; every other source (`augur`, `cubit`, `scry`), an unconfigured name, or a `via: file` authority gets **404** `unknown_source` with the same error body.
+`POST /v0/testimony/{source}` accepts a witness document with the **testimony token only**. The read token, the signal token, a missing credential and a wrong credential all get the byte-identical G2 401. The path `{source}` must name a configured authority with `via: push`: `simplex` or `augur`. Every other source (`cubit`, `scry`), an unconfigured name, or a `via: file` authority gets **404** `unknown_source` with the same error body.
 
-The body is capped at **4 MiB** before decode (`simplexdoc.MaxBytes`); over the cap is **413** `body_cap`. Decode is strict (`simplexdoc.Decode`); an unknown major is **400** `schema_major`, a malformed body is **400** `source_unavailable`. Refusals leave the in-memory store unchanged.
+The body is capped at **4 MiB** before decode (`server.MaxTestimonyBytes`); over the cap is **413** `body_cap`. Decode is strict and uses the source's own reader (`simplexdoc.Decode`, `augurdoc.Decode`); an unknown major is **400** `schema_major`, and a malformed body, or one the vendored schema refuses, is **400** `source_unavailable`. Refusals leave the in-memory store unchanged.
 
 On accept, `received_at` is the server clock at sighting (injectable in tests). A producer `generated_at` in the future buys no extra life: freshness rules in section 10 are unchanged. The store is in-memory, newest-wins per source, keyed by `generated_at`. The same `generated_at` with the same body is **idempotent** (202, same receipt). An older `generated_at`, or the same `generated_at` with a different body, is **409** `stale_testimony` and does not overwrite. Success is **202** with `vigil.receipt/v0` (`apiVersion`, `source`, `generated_at`, `received_at`).
 
-While `vigil serve` runs, a `via: push` Simplex authority is read from that store. With no testimony yet the authority is `unavailable` with `source_unavailable`. Stored testimony ages to stale by the usual rules; declaration drift uses the grace window opened at process start (section 21). A one-shot `vigil simplex summary` never opens the listener and still reports push authorities `unavailable`.
+While `vigil serve` runs, a `via: push` authority is read from that store: Simplex's probe document or Augur's verdict, through the same freshness rules, with the block projected from it. With no testimony yet the authority is `unavailable` with `source_unavailable`. Stored testimony ages to stale by the usual rules; declaration drift uses the grace window opened at process start (section 21). A one-shot `vigil simplex summary` never opens the listener and still reports push authorities `unavailable`.
 
-Tests: `internal/server/testimony_test.go`, `cmd/vigil/serve_testimony_test.go`.
+Tests: `internal/server/testimony_test.go`, `internal/server/testimony_augur_test.go`, `cmd/vigil/serve_testimony_test.go`, `cmd/vigil/serve_augur_test.go`.
 
 ## 10. Transports and freshness
 

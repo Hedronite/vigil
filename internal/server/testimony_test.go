@@ -61,7 +61,7 @@ func postTestimonyHTTP(t *testing.T, opts Options, source, token string, body []
 	return rec
 }
 
-func TestPushAuthorityConfiguredNilAndNonSimplex(t *testing.T) {
+func TestPushAuthorityConfigured(t *testing.T) {
 	if pushAuthorityConfigured(nil, "simplex") {
 		t.Fatal("nil config")
 	}
@@ -70,7 +70,18 @@ func TestPushAuthorityConfiguredNilAndNonSimplex(t *testing.T) {
 		t.Fatal("want push simplex")
 	}
 	if pushAuthorityConfigured(cfg, "augur") {
-		t.Fatal("augur path not push route")
+		t.Fatal("an unconfigured source is not a route")
+	}
+	both := &config.Config{Authorities: []config.Authority{
+		{ID: "simplex", Via: "push"}, {ID: "augur", Via: "push"}, {ID: "scry", Via: "file", PathRef: "env:X"},
+	}}
+	for source, want := range map[string]bool{"simplex": true, "augur": true, "scry": false, "cubit": false} {
+		if got := pushAuthorityConfigured(both, source); got != want {
+			t.Errorf("%s: %v, want %v", source, got, want)
+		}
+	}
+	if !anyPushAuthority(both) || anyPushAuthority(nil) {
+		t.Error("anyPushAuthority")
 	}
 }
 
@@ -201,12 +212,12 @@ func TestTestimonyStoreAcceptUnit(t *testing.T) {
 	st := NewState()
 	store := NewTestimonyStore()
 	body := greenDoc(t)
-	doc, code, status := DecodeTestimonyBody(body)
+	generated, code, status := DecodeTestimonyBody("simplex", body)
 	if status != 0 {
 		t.Fatalf("decode %s status %d", code, status)
 	}
 	now := time.Date(2026, 11, 13, 18, 0, 0, 0, time.UTC)
-	if _, err := store.Accept("simplex", body, doc, st, now); err != nil {
+	if _, err := store.Accept("simplex", body, generated, st, now); err != nil {
 		t.Fatal(err)
 	}
 	obs, err := store.Observation("simplex", st, now)
