@@ -2,6 +2,7 @@ package summary_test
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Hedronite/vigil/internal/augurdoc"
+	"github.com/Hedronite/vigil/internal/reasons"
 	"github.com/Hedronite/vigil/internal/summary"
 )
 
@@ -27,6 +29,46 @@ func augurCaseAt(t *testing.T, name string, at time.Time) (summary.Authority, js
 	}
 	doc.GeneratedAt = at
 	return summary.FromAugur(&augurdoc.Observation{Document: doc, ReceivedAt: at}, nil, 120*time.Second)
+}
+
+// TestFromAugurRefusals: every answer without a document gives an unavailable
+// authority with the right detail code and no block, and a document beside an
+// error is not trusted.
+func TestFromAugurRefusals(t *testing.T) {
+	refused := &augurdoc.UnavailableError{DetailCode: reasons.SchemaMajor, Cause: errors.New("major")}
+	good := &augurdoc.Observation{Document: mustDocument(t, "green-watchdog-only"), ReceivedAt: clock}
+	for name, tc := range map[string]struct {
+		seen *augurdoc.Observation
+		err  error
+		code string
+	}{
+		"a reader's refusal":      {seen: nil, err: refused, code: reasons.SchemaMajor},
+		"a plain error":           {seen: nil, err: errors.New("boom"), code: reasons.SourceUnavailable},
+		"no observation":          {seen: nil, err: nil, code: reasons.SourceUnavailable},
+		"an empty observation":    {seen: &augurdoc.Observation{}, err: nil, code: reasons.SourceUnavailable},
+		"a document and an error": {seen: good, err: errors.New("boom"), code: reasons.SourceUnavailable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			authority, block := summary.FromAugur(tc.seen, tc.err, 120*time.Second)
+			if authority.Document != nil || block != nil || authority.DetailCode != tc.code {
+				t.Errorf("authority = %+v block = %s, want %s and no document", authority, block, tc.code)
+			}
+		})
+	}
+}
+
+// mustDocument decodes one vendored case, for a caller that wants a document.
+func mustDocument(t *testing.T, name string) *augurdoc.Document {
+	t.Helper()
+	body, err := os.ReadFile(filepath.Join(repoRoot(t), "testdata", "augur", name, "verdict.json"))
+	if err != nil {
+		t.Fatalf("read %s: %v", name, err)
+	}
+	doc, err := augurdoc.Decode(body)
+	if err != nil {
+		t.Fatalf("decode %s: %v", name, err)
+	}
+	return doc
 }
 
 // augurCases is every vendored case, found rather than listed.
