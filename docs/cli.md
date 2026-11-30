@@ -203,8 +203,10 @@ What it evaluates in V2:
   authority that is absent, unreadable, undecodable or on an unknown major
   is reported `unavailable` (`source_unavailable` or `schema_major`) and
   `overall` is at least YELLOW. A `via: push` authority is read only while
-  `serve` runs, so a one-shot run reports it `unavailable`. Backends and
-  informational sources add no rows.
+  `serve` runs, so a one-shot run reports it `unavailable`. Backends add no
+  rows. A configured `sources[]` entry with id `scry` adds one row of that
+  kind and the `scry{}` block, and never a verdict: `vigil sources` stays
+  backends-only.
 - Augur's `augur{}` block is the projection of its verdict: the count
   partition over every alert, the raising alerts (RED first, then oldest,
   then host and name, at most 50) and `omitted`. It is data only: it never
@@ -213,6 +215,11 @@ What it evaluates in V2:
   `freshness.stale_after`) and its own `valid_for`; `freshness.skew_budget`
   bounds the clock difference. `received_at` is the file's modification time,
   never later than now.
+- A Scry source follows the same rules. Its row reads `ok` while the file is
+  current, `stale` with `source_stale` past `eff_valid_for` or `clock_skew`
+  when it leads the clock, and `unavailable` when the file is missing or
+  refused or when a current document observed nothing. Whatever it says,
+  `overall`, `verdicts[]`, `hosts[]` and the exit code do not move.
 - Declaration drift compares the document with the config's `declaration`. A
   one-shot run keeps no record of when that changed, so there is no grace
   window: `in_grace` is false and `declaration_grace_s` has no effect here.

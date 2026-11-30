@@ -39,7 +39,7 @@ These never change `overall`, the chip colour, or the exit code, and their statu
 
 | Source | What it adds | Fixture |
 | --- | --- | --- |
-| Scry | `scry{}` carries counts and reasons (no node names, no server details). `observed:false` has no severity and makes the source `unavailable`. Scry is not an authority, so this never triggers the missing-authority cap. | `scry-unobserved` |
+| Scry | One `sources[]` row and the `scry{}` block from the cluster's status file: counts and reasons only, no node names, no server details. A row is `ok` while the document is current, `stale` past `eff_valid_for` (`source_stale`) or when it leads the clock beyond `skew_budget` (`clock_skew`), and `unavailable` when the file is missing or refused (`source_unavailable`, or `schema_major` on an unknown major) or when a current document observed nothing. Scry is not an authority: it never enters `verdicts[]`, never triggers the missing-authority cap, and never changes `overall`, `hosts[]` or the exit code. | `scry-green`, `scry-red`, `scry-stale`, `scry-unobserved`, `scry-unobserved-fresh` |
 | Cubit | `cubit{}` is informational disk data. | (reserved block) |
 | Grafana | A source. Down means `sources[]` shows it down and nothing else moves. | `grafana-down` |
 | Prometheus | Named queries and targets for the CLI. Not an input to `overall`. | n/a |
@@ -133,7 +133,7 @@ Tests: `internal/server/testimony_test.go`, `internal/server/testimony_augur_tes
 - `received_at` is Vigil's own clock when it first saw a document with a new pair of `generated_at` and body digest; a file that does not change keeps it and ages. A one-shot read has no memory, so it takes the file's modification time, never later than now.
 - A document is fresh only while both hold: `now - received_at <= eff_valid_for` and `now - generated_at <= eff_valid_for + skew_budget`. `eff_valid_for` is the smaller of the document's `valid_for` and `stale_after`, or `stale_after` when the document has no `valid_for`. Configuration can shorten a producer's promise and never extend it, and a producer clock that runs ahead buys no extra life.
 - `clock_skew` is reported for a source when `received_at` and `generated_at` differ, in either direction, by more than `freshness.skew_budget` (default 10s). It is information: it never makes a stale document fresh and never colours `overall` by itself. It rides in that authority's `verdicts[].reasons`; a source row with state `ok` has no `detail_code`, so the row shows it only as the gap between `observed_at` and `received_at`.
-- Simplex, Augur and Scry all arrive this way. Vigil stays exec-free and holds no cluster credentials.
+- Simplex, Augur and Scry all arrive this way. A configured `sources[]` entry with id `scry` is read from its `path_ref` on every summary, and its row follows the same freshness rules as an authority's; `vigil serve` remembers its sighting the same way. Vigil stays exec-free and holds no cluster credentials.
 - The Simplex writer publishes its document on every exit that carries a verdict or a blind vantage: 0, 1, 2 and 5. It never writes on 3 (configuration error) or 4 (I/O error); with no file there is nothing to read, so Vigil reports that authority `unavailable`. The vendored Simplex fixtures show it: `testdata/simplex/config-error` (exit 3) and `testdata/simplex/io-error` (exit 4) hold an `exit` file and no document; every other case holds both.
 - The writer of record is `simplex serve --out PATH`, which rewrites the file every interval (default 30s, well inside Vigil's 120s `stale_after`). The fallback is a timer that runs `simplex check --json --out PATH`.
 - Prometheus and Grafana are queried live and have no freshness bound; their state is `ok` or unreachable.
@@ -150,7 +150,7 @@ The `augur` property is the one narrowing v0 announced, and it is now frozen: at
 - Vigil reading an authority document on an unknown major treats that authority as `unavailable`: severity null, reason `authority_unavailable`, `detail_code` `schema_major`. The caps in section 1 then apply. Fixture: `schema-major-mismatch`.
 - A consumer of `vigil.summary` (Facet, an agent) refuses a summary on an unknown major instead of guessing at its fields.
 - The Vigil schemas under `schema/` are the contract: `vigil.summary`, `vigil.signal`, `vigil.receipt`, `vigil.error`, `vigil.config`, `vigil.overlay`, `vigil.sources`, `vigil.targets`, `vigil.query`, `vigil.health` and `vigil.validate`, each at `v0`. `simplex.probe.v0.schema.json`, `augur.verdict.v0.schema.json`, `augur.vigil-block.v0.schema.json` and `scry.status.v0.schema.json` beside them are vendored copies of Simplex's, Augur's and Scry's own contracts, not Vigil documents: `scripts/check-vendor.sh` holds each to its `SOURCE` and to the bytes at the pinned upstream commit. A conformance test validates every fixture against them, and the binary never runs the schema validator.
-- Two pairs are held together by the schemas. A health document or a source row with state `ok` has no `detail_code` (absent or null), and an `unavailable` one names a code; a `stale` row may name `source_stale` or nothing. Every slug in a Vigil document starts with a letter, as in config and on the command line. Tests: `internal/schematest` `TestHealthStateDetailCoupling`, `TestSourceStateDetailCoupling`, `TestVerdictStateSeverityCoupling` and `TestDocumentSlugsStartWithALetter`.
+- Two pairs are held together by the schemas. A health document or a source row with state `ok` has no `detail_code` (absent or null), and an `unavailable` one names a code; a `stale` row names `source_stale` or `clock_skew` (section 10), because a row is stale for its age or for a clock that leads. Every slug in a Vigil document starts with a letter, as in config and on the command line. Tests: `internal/schematest` `TestHealthStateDetailCoupling`, `TestSourceStateDetailCoupling`, `TestVerdictStateSeverityCoupling` and `TestDocumentSlugsStartWithALetter`.
 
 ## 12. Configuration
 
@@ -295,10 +295,14 @@ Tests: `internal/sources` `TestSourcesRows` (both healthy, a backend down as a r
 | `vantage-blind` | RED | 2 |
 | `schema-major-mismatch` | YELLOW | 1 |
 | `grafana-down` | GREEN | 0 |
+| `scry-green` | GREEN | 0 |
+| `scry-red` | GREEN | 0 |
+| `scry-stale` | GREEN | 0 |
 | `scry-unobserved` | GREEN | 0 |
+| `scry-unobserved-fresh` | GREEN | 0 |
 | `signal-present` | GREEN | 0 |
 
-The last four are built on `simplex-green` and prove that Grafana, Scry, a signal and an Augur block leave `overall` where it was. `augur-unmapped-alert` and `augur-blind-unreachable` are the two-authorship shapes: a fresh YELLOW beside a GREEN Simplex, and a fresh RED `observability_blind` that still reads `ok` (section 1).
+The last eight are built on `simplex-green` and prove that Grafana, a signal, an Augur block and every Scry state leave `overall` where it was. The Scry goldens cover the four shapes a source row takes: `ok` with a filled block (`scry-green`, `scry-red`), `stale` with `source_stale` (`scry-stale`), `unavailable` from a missing file (`scry-unobserved`, byte-identical since V3) and `unavailable` from a current file that observed nothing (`scry-unobserved-fresh`, whose published reason stays in the block). `augur-unmapped-alert` and `augur-blind-unreachable` are the two-authorship shapes: a fresh YELLOW beside a GREEN Simplex, and a fresh RED `observability_blind` that still reads `ok` (section 1).
 
 `schema-major-mismatch`: the Simplex verdict is `unavailable` with severity null, `observed_at` null and reason `authority_unavailable`; its `sources[]` entry has `detail_code` `schema_major`; Augur is `ok` GREEN beside it; `overall` is YELLOW.
 

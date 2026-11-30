@@ -15,6 +15,7 @@ import (
 	"github.com/Hedronite/vigil/internal/exitcode"
 	"github.com/Hedronite/vigil/internal/reasons"
 	"github.com/Hedronite/vigil/internal/render"
+	"github.com/Hedronite/vigil/internal/scrydoc"
 	"github.com/Hedronite/vigil/internal/simplexdoc"
 	"github.com/Hedronite/vigil/internal/summary"
 )
@@ -116,7 +117,37 @@ func buildSummary(ctx context.Context, cfg *config.Config, now time.Time) (*summ
 			in.Augur = block
 		}
 	}
+	for _, configured := range cfg.Sources {
+		if configured.ID != scrydoc.Source {
+			// A source with no reader adds nothing at all. A Cubit row is V5b
+			// work, so configuring one today leaves the document as it was.
+			continue
+		}
+		row, block, err := readSource(ctx, cfg.Freshness, configured, skew, now)
+		if err != nil {
+			return nil, err
+		}
+		in.Sources = append(in.Sources, row)
+		if block != nil {
+			in.Scry = block
+		}
+	}
 	return summary.Combine(in, now), nil
+}
+
+// readSource is what one configured Scry source contributes: its row and its
+// block. No source can colour a verdict.
+func readSource(ctx context.Context, f *config.Freshness, configured config.Source, skew time.Duration, now time.Time) (summary.Source, json.RawMessage, error) {
+	staleAfter, err := duration(f.StaleAfter)
+	if err != nil {
+		return summary.Source{}, nil, err
+	}
+	seen, readErr := scrydoc.Read(ctx, configured.PathRef, now)
+	if err := interrupted(readErr); err != nil {
+		return summary.Source{}, nil, err
+	}
+	row, block := summary.FromScry(seen, readErr, staleAfter, skew, now)
+	return row, block, nil
 }
 
 // readAuthority is what one configured authority contributes: its entry, its
@@ -159,7 +190,8 @@ func interrupted(err error) error {
 	}
 	var simplexRefused *simplexdoc.UnavailableError
 	var augurRefused *augurdoc.UnavailableError
-	if errors.As(err, &simplexRefused) || errors.As(err, &augurRefused) {
+	var scryRefused *scrydoc.UnavailableError
+	if errors.As(err, &simplexRefused) || errors.As(err, &augurRefused) || errors.As(err, &scryRefused) {
 		return nil
 	}
 	return exitcode.Newf(exitcode.Unavailable, "interrupted", "the command was interrupted before a verdict")

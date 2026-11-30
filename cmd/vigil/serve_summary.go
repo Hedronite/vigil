@@ -10,6 +10,7 @@ import (
 	"github.com/Hedronite/vigil/internal/config"
 	"github.com/Hedronite/vigil/internal/exitcode"
 	"github.com/Hedronite/vigil/internal/reasons"
+	"github.com/Hedronite/vigil/internal/scrydoc"
 	"github.com/Hedronite/vigil/internal/server"
 	"github.com/Hedronite/vigil/internal/simplexdoc"
 	"github.com/Hedronite/vigil/internal/summary"
@@ -37,7 +38,53 @@ func serveSummary(ctx context.Context, cfg *config.Config, st *server.State, tes
 			in.Augur = block
 		}
 	}
+	for _, configured := range cfg.Sources {
+		if configured.ID != scrydoc.Source {
+			// A source with no reader adds nothing at all, as in the one-shot
+			// command.
+			continue
+		}
+		row, block, err := scrySourceServe(ctx, cfg.Freshness, configured, st, skew, now)
+		if err != nil {
+			return nil, err
+		}
+		in.Sources = append(in.Sources, row)
+		if block != nil {
+			in.Scry = block
+		}
+	}
 	return summary.Combine(in, now), nil
+}
+
+// scrySourceServe reads an informational source's file with serve memory: the
+// sighting is remembered per generated_at and body digest, as for a file
+// authority.
+func scrySourceServe(ctx context.Context, f *config.Freshness, configured config.Source, st *server.State, skew time.Duration, now time.Time) (summary.Source, json.RawMessage, error) {
+	staleAfter, err := duration(f.StaleAfter)
+	if err != nil {
+		return summary.Source{}, nil, err
+	}
+	path, err := scrydoc.ResolvePath(configured.PathRef)
+	if err != nil {
+		row, block := summary.FromScry(nil, err, staleAfter, skew, now)
+		return row, block, nil
+	}
+	body, modified, err := scrydoc.ReadFile(ctx, path)
+	if err := interrupted(err); err != nil {
+		return summary.Source{}, nil, err
+	}
+	if err != nil {
+		row, block := summary.FromScry(nil, err, staleAfter, skew, now)
+		return row, block, nil
+	}
+	doc, err := scrydoc.Decode(body)
+	if err != nil {
+		row, block := summary.FromScry(nil, err, staleAfter, skew, now)
+		return row, block, nil
+	}
+	received := st.ReceivedAt(configured.ID, doc.GeneratedAt, body, scrydoc.ReceivedAt(modified, now))
+	row, block := summary.FromScry(&scrydoc.Observation{Document: doc, ReceivedAt: received}, nil, staleAfter, skew, now)
+	return row, block, nil
 }
 
 func readAuthorityServe(ctx context.Context, f *config.Freshness, configured config.Authority, st *server.State, testimony *server.TestimonyStore, now time.Time) (summary.Authority, json.RawMessage, error) {

@@ -19,28 +19,32 @@ What Vigil does today (V1, V2, V3 and V5a):
 - Reads **Augur** as a second authority: its verdict contributes an entry, a
   source row and the `augur{}` block. The block is data; it never changes
   `overall` or `hosts[]`, which stays Simplex's.
+- Reads **Scry** as an informational source: one `sources[]` row and the
+  `scry{}` block, counts and reasons only. It never enters `verdicts[]` and
+  never changes `overall`, `hosts[]` or the exit code.
 - Serves the summary on a loopback listener (`vigil serve`) with read routes,
   authenticated **signals** (`POST /v0/signals`) and **testimony push** for
   Simplex and Augur (`POST /v0/testimony/{source}` with the testimony token).
   Signals are information, never a verdict.
 
-V5a is shipped: Augur's contract is vendored and frozen into `augur{}`,
-`vigil simplex summary` and `serve` read an Augur file authority, and the
-testimony route accepts Augur's verdict, so a pushed verdict reaches the
-summary with its block. What is not shipped is the live bind on the
-production host: it needs its own go-ahead.
+V5a and V5c are shipped: Augur's contract is vendored and frozen into
+`augur{}`, the testimony route accepts Augur's verdict, and Scry's status
+document fills one source row and the frozen `scry{}` block. `vigil simplex
+summary` and `serve` read all three. What is not shipped is the live bind on
+the production host, which needs its own go-ahead, and the Cubit block.
 
 What Vigil does not do: it is not a prober (it never dials a host), it offers
 no free-form PromQL, it has no web UI (Grafana stays the deep-metrics UI,
 Facet is the chrome), and it never computes severity from raw data.
 
-The shape. The named backend queries, both authority readers and the listener
-exist; Cubit and Scry's informational blocks arrive later:
+The shape. The named backend queries, both authority readers, the Scry source
+and the listener exist; the Cubit block arrives later:
 
 ```
 Simplex ──verdict document (file or push)──▶         ──vigil.summary/v0 (pull, read token)──▶ Facet
 Augur   ──verdict document (file or push)──▶  Vigil  ◀──vigil.signal/v0 (POST, write token)─────
-prom (lab) · grafana (lab) ──named──▶          Cubit / Scry ──▶ informational blocks
+Scry    ──status document (file)───────────▶         ──scry{} (data only, never a verdict)──▶
+prom (lab) · grafana (lab) ──named queries─▶         Cubit ──▶ informational block (later)
 ```
 
 ## Reading a summary

@@ -75,8 +75,8 @@ type wire struct {
 	ValidFor    jsontext.Value `json:"valid_for"`
 	Declaration jsontext.Value `json:"declaration"`
 	Cluster     *wireCluster   `json:"cluster"`
-	Readyz      *wireReadyz    `json:"readyz"`
-	Nodes       *wireNodes     `json:"nodes"`
+	Readyz      jsontext.Value `json:"readyz"`
+	Nodes       jsontext.Value `json:"nodes"`
 	Observed    *bool          `json:"observed"`
 	Severity    jsontext.Value `json:"severity"`
 	Reasons     *[]string      `json:"reasons"`
@@ -244,23 +244,49 @@ func checkReasons(codes *[]string) ([]string, error) {
 }
 
 // checkNodes reads the two counts and nothing else: the node items carry names.
-func checkNodes(n *wireNodes) (*Nodes, error) {
-	if n == nil {
+// The member is an object in the contract, so null is refused rather than read
+// as absent, and a cluster cannot report more ready nodes than it has.
+func checkNodes(raw jsontext.Value) (*Nodes, error) {
+	if raw == nil {
 		return nil, nil
 	}
+	if raw.Kind() == jsontext.KindNull {
+		return nil, errors.New("nodes is null")
+	}
+	var n wireNodes
+	if err := json.Unmarshal(raw, &n); err != nil {
+		return nil, errors.New("nodes is not the contract's type")
+	}
+	return n.nodes()
+}
+
+// nodes reads the two counts: both are required, neither is negative, and a
+// cluster cannot report more ready nodes than it has.
+func (n *wireNodes) nodes() (*Nodes, error) {
 	if n.Total == nil || n.Ready == nil {
 		return nil, errors.New("nodes.total or nodes.ready is missing")
 	}
 	if *n.Total < 0 || *n.Ready < 0 {
 		return nil, errors.New("a node count is negative")
 	}
+	if *n.Ready > *n.Total {
+		return nil, errors.New("nodes.ready is more than nodes.total")
+	}
 	return &Nodes{Total: *n.Total, Ready: *n.Ready}, nil
 }
 
-// checkReadyz reads the one readyz member the block carries.
-func checkReadyz(r *wireReadyz) (*bool, error) {
-	if r == nil {
+// checkReadyz reads the one readyz member the block carries. It is an object in
+// the contract too, so null is refused rather than read as a missing answer.
+func checkReadyz(raw jsontext.Value) (*bool, error) {
+	if raw == nil {
 		return nil, nil
+	}
+	if raw.Kind() == jsontext.KindNull {
+		return nil, errors.New("readyz is null")
+	}
+	var r wireReadyz
+	if err := json.Unmarshal(raw, &r); err != nil {
+		return nil, errors.New("readyz is not the contract's type")
 	}
 	if r.OK == nil {
 		return nil, errors.New("readyz.ok is missing")
