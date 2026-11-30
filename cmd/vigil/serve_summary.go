@@ -42,8 +42,7 @@ func serveSummary(ctx context.Context, cfg *config.Config, st *server.State, tes
 
 func readAuthorityServe(ctx context.Context, f *config.Freshness, configured config.Authority, st *server.State, testimony *server.TestimonyStore, now time.Time) (summary.Authority, json.RawMessage, error) {
 	if configured.ViaEffective() == "push" {
-		authority, err := pushAuthorityServe(ctx, f, configured, st, testimony, now)
-		return authority, nil, err
+		return pushAuthorityServe(ctx, f, configured, st, testimony, now)
 	}
 	switch configured.ID {
 	case simplexdoc.Source:
@@ -85,26 +84,34 @@ func augurAuthorityServe(ctx context.Context, f *config.Freshness, configured co
 	return authority, block, nil
 }
 
-func pushAuthorityServe(ctx context.Context, f *config.Freshness, configured config.Authority, st *server.State, testimony *server.TestimonyStore, now time.Time) (summary.Authority, error) {
-	age := f.StaleAfter
-	if configured.StaleAfter != "" {
-		age = configured.StaleAfter
-	}
-	staleAfter, err := duration(age)
+// pushAuthorityServe reads a via: push authority from the testimony store: the
+// newest document that authority's route accepted, aged by the usual rules. A
+// source with no testimony yet is unavailable, never left out.
+func pushAuthorityServe(ctx context.Context, f *config.Freshness, configured config.Authority, st *server.State, testimony *server.TestimonyStore, now time.Time) (summary.Authority, json.RawMessage, error) {
+	staleAfter, err := authorityStaleAfter(f, configured)
 	if err != nil {
-		return summary.Authority{}, err
-	}
-	if configured.ID != simplexdoc.Source {
-		return summary.Authority{ID: configured.ID, DetailCode: reasons.SourceUnavailable}, nil
+		return summary.Authority{}, nil, err
 	}
 	if testimony == nil {
-		return summary.Authority{ID: configured.ID, DetailCode: reasons.SourceUnavailable}, nil
+		return summary.Authority{ID: configured.ID, DetailCode: reasons.SourceUnavailable}, nil, nil
 	}
-	seen, err := testimony.Observation(configured.ID, st, now)
-	if err != nil {
-		return summary.FromSimplex(nil, err, staleAfter), nil
+	switch configured.ID {
+	case simplexdoc.Source:
+		seen, err := testimony.Observation(configured.ID, st, now)
+		if err != nil {
+			return summary.FromSimplex(nil, err, staleAfter), nil, nil
+		}
+		return summary.FromSimplex(seen, nil, staleAfter), nil, nil
+	case augurdoc.Source:
+		seen, err := testimony.AugurObservation(configured.ID, st, now)
+		if err != nil {
+			authority, _ := summary.FromAugur(nil, err, staleAfter)
+			return authority, nil, nil
+		}
+		authority, block := summary.FromAugur(seen, nil, staleAfter)
+		return authority, block, nil
 	}
-	return summary.FromSimplex(seen, nil, staleAfter), nil
+	return summary.Authority{ID: configured.ID, DetailCode: reasons.SourceUnavailable}, nil, nil
 }
 
 func simplexAuthorityServe(ctx context.Context, f *config.Freshness, configured config.Authority, st *server.State, now time.Time) (summary.Authority, error) {

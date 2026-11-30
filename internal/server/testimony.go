@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Hedronite/vigil/internal/augurdoc"
 	"github.com/Hedronite/vigil/internal/config"
 	"github.com/Hedronite/vigil/internal/reasons"
 	"github.com/Hedronite/vigil/internal/simplexdoc"
@@ -16,6 +17,10 @@ import (
 
 // ErrStaleTestimony is returned when a post would regress the stored document.
 var ErrStaleTestimony = errors.New("stale_testimony")
+
+// MaxTestimonyBytes is the largest testimony body that is read. Both readers
+// cap at the same size; a test holds the three together.
+const MaxTestimonyBytes = 4 << 20
 
 // Receipt is vigil.receipt/v0 returned on accept.
 type Receipt struct {
@@ -55,8 +60,9 @@ func newReceipt(source string, generated, received time.Time) Receipt {
 }
 
 // Accept stores testimony when it is newer than or equal with the same body.
-func (s *TestimonyStore) Accept(source string, body []byte, doc *simplexdoc.Document, st *State, now time.Time) (Receipt, error) {
-	incoming := doc.GeneratedAt.UTC()
+// generated is the document's own generated_at, the key the store orders by.
+func (s *TestimonyStore) Accept(source string, body []byte, generated time.Time, st *State, now time.Time) (Receipt, error) {
+	incoming := generated.UTC()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cur, ok := s.entries[source]
@@ -82,6 +88,23 @@ func (s *TestimonyStore) Accept(source string, body []byte, doc *simplexdoc.Docu
 	}
 }
 
+// AugurObservation returns the stored Augur observation for summary, or nil
+// when empty.
+func (s *TestimonyStore) AugurObservation(source string, st *State, now time.Time) (*augurdoc.Observation, error) {
+	s.mu.Lock()
+	ent, ok := s.entries[source]
+	s.mu.Unlock()
+	if !ok {
+		return nil, nil
+	}
+	doc, err := augurdoc.Decode(ent.body)
+	if err != nil {
+		return nil, err
+	}
+	received := st.ReceivedAt(source, doc.GeneratedAt, ent.body, now)
+	return &augurdoc.Observation{Document: doc, ReceivedAt: received}, nil
+}
+
 // Observation returns the stored simplex observation for summary, or nil when empty.
 func (s *TestimonyStore) Observation(source string, st *State, now time.Time) (*simplexdoc.Observation, error) {
 	s.mu.Lock()
@@ -98,15 +121,28 @@ func (s *TestimonyStore) Observation(source string, st *State, now time.Time) (*
 	return &simplexdoc.Observation{Document: doc, ReceivedAt: received}, nil
 }
 
+// pushAuthorityConfigured says whether source is an authority that reads
+// testimony: any authority configured with via: push, whichever reader it has.
 func pushAuthorityConfigured(cfg *config.Config, source string) bool {
 	if cfg == nil {
 		return false
 	}
-	if source != simplexdoc.Source {
+	for _, a := range cfg.Authorities {
+		if a.ID == source && a.ViaEffective() == "push" {
+			return true
+		}
+	}
+	return false
+}
+
+// anyPushAuthority says whether some configured authority reads testimony, so
+// the listener knows whether a testimony token is needed at all.
+func anyPushAuthority(cfg *config.Config) bool {
+	if cfg == nil {
 		return false
 	}
 	for _, a := range cfg.Authorities {
-		if a.ID == source && a.ViaEffective() == "push" {
+		if a.ViaEffective() == "push" {
 			return true
 		}
 	}
@@ -143,13 +179,13 @@ func postTestimony(w http.ResponseWriter, r *http.Request, opts Options, source 
 	if !ok {
 		return
 	}
-	doc, code, status := DecodeTestimonyBody(body)
+	generated, code, status := DecodeTestimonyBody(source, body)
 	if code != "" {
 		writeAPI(w, status, code)
 		return
 	}
 	now := opts.now()
-	receipt, err := opts.Testimony.Accept(source, body, doc, opts.State, now)
+	receipt, err := opts.Testimony.Accept(source, body, generated, opts.State, now)
 	if errors.Is(err, ErrStaleTestimony) {
 		writeAPI(w, http.StatusConflict, "stale_testimony")
 		return
@@ -169,7 +205,7 @@ func postTestimony(w http.ResponseWriter, r *http.Request, opts Options, source 
 }
 
 func readTestimonyBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
-	lim := http.MaxBytesReader(w, r.Body, simplexdoc.MaxBytes+1)
+	lim := http.MaxBytesReader(w, r.Body, MaxTestimonyBytes+1)
 	body, err := io.ReadAll(lim)
 	if err != nil {
 		var maxErr *http.MaxBytesError
@@ -180,22 +216,43 @@ func readTestimonyBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 		writeAPI(w, http.StatusBadRequest, reasons.SourceUnavailable)
 		return nil, false
 	}
-	if len(body) > simplexdoc.MaxBytes {
+	if len(body) > MaxTestimonyBytes {
 		writeAPI(w, http.StatusRequestEntityTooLarge, reasons.BodyCap)
 		return nil, false
 	}
 	return body, true
 }
 
-// DecodeTestimonyBody decodes a testimony POST body for accept or fuzzing.
-func DecodeTestimonyBody(body []byte) (*simplexdoc.Document, string, int) {
-	doc, err := simplexdoc.Decode(body)
-	if err != nil {
-		var refused *simplexdoc.UnavailableError
-		if errors.As(err, &refused) {
-			return nil, refused.DetailCode, http.StatusBadRequest
+// DecodeTestimonyBody reads a testimony POST body with its source's reader and
+// returns the generated_at the store orders by, or the refusal code and status.
+func DecodeTestimonyBody(source string, body []byte) (time.Time, string, int) {
+	switch source {
+	case simplexdoc.Source:
+		doc, err := simplexdoc.Decode(body)
+		if err != nil {
+			return time.Time{}, refusal(err), http.StatusBadRequest
 		}
-		return nil, reasons.SourceUnavailable, http.StatusBadRequest
+		return doc.GeneratedAt, "", 0
+	case augurdoc.Source:
+		doc, err := augurdoc.Decode(body)
+		if err != nil {
+			return time.Time{}, refusal(err), http.StatusBadRequest
+		}
+		return doc.GeneratedAt, "", 0
 	}
-	return doc, "", 0
+	return time.Time{}, "unknown_source", http.StatusNotFound
+}
+
+// refusal is the code a reader's error reports: its own detail code, or
+// source_unavailable when the error did not come from a reader.
+func refusal(err error) string {
+	var simplexRefused *simplexdoc.UnavailableError
+	if errors.As(err, &simplexRefused) {
+		return simplexRefused.DetailCode
+	}
+	var augurRefused *augurdoc.UnavailableError
+	if errors.As(err, &augurRefused) {
+		return augurRefused.DetailCode
+	}
+	return reasons.SourceUnavailable
 }
