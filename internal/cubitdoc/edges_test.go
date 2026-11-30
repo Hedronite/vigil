@@ -17,16 +17,42 @@ func fullWith(t *testing.T, edit func(map[string]any)) []byte {
 	return encode(t, doc)
 }
 
-func rootOf(doc map[string]any, index int) map[string]any {
-	return doc["roots"].([]any)[index].(map[string]any)
+// mustRoot is root index of a document the test built, checked rather than
+// asserted, so a broken fixture fails with a message and not a panic.
+func mustRoot(t *testing.T, doc map[string]any, index int) map[string]any {
+	t.Helper()
+	roots, ok := doc["roots"].([]any)
+	if !ok || index >= len(roots) {
+		t.Fatalf("no root %d", index)
+	}
+	root, ok := roots[index].(map[string]any)
+	if !ok {
+		t.Fatalf("root %d is not an object", index)
+	}
+	return root
 }
 
-func itemsOf(doc map[string]any, root int, member string) []any {
-	return rootOf(doc, root)[member].([]any)
+func rootOf(t *testing.T, doc map[string]any, index int) map[string]any {
+	t.Helper()
+	return mustRoot(t, doc, index)
 }
 
-func itemOf(doc map[string]any, root int, member string, index int) map[string]any {
-	return itemsOf(doc, root, member)[index].(map[string]any)
+func itemsOf(t *testing.T, doc map[string]any, root int, member string) []any {
+	t.Helper()
+	items, ok := rootOf(t, doc, root)[member].([]any)
+	if !ok {
+		t.Fatalf("root %d has no %s list", root, member)
+	}
+	return items
+}
+
+func itemOf(t *testing.T, doc map[string]any, root int, member string, index int) map[string]any {
+	t.Helper()
+	item, ok := itemsOf(t, doc, root, member)[index].(map[string]any)
+	if !ok {
+		t.Fatalf("%s[%d] of root %d is not an object", member, index, root)
+	}
+	return item
 }
 
 // blockRoot is the projected root with this alias.
@@ -82,13 +108,13 @@ func TestOptionalHeaderMembers(t *testing.T) {
 // and a zero-length count is at the boundary rather than below it.
 func TestZeroByteMembersAreAccepted(t *testing.T) {
 	body := fullWith(t, func(doc map[string]any) {
-		rootOf(doc, 1)["workspaces"] = []any{map[string]any{"name": "empty", "bytes": 0}}
+		rootOf(t, doc, 1)["workspaces"] = []any{map[string]any{"name": "empty", "bytes": 0}}
 	})
 	if _, err := cubitdoc.Decode(body); err != nil {
 		t.Fatalf("a zero-byte workspace was refused: %v", err)
 	}
 	body = fullWith(t, func(doc map[string]any) {
-		rootOf(doc, 0)["caches"] = []any{map[string]any{"kind": "git-db", "bytes": 0}}
+		rootOf(t, doc, 0)["caches"] = []any{map[string]any{"kind": "git-db", "bytes": 0}}
 	})
 	if _, err := cubitdoc.Decode(body); err != nil {
 		t.Fatalf("a zero-byte cache was refused: %v", err)
@@ -100,7 +126,7 @@ func TestZeroByteMembersAreAccepted(t *testing.T) {
 func TestWorkspaceLabelEdges(t *testing.T) {
 	longest := strings.Repeat("a", 64)
 	body := fullWith(t, func(doc map[string]any) {
-		rootOf(doc, 1)["workspaces"] = []any{map[string]any{"name": longest, "bytes": 1}}
+		rootOf(t, doc, 1)["workspaces"] = []any{map[string]any{"name": longest, "bytes": 1}}
 	})
 	doc, err := cubitdoc.Decode(body)
 	if err != nil {
@@ -111,7 +137,7 @@ func TestWorkspaceLabelEdges(t *testing.T) {
 	}
 	for _, name := range []string{strings.Repeat("a", 65), "UPPER", "libs/./x", "../x", "with space"} {
 		body := fullWith(t, func(doc map[string]any) {
-			rootOf(doc, 1)["workspaces"] = []any{map[string]any{"name": name, "bytes": 1}}
+			rootOf(t, doc, 1)["workspaces"] = []any{map[string]any{"name": name, "bytes": 1}}
 		})
 		if code := decodeCode(t, body); code != reasons.SourceUnavailable {
 			t.Errorf("%q: detail code %q, want a refusal", name, code)
@@ -138,7 +164,7 @@ func TestTopEdges(t *testing.T) {
 		"tie at the cut": {tie, []string{"a", "b", "c", "d", "e"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			body := fullWith(t, func(doc map[string]any) { rootOf(doc, 1)["workspaces"] = c.items })
+			body := fullWith(t, func(doc map[string]any) { rootOf(t, doc, 1)["workspaces"] = c.items })
 			doc, err := cubitdoc.Decode(body)
 			if err != nil {
 				t.Fatal(err)
@@ -159,7 +185,7 @@ func TestTopEdges(t *testing.T) {
 // TestCachesAreSorted: the document's cache order is not trusted.
 func TestCachesAreSorted(t *testing.T) {
 	body := fullWith(t, func(doc map[string]any) {
-		rootOf(doc, 0)["caches"] = []any{
+		rootOf(t, doc, 0)["caches"] = []any{
 			map[string]any{"kind": "sccache", "bytes": 3},
 			map[string]any{"kind": "git-db", "bytes": 2},
 			map[string]any{"kind": "cargo-bin", "bytes": 1},
@@ -185,7 +211,7 @@ func TestCachesAreSorted(t *testing.T) {
 // share an alias stay in the order the document gave them.
 func TestEqualRootAliasesKeepDocumentOrder(t *testing.T) {
 	body := fullWith(t, func(doc map[string]any) {
-		first, second := rootOf(doc, 0), rootOf(doc, 1)
+		first, second := rootOf(t, doc, 0), rootOf(t, doc, 1)
 		first["alias"], second["alias"] = "same", "same"
 		first["bytes"], second["bytes"] = 2, 1
 	})
@@ -202,22 +228,22 @@ func TestEqualRootAliasesKeepDocumentOrder(t *testing.T) {
 // TestMemberRefusals: every member Vigil reads is held to the contract.
 func TestMemberRefusals(t *testing.T) {
 	cases := map[string]func(map[string]any){
-		"workspace negative": func(doc map[string]any) { itemOf(doc, 1, "workspaces", 0)["bytes"] = -1 },
-		"workspace text":     func(doc map[string]any) { itemOf(doc, 1, "workspaces", 0)["bytes"] = "5" },
-		"workspace nameless": func(doc map[string]any) { delete(itemOf(doc, 1, "workspaces", 0), "name") },
-		"caches negative":    func(doc map[string]any) { itemOf(doc, 0, "caches", 0)["bytes"] = -1 },
-		"cache kind":         func(doc map[string]any) { itemOf(doc, 0, "caches", 0)["kind"] = "other" },
-		"cache nameless":     func(doc map[string]any) { delete(itemOf(doc, 0, "caches", 0), "kind") },
-		"mode":               func(doc map[string]any) { rootOf(doc, 0)["mode"] = "other" },
-		"alias upper case":   func(doc map[string]any) { rootOf(doc, 0)["alias"] = "Upper" },
-		"alias too long":     func(doc map[string]any) { rootOf(doc, 0)["alias"] = strings.Repeat("a", 33) },
+		"workspace negative": func(doc map[string]any) { itemOf(t, doc, 1, "workspaces", 0)["bytes"] = -1 },
+		"workspace text":     func(doc map[string]any) { itemOf(t, doc, 1, "workspaces", 0)["bytes"] = "5" },
+		"workspace nameless": func(doc map[string]any) { delete(itemOf(t, doc, 1, "workspaces", 0), "name") },
+		"caches negative":    func(doc map[string]any) { itemOf(t, doc, 0, "caches", 0)["bytes"] = -1 },
+		"cache kind":         func(doc map[string]any) { itemOf(t, doc, 0, "caches", 0)["kind"] = "other" },
+		"cache nameless":     func(doc map[string]any) { delete(itemOf(t, doc, 0, "caches", 0), "kind") },
+		"mode":               func(doc map[string]any) { rootOf(t, doc, 0)["mode"] = "other" },
+		"alias upper case":   func(doc map[string]any) { rootOf(t, doc, 0)["alias"] = "Upper" },
+		"alias too long":     func(doc map[string]any) { rootOf(t, doc, 0)["alias"] = strings.Repeat("a", 33) },
 		"partial no success": func(doc map[string]any) {
-			rootOf(doc, 1)["success"] = false
-			rootOf(doc, 1)["partial"] = true
+			rootOf(t, doc, 1)["success"] = false
+			rootOf(t, doc, 1)["partial"] = true
 		},
-		"success missing":    func(doc map[string]any) { delete(rootOf(doc, 0), "success") },
-		"workspaces missing": func(doc map[string]any) { delete(rootOf(doc, 1), "workspaces") },
-		"caches missing":     func(doc map[string]any) { delete(rootOf(doc, 0), "caches") },
+		"success missing":    func(doc map[string]any) { delete(rootOf(t, doc, 0), "success") },
+		"workspaces missing": func(doc map[string]any) { delete(rootOf(t, doc, 1), "workspaces") },
+		"caches missing":     func(doc map[string]any) { delete(rootOf(t, doc, 0), "caches") },
 		"stamp with offset":  func(doc map[string]any) { doc["generated_at"] = "2026-01-15T12:00:00+01:00" },
 		"host leading digit": func(doc map[string]any) { doc["host"] = "9lab" },
 		"host too long":      func(doc map[string]any) { doc["host"] = strings.Repeat("a", 33) },

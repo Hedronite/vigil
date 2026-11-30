@@ -49,7 +49,7 @@ type UnavailableError struct {
 }
 
 func (e *UnavailableError) Error() string {
-	return "cubit document " + e.DetailCode + ": " + e.Cause.Error()
+	return fmt.Sprintf("cubit document %s: %s", e.DetailCode, e.Cause)
 }
 
 // Unwrap exposes the cause.

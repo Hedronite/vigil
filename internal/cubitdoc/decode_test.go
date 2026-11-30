@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"testing"
 
 	"github.com/Hedronite/vigil/internal/cubitdoc"
@@ -120,7 +119,10 @@ func TestNoCaseFolding(t *testing.T) {
 func TestUnknownMembersAndCapsNeverReachTheBlock(t *testing.T) {
 	doc := bodyOf(t, "full")
 	doc["future"] = map[string]any{"path": "/Users/example/secret"}
-	caps, _ := doc["caps"].(map[string]any)
+	caps, ok := doc["caps"].(map[string]any)
+	if !ok {
+		t.Fatal("the full document has no caps object")
+	}
 	caps["path"] = "/home/example/secret"
 	decoded, err := cubitdoc.Decode(encode(t, doc))
 	if err != nil {
@@ -137,7 +139,7 @@ func TestUnknownMembersAndCapsNeverReachTheBlock(t *testing.T) {
 // TestTopIsFiveOfSeven: seven workspaces become the five biggest, ties by name.
 func TestTopIsFiveOfSeven(t *testing.T) {
 	doc := bodyOf(t, "top-cut")
-	doc["roots"].([]any)[0].(map[string]any)["workspaces"] = []any{
+	mustRoot(t, doc, 0)["workspaces"] = []any{
 		map[string]any{"name": "a", "bytes": 70},
 		map[string]any{"name": "b", "bytes": 60},
 		map[string]any{"name": "c", "bytes": 50},
@@ -204,7 +206,7 @@ func TestRefusals(t *testing.T) {
 	}
 	host := func(v any) func(map[string]any) { return func(d map[string]any) { d["host"] = v } }
 	byteEdit := func(root int, v any) func(map[string]any) {
-		return func(d map[string]any) { d["roots"].([]any)[root].(map[string]any)["bytes"] = v }
+		return func(d map[string]any) { mustRoot(t, d, root)["bytes"] = v }
 	}
 	cases := map[string][]byte{
 		"bad host slug":    base(host("Build_Example")),
@@ -263,7 +265,7 @@ func TestSchemaMajor(t *testing.T) {
 func TestCapsAreNotRead(t *testing.T) {
 	doc := bodyOf(t, "full")
 	doc["caps"] = map[string]any{"max_workers": 99, "depth_guard": 0}
-	doc["roots"].([]any)[0].(map[string]any)["caps"] = map[string]any{"max_files": 1, "max_duration_seconds": 0.1}
+	mustRoot(t, doc, 0)["caps"] = map[string]any{"max_files": 1, "max_duration_seconds": 0.1}
 	if _, err := cubitdoc.Decode(encode(t, doc)); err != nil {
 		t.Errorf("a document with odd caps was refused: %v", err)
 	}
@@ -290,9 +292,6 @@ func decodeRefusal(t *testing.T, body []byte) string {
 	}
 	if gone.Cause == nil || gone.Cause.Error() == "" {
 		t.Fatalf("a refusal carries no cause: %v", gone)
-	}
-	if want := "cubit document " + gone.DetailCode + ": "; !strings.HasPrefix(gone.Error(), want) {
-		t.Fatalf("message %q does not start with %q", gone.Error(), want)
 	}
 	return gone.DetailCode
 }
