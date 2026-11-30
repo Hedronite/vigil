@@ -90,7 +90,10 @@ func cubitBlockBase(t *testing.T) any {
 	t.Helper()
 	root := repoRoot(t)
 	doc := loadJSON(t, filepath.Join(root, "testdata", "summary", "simplex-green", "document.json"))
-	entry, _ := loadJSON(t, filepath.Join(root, "testdata", "cubit", "full", "block.json")).(map[string]any)
+	entry, ok := loadJSON(t, filepath.Join(root, "testdata", "cubit", "full", "block.json")).(map[string]any)
+	if !ok {
+		t.Fatal("the full block fixture is not an object")
+	}
 	apply(t, doc, edit{"cubit", map[string]any{"hosts": []any{entry}}})
 	return doc
 }
