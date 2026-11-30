@@ -65,6 +65,8 @@ func TestSummaryGoldens(t *testing.T) {
 		"simplex-green", "simplex-stale-green", "all-unavailable", "vantage-blind",
 		// The Augur row and its verdict sit in the same tables as Simplex's.
 		"augur-unmapped-alert", "augur-blind-unreachable", "simplex-yellow-augur-red", "schema-major-mismatch",
+		// An informational source's row sits in the sources table.
+		"scry-green", "scry-red", "scry-stale", "scry-unobserved-fresh",
 	} {
 		docs[name] = goldenSummary(t, name)
 	}

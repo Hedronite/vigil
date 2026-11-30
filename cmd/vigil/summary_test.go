@@ -178,6 +178,54 @@ func TestSimplexSummaryVerdicts(t *testing.T) {
 
 const augurAuthority = "  - id: augur\n    path_ref: env:VIGIL_TEST_AUGUR\n"
 
+// scrySource is the config entry for Scry: an informational source, not an
+// authority, so it sits under sources[] and never in verdicts[].
+const scrySource = "sources:\n  - id: scry\n    path_ref: env:VIGIL_TEST_SCRY\n"
+
+// vendoredScry is one vendored Scry status document.
+func vendoredScry(t *testing.T, name string) string {
+	t.Helper()
+	body, err := os.ReadFile(filepath.Join("..", "..", "testdata", "scry", name, "status.json"))
+	if err != nil {
+		t.Fatalf("read %s: %v", name, err)
+	}
+	return string(body)
+}
+
+// publishScry puts a status document where env:VIGIL_TEST_SCRY points, stamped
+// as written at modified.
+func publishScry(t *testing.T, body string, modified time.Time) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), pathMarker)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	path := filepath.Join(dir, "status.json")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if err := os.Chtimes(path, modified, modified); err != nil {
+		t.Fatalf("chtimes: %v", err)
+	}
+	t.Setenv("VIGIL_TEST_SCRY", path)
+}
+
+// freshScry is a vendored Scry document re-stamped at at, so the case is fresh
+// where the command reads it.
+func freshScry(t *testing.T, name string, at time.Time) string {
+	t.Helper()
+	var doc map[string]any
+	if err := json.Unmarshal([]byte(vendoredScry(t, name)), &doc); err != nil {
+		t.Fatalf("decode %s: %v", name, err)
+	}
+	doc["generated_at"] = at.UTC().Format(time.RFC3339Nano)
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatalf("encode %s: %v", name, err)
+	}
+	return string(out)
+}
+
 // withoutAdditive drops the members the summary goldens predate.
 func withoutAdditive(t *testing.T, body []byte) map[string]any {
 	t.Helper()
@@ -245,6 +293,61 @@ func publishAugur(t *testing.T, body string, modified time.Time) {
 		t.Fatalf("chtimes: %v", err)
 	}
 	t.Setenv("VIGIL_TEST_AUGUR", path)
+}
+
+// TestSimplexSummaryConfiguredScry: a configured Scry source adds one sources[]
+// row and the scry{} block, and nothing else. It never enters verdicts[].
+func TestSimplexSummaryConfiguredScry(t *testing.T) {
+	publish(t, vendoredDoc(t, "green"), generated)
+	t.Run("a fresh file", func(t *testing.T) {
+		publishScry(t, freshScry(t, "green", generated), generated)
+		code, doc, _ := summarise(t, summaryConfig+scrySource, "--now", pinned)
+		if code != exitcode.Green || colour(doc) != "GREEN" {
+			t.Fatalf("exit %d overall %s, want 0 GREEN", code, colour(doc))
+		}
+		if len(doc.Verdicts) != 1 || doc.Verdicts[0].Source != "simplex" {
+			t.Fatalf("verdicts = %+v, want simplex alone", doc.Verdicts)
+		}
+		var row *summary.Source
+		for i := range doc.Sources {
+			if doc.Sources[i].ID == "scry" {
+				row = &doc.Sources[i]
+			}
+		}
+		if row == nil || row.Kind != "scry" || row.State != "ok" || row.LastOK == nil || row.ReceivedAt == nil {
+			t.Fatalf("scry row = %+v", row)
+		}
+		if !bytes.Contains(doc.Scry, []byte(`"severity":"GREEN"`)) || !bytes.Contains(doc.Scry, []byte(`"counts"`)) {
+			t.Errorf("block = %s, want the published GREEN with counts", doc.Scry)
+		}
+	})
+
+	t.Run("a red cluster is not a verdict", func(t *testing.T) {
+		publishScry(t, freshScry(t, "red", generated), generated)
+		code, doc, _ := summarise(t, summaryConfig+scrySource, "--now", pinned)
+		if code != exitcode.Green || colour(doc) != "GREEN" {
+			t.Fatalf("exit %d overall %s, want 0 GREEN: Scry never colours", code, colour(doc))
+		}
+		if !bytes.Contains(doc.Scry, []byte(`"severity":"RED"`)) {
+			t.Errorf("block = %s, want the published RED", doc.Scry)
+		}
+	})
+
+	t.Run("a missing file", func(t *testing.T) {
+		t.Setenv("VIGIL_TEST_SCRY", filepath.Join(t.TempDir(), pathMarker, "none.json"))
+		code, doc, _ := summarise(t, summaryConfig+scrySource, "--now", pinned)
+		if code != exitcode.Green || colour(doc) != "GREEN" {
+			t.Fatalf("exit %d overall %s, want 0 GREEN", code, colour(doc))
+		}
+		for _, row := range doc.Sources {
+			if row.ID == "scry" && (row.State != "unavailable" || row.DetailCode == nil || *row.DetailCode != "source_unavailable") {
+				t.Errorf("scry row = %+v", row)
+			}
+		}
+		if string(doc.Scry) != `{"observed":false}` {
+			t.Errorf("block = %s, want the minimal one", doc.Scry)
+		}
+	})
 }
 
 // TestSimplexSummaryConfiguredAugur: Augur is an authority like Simplex. Its

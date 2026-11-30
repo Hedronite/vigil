@@ -101,6 +101,23 @@ func TestTestimonyUnknownSource(t *testing.T) {
 	assertVigilCode(t, rec.Body.String(), "unknown_source")
 }
 
+// TestTestimonyScryStaysNotFound: Scry is file only. A configured Scry source
+// has no push route, and the answer is the same 404 as an unknown name.
+func TestTestimonyScryStaysNotFound(t *testing.T) {
+	opts := pushOpts(t, "witness")
+	opts.Config = &config.Config{
+		Authorities: []config.Authority{{ID: "simplex", Via: "push"}},
+		Sources:     []config.Source{{ID: "scry", PathRef: "env:VIGIL_TEST_SCRY"}},
+	}
+	for _, token := range []string{"witness", "", "read"} {
+		rec := postTestimonyHTTP(t, opts, "scry", token, greenDoc(t))
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("token %q: %d", token, rec.Code)
+		}
+		assertVigilCode(t, rec.Body.String(), "unknown_source")
+	}
+}
+
 func TestTestimonyUnauthorizedIdentical(t *testing.T) {
 	opts := pushOpts(t, "witness")
 	for _, tok := range []string{"", "wrong", "read"} {

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Hedronite/vigil/internal/reasons"
 	"github.com/Hedronite/vigil/internal/simplexdoc"
 	"github.com/Hedronite/vigil/internal/summary"
 )
@@ -39,6 +40,14 @@ func augurFromCase(t *testing.T, name string) (summary.Authority, json.RawMessag
 	return augurCaseAt(t, name, clock)
 }
 
+// carryScry adds an informational source's row and block to an input, as the
+// command does for a configured sources[] entry.
+func carryScry(in summary.Input, row summary.Source, block json.RawMessage) summary.Input {
+	in.Sources = append(append([]summary.Source{}, in.Sources...), row)
+	in.Scry = block
+	return in
+}
+
 // withBlock carries a data block into an input.
 func withBlock(in summary.Input, block json.RawMessage) summary.Input {
 	in.Augur = block
@@ -66,9 +75,15 @@ func goldenInputs(t *testing.T) map[string]summary.Input {
 
 	grafana := input(goldenSimplex(green))
 	grafana.Sources = []summary.Source{row("grafana")}
-	scry := input(goldenSimplex(green))
-	scry.Sources = []summary.Source{row("scry")}
-	scry.Scry = json.RawMessage(`{"observed":false}`)
+	// A Scry source Vigil cannot read: the row and the minimal block the
+	// command builds for a missing file.
+	scryMissing, missingBlock := scryRefused(t, reasons.SourceUnavailable)
+	scryGreen, greenScry := scryCase(t, "green", clock)
+	scryRed, redScry := scryCase(t, "red", clock)
+	scryUnobserved, unobservedScry := scryCase(t, "unobserved-auth", clock)
+	scryStale, staleScry := scryCase(t, "green", ago(600))
+
+	scry := carryScry(input(goldenSimplex(green)), scryMissing, missingBlock)
 
 	return map[string]summary.Input{
 		"all-unavailable":          input(gone("simplex"), gone("augur")),
@@ -77,7 +92,11 @@ func goldenInputs(t *testing.T) map[string]summary.Input {
 		"augur-unmapped-alert":     withBlock(input(goldenSimplex(green), augurYellow), yellowBlock),
 		"grafana-down":             grafana,
 		"schema-major-mismatch":    withBlock(input(major, augurGreen), greenBlock),
+		"scry-green":               carryScry(input(goldenSimplex(green)), scryGreen, greenScry),
+		"scry-red":                 carryScry(input(goldenSimplex(green)), scryRed, redScry),
+		"scry-stale":               carryScry(input(goldenSimplex(green)), scryStale, staleScry),
 		"scry-unobserved":          scry,
+		"scry-unobserved-fresh":    carryScry(input(goldenSimplex(green)), scryUnobserved, unobservedScry),
 		"signal-present":           input(goldenSimplex(green)),
 		"simplex-green":            input(goldenSimplex(green)),
 		"simplex-stale-green":      input(withPlace(late, "ok", goldenHosts()...)),
@@ -122,8 +141,8 @@ func TestGoldens(t *testing.T) {
 		t.Fatalf("read the goldens: %v", err)
 	}
 	inputs := goldenInputs(t)
-	if len(entries) != 12 || len(inputs) != 12 {
-		t.Fatalf("%d goldens and %d inputs, want 12 of each", len(entries), len(inputs))
+	if len(entries) != 16 || len(inputs) != 16 {
+		t.Fatalf("%d goldens and %d inputs, want 16 of each", len(entries), len(inputs))
 	}
 	for _, entry := range entries {
 		name := entry.Name()
