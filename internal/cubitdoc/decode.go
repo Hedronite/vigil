@@ -391,8 +391,10 @@ func whole(name string, raw jsontext.Value) (int64, error) {
 	if raw == nil {
 		return 0, fmt.Errorf("%s is missing", name)
 	}
+	// The shape is checked on the member's own text: a JSON string arrives
+	// quoted, so its text never matches, and the kind check would be redundant.
 	text := raw.String()
-	if raw.Kind() != jsontext.KindNumber || !integerShape.MatchString(text) {
+	if !integerShape.MatchString(text) {
 		return 0, fmt.Errorf("%s is not a whole number", name)
 	}
 	value, err := strconv.ParseInt(text, 10, 64)

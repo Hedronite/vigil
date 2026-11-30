@@ -1,8 +1,9 @@
 package cubitdoc
 
 import (
+	"cmp"
 	"net/netip"
-	"sort"
+	"slices"
 	"strings"
 )
 
@@ -72,7 +73,7 @@ func Project(doc *Document) Host {
 	for i := range doc.Roots {
 		disk.Roots = append(disk.Roots, projectRoot(&doc.Roots[i]))
 	}
-	sort.SliceStable(disk.Roots, func(i, j int) bool { return disk.Roots[i].Alias < disk.Roots[j].Alias })
+	slices.SortStableFunc(disk.Roots, func(a, b BlockRoot) int { return strings.Compare(a.Alias, b.Alias) })
 	host.Disk = disk
 	return host
 }
@@ -93,16 +94,10 @@ func topOf(workspaces []Workspace) []Top {
 			out = append(out, Top(workspace))
 		}
 	}
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].Bytes != out[j].Bytes {
-			return out[i].Bytes > out[j].Bytes
-		}
-		return out[i].Name < out[j].Name
+	slices.SortFunc(out, func(a, b Top) int {
+		return cmp.Or(cmp.Compare(b.Bytes, a.Bytes), strings.Compare(a.Name, b.Name))
 	})
-	if len(out) > TopEntries {
-		out = out[:TopEntries]
-	}
-	return out
+	return out[:min(len(out), TopEntries)]
 }
 
 func cachesOf(caches []Cache) []BlockCache {
@@ -110,7 +105,7 @@ func cachesOf(caches []Cache) []BlockCache {
 	for _, cache := range caches {
 		out = append(out, BlockCache(cache))
 	}
-	sort.SliceStable(out, func(i, j int) bool { return out[i].Kind < out[j].Kind })
+	slices.SortStableFunc(out, func(a, b BlockCache) int { return strings.Compare(a.Kind, b.Kind) })
 	return out
 }
 
@@ -122,8 +117,10 @@ func exportable(name string) bool {
 	if !workspaceLabel(name) {
 		return false
 	}
-	if addr, err := netip.ParseAddr(name); err == nil && addr.Is4() {
-		return false
+	if addr, err := netip.ParseAddr(name); err == nil {
+		if addr.Is4() {
+			return false
+		}
 	}
 	return !strings.HasSuffix(name, tailnetSuffix)
 }
