@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/Hedronite/vigil/internal/augurdoc"
+	"github.com/Hedronite/vigil/internal/config"
+	"github.com/Hedronite/vigil/internal/server"
 	"github.com/Hedronite/vigil/internal/summary"
 )
 
@@ -34,8 +36,8 @@ func freshSimplex(t *testing.T, at time.Time) string {
 }
 
 // serveAugurPushFixture is a listener with a pushed Augur and a file Simplex.
-// Simplex's window is long and Augur's is one second, so one run shows both a
-// fresh and an aged authority.
+// Simplex's window is long and Augur's is one second, so one run shows a
+// current document and an aged one side by side.
 func serveAugurPushFixture(t *testing.T, now time.Time) (configPath, readSecret, testimonySecret string) {
 	t.Helper()
 	addr := loopbackListen(t)
@@ -71,10 +73,29 @@ tokens:
 	return writeText(t, "config.yaml", cfg), readSecret, testimonySecret
 }
 
+// startServe runs the listener with its clock pinned at at.
+func startServe(t *testing.T, cfg string, at time.Time) (addr string, stop func()) {
+	t.Helper()
+	addr = listenFromConfig(t, cfg)
+	ctx, cancel := context.WithCancel(context.Background())
+	errc := make(chan int, 1)
+	go func() {
+		errc <- run(ctx, []string{"serve", "--config", cfg, "--now", at.UTC().Format(time.RFC3339)}, io.Discard, io.Discard, liveHandlers())
+	}()
+	waitListen(t, addr)
+	return addr, func() {
+		cancel()
+		if code := <-errc; code != 0 {
+			t.Errorf("serve exit %d", code)
+		}
+	}
+}
+
 // postTestimony sends one document to a route and returns the status and body.
 func postTestimony(t *testing.T, addr, token, source string, body []byte) (int, []byte) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodPost, "http://"+addr+"/v0/testimony/"+source, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost,
+		"http://"+addr+"/v0/testimony/"+source, bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,19 +139,12 @@ func entryOf(t *testing.T, doc summary.Document, source string) summary.Verdict 
 }
 
 // TestServeAugurTestimonyEndToEnd: a pushed Augur verdict reaches the summary
-// with its block, ages to stale when its window closes, and leaves Simplex
-// exactly where it was. A replay is answered by the store's own rules.
+// with its block, an aged one reads stale beside it, and Simplex never moves.
 func TestServeAugurTestimonyEndToEnd(t *testing.T) {
-	now := time.Now().UTC().Truncate(time.Second)
+	now := time.Date(2026, 11, 13, 18, 0, 0, 0, time.UTC)
 	cfg, readSecret, testimonySecret := serveAugurPushFixture(t, now)
-	addr := listenFromConfig(t, cfg)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	errc := make(chan int, 1)
-	go func() {
-		errc <- run(ctx, []string{"serve", "--config", cfg}, io.Discard, io.Discard, liveHandlers())
-	}()
-	waitListen(t, addr)
+	addr, stop := startServe(t, cfg, now)
+	defer stop()
 
 	// Before any testimony: Augur is unavailable and there is no block.
 	before := summaryAt(t, addr, readSecret)
@@ -145,7 +159,25 @@ func TestServeAugurTestimonyEndToEnd(t *testing.T) {
 		t.Fatalf("simplex before = %+v", simplexBefore)
 	}
 
-	// A pushed verdict is accepted and shows up in the summary, entry and block.
+	// A document older than its one-second window reads stale, and its block
+	// is still the projection of the file.
+	aged := []byte(freshAugur(t, "red-escalated", now.Add(-time.Hour)))
+	if code, out := postTestimony(t, addr, testimonySecret, "augur", aged); code != http.StatusAccepted {
+		t.Fatalf("post the aged document: %d %s", code, out)
+	}
+	stale := summaryAt(t, addr, readSecret)
+	if v := entryOf(t, stale, "augur"); v.State != "stale" || !slices.Contains(v.Reasons, "source_stale") {
+		t.Fatalf("augur with an aged document = %+v", v)
+	}
+	if stale.Augur == nil {
+		t.Fatal("an aged document carried no block")
+	}
+	if !reflect.DeepEqual(entryOf(t, stale, "simplex"), simplexBefore) {
+		t.Errorf("the push moved Simplex: %+v", entryOf(t, stale, "simplex"))
+	}
+
+	// A current document replaces it: state ok, severity as published, and the
+	// block in the summary.
 	body := []byte(freshAugur(t, "red-escalated", now))
 	if code, out := postTestimony(t, addr, testimonySecret, "augur", body); code != http.StatusAccepted {
 		t.Fatalf("post: %d %s", code, out)
@@ -166,34 +198,54 @@ func TestServeAugurTestimonyEndToEnd(t *testing.T) {
 		t.Errorf("the push moved Simplex: %+v", entryOf(t, fresh, "simplex"))
 	}
 
-	// Its window closes: the verdict ages, the block stays, Simplex does not move.
-	time.Sleep(1400 * time.Millisecond)
-	later := summaryAt(t, addr, readSecret)
-	stale := entryOf(t, later, "augur")
-	if stale.State != "stale" || !slices.Contains(stale.Reasons, "source_stale") {
-		t.Fatalf("augur after the window = %+v", stale)
-	}
-	if stale.Severity == nil || *stale.Severity != "RED" {
-		t.Errorf("a stale verdict changed colour: %+v", stale)
-	}
-	if later.Augur == nil {
-		t.Error("the block went away when the document aged")
-	}
-	if !reflect.DeepEqual(entryOf(t, later, "simplex"), simplexBefore) {
-		t.Errorf("aging Augur moved Simplex: %+v", entryOf(t, later, "simplex"))
-	}
-
-	// The same body again is idempotent; an older one is refused.
+	// The same body again is idempotent; the aged one is refused.
 	if code, out := postTestimony(t, addr, testimonySecret, "augur", body); code != http.StatusAccepted {
 		t.Fatalf("replay of the same body: %d %s", code, out)
 	}
-	older := []byte(freshAugur(t, "red-escalated", now.Add(-time.Minute)))
-	if code, out := postTestimony(t, addr, testimonySecret, "augur", older); code != http.StatusConflict {
-		t.Fatalf("replay of an older body: %d %s", code, out)
+	if code, out := postTestimony(t, addr, testimonySecret, "augur", aged); code != http.StatusConflict {
+		t.Fatalf("replay of the aged body: %d %s", code, out)
+	}
+}
+
+// TestServeSummaryAgesPushedAugur: the same store, read at a later clock, ages
+// the verdict to stale without the document changing.
+func TestServeSummaryAgesPushedAugur(t *testing.T) {
+	now := time.Date(2026, 11, 13, 18, 0, 0, 0, time.UTC)
+	grace := config.Seconds(240)
+	cfg := &config.Config{
+		Authorities: []config.Authority{{ID: "augur", Via: "push", StaleAfter: "1s"}},
+		Freshness:   &config.Freshness{StaleAfter: "120s", SkewBudget: "10s", DeclarationGraceS: &grace},
+	}
+	store := server.NewTestimonyStore()
+	st := server.NewState()
+	body := []byte(freshAugur(t, "red-escalated", now))
+	generated, code, _ := server.DecodeTestimonyBody("augur", body)
+	if code != "" {
+		t.Fatalf("decode: %s", code)
+	}
+	if _, err := store.Accept("augur", body, generated, st, now); err != nil {
+		t.Fatal(err)
 	}
 
-	cancel()
-	if c := <-errc; c != 0 {
-		t.Fatalf("serve exit %d", c)
+	first, err := serveSummary(t.Context(), cfg, st, store, now, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(first.Verdicts) != 1 || first.Verdicts[0].State != "ok" || first.Augur == nil {
+		t.Fatalf("at the sighting: %+v block %s", first.Verdicts, first.Augur)
+	}
+	later, err := serveSummary(t.Context(), cfg, st, store, now, now.Add(2*time.Second))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(later.Verdicts) != 1 || later.Verdicts[0].State != "stale" ||
+		!slices.Contains(later.Verdicts[0].Reasons, "source_stale") {
+		t.Fatalf("two seconds on: %+v", later.Verdicts)
+	}
+	if later.Verdicts[0].Severity == nil || *later.Verdicts[0].Severity != "RED" {
+		t.Errorf("a stale verdict changed colour: %+v", later.Verdicts[0])
+	}
+	if later.Augur == nil {
+		t.Error("the block went away when the document aged")
 	}
 }
