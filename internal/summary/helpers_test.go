@@ -90,11 +90,34 @@ func schema(t *testing.T) *jsonschema.Schema {
 	if err := c.AddResource("https://example.invalid/summary", doc); err != nil {
 		t.Fatalf("add the schema: %v", err)
 	}
+	// The augur property is a $ref to the vendored block schema, which keeps
+	// its upstream $id: register it so the reference resolves without a fetch.
+	addSchema(t, c, filepath.Join(repoRoot(t), "schema", "augur.vigil-block.v0.schema.json"))
 	compiled, err := c.Compile("https://example.invalid/summary")
 	if err != nil {
 		t.Fatalf("compile the schema: %v", err)
 	}
 	return compiled
+}
+
+// addSchema registers one schema file under its own $id.
+func addSchema(t *testing.T, c *jsonschema.Compiler, path string) {
+	t.Helper()
+	body, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", filepath.Base(path), err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(body, &doc); err != nil {
+		t.Fatalf("decode %s: %v", filepath.Base(path), err)
+	}
+	id, ok := doc["$id"].(string)
+	if !ok || id == "" {
+		t.Fatalf("%s has no $id", filepath.Base(path))
+	}
+	if err := c.AddResource(id, doc); err != nil {
+		t.Fatalf("add %s: %v", filepath.Base(path), err)
+	}
 }
 
 // emit encodes a document, holds it to the published schema and returns it as

@@ -1,0 +1,42 @@
+repo: Hedronite/augur
+commit: ebcf220afbfd7c63500fd78d89b80f2c621478a7
+note: byte-for-byte copies of the two Augur schemas and the twelve mapping cases, fetched from the commit above.
+files:
+  - schema/augur.verdict.v0.schema.json 4167a5413a56a57d8c3874d6503d992eb4facec883646da369589023e0df989f schema/verdict.v0.json
+  - schema/augur.vigil-block.v0.schema.json c7aec8d762f6600e2e86899f0568787d7a733b4a3db81ba68bba21c255547815 schema/vigil-block.v0.json
+  - testdata/augur/blind-unreachable/verdict.json c85f47718c3d8c5188e0bb496859131791afc8daf88faf5e0243f7e4d9fd7314 testdata/vigil/blind-unreachable/verdict.json
+  - testdata/augur/blind-unreachable/verdict_entry.json 2ae9502aa0fe57c30b161543f716db9deea50f6316617661fe453172fd56d6a9 testdata/vigil/blind-unreachable/verdict_entry.json
+  - testdata/augur/blind-unreachable/block.json 65cd5f1d899ef750ae08e1423c9759ab478b8995f8a1c706f5cb8c148f86b659 testdata/vigil/blind-unreachable/block.json
+  - testdata/augur/empty-array-watchdog-missing/verdict.json 9d9a31865c8fccffce8c8224f59dcecc5d5141729f3130337ea818badc62f719 testdata/vigil/empty-array-watchdog-missing/verdict.json
+  - testdata/augur/empty-array-watchdog-missing/verdict_entry.json a457a38059491d3ee5d2da9362de751d7ee88a39d73d11dfa34a27f5c8a8c598 testdata/vigil/empty-array-watchdog-missing/verdict_entry.json
+  - testdata/augur/empty-array-watchdog-missing/block.json a527ab37953491308846326e65e55f6fc03f34d2d01510be6e76b687aa953321 testdata/vigil/empty-array-watchdog-missing/block.json
+  - testdata/augur/green-watchdog-only/verdict.json fb0e5543b128cc8dfa1c81e8ed314391bba7260f9fd3065350adde16801457f5 testdata/vigil/green-watchdog-only/verdict.json
+  - testdata/augur/green-watchdog-only/verdict_entry.json 17966d11cc76b43ad6f5df7164f3c572a082358ee99a49feca2d3c96891b077e testdata/vigil/green-watchdog-only/verdict_entry.json
+  - testdata/augur/green-watchdog-only/block.json 854dd778c174d916ba155ff464cd3c376bec2f9830e0515c8c35846a2cbba909 testdata/vigil/green-watchdog-only/block.json
+  - testdata/augur/held-only/verdict.json 922d6bae8efdcf04a6b5b2657473b5532b4b47693d9fd67418d53ea3ef9b5f6b testdata/vigil/held-only/verdict.json
+  - testdata/augur/held-only/verdict_entry.json 17966d11cc76b43ad6f5df7164f3c572a082358ee99a49feca2d3c96891b077e testdata/vigil/held-only/verdict_entry.json
+  - testdata/augur/held-only/block.json 3e6ef132f482e28d7299f70156c54ffee4cdaaac32ea209199fdc1439d57c4db testdata/vigil/held-only/block.json
+  - testdata/augur/red-escalated/verdict.json 26415ec29e395791388d1bec8e12a26ded998c2456d44eed6d266646d0047a8c testdata/vigil/red-escalated/verdict.json
+  - testdata/augur/red-escalated/verdict_entry.json 3cf13a48a435050ee29c21dbd2dfec91fc5b6b2f8a9ba862fa56b285ba3b3fd4 testdata/vigil/red-escalated/verdict_entry.json
+  - testdata/augur/red-escalated/block.json 136a10174136a4edaf8c0a2e915fe9175f025806b848a6c7fa57966431aa8790 testdata/vigil/red-escalated/block.json
+  - testdata/augur/stale-source/verdict.json 87dfeb5b956cb08aaeac640f05df80be3f56ec0c3514af7a1259a338ae064330 testdata/vigil/stale-source/verdict.json
+  - testdata/augur/stale-source/verdict_entry.json 984d7172a60516b3365199b875cbff7428a87b16a968be13daaba9b4c9b19085 testdata/vigil/stale-source/verdict_entry.json
+  - testdata/augur/stale-source/block.json 5058f7dba8d1fea4f08d653d69f0fea7a767f8cade4a7d43d91d563e6347819d testdata/vigil/stale-source/block.json
+  - testdata/augur/suppressed-only/verdict.json 80958785da83cf21fa894972803a8b3c6ad54ab93f0d5b3dfca8adb7c2e1f3e5 testdata/vigil/suppressed-only/verdict.json
+  - testdata/augur/suppressed-only/verdict_entry.json 17966d11cc76b43ad6f5df7164f3c572a082358ee99a49feca2d3c96891b077e testdata/vigil/suppressed-only/verdict_entry.json
+  - testdata/augur/suppressed-only/block.json 18e9a3ddcc02ebc0e5b87f605f914355797114b1be69f2a0478de8796702a147 testdata/vigil/suppressed-only/block.json
+  - testdata/augur/truncated/verdict.json d7cad4872d79fe7884a025942c555a2fbf213b507b667e985f03288f9c6e99fa testdata/vigil/truncated/verdict.json
+  - testdata/augur/truncated/verdict_entry.json 3cf13a48a435050ee29c21dbd2dfec91fc5b6b2f8a9ba862fa56b285ba3b3fd4 testdata/vigil/truncated/verdict_entry.json
+  - testdata/augur/truncated/block.json ce10b411db4ee786f54d6d08bcc0fcb3559281dc5002720f4248a6a2cef697cb testdata/vigil/truncated/block.json
+  - testdata/augur/two-replicas-split/verdict.json f595b04194ad69d9d00bbc7a2b34030b8f0ab2745bcd27f67a54fbcbc4e36583 testdata/vigil/two-replicas-split/verdict.json
+  - testdata/augur/two-replicas-split/verdict_entry.json 2910247e0e3f8c3b08af6cdbb6b876d71e5f86fe6bf15176f6874ed3d7642d8e testdata/vigil/two-replicas-split/verdict_entry.json
+  - testdata/augur/two-replicas-split/block.json 9df5e88cc9427028d1e035fbeeabde4b08b4772930c080869ba2e8f9584d9a7c testdata/vigil/two-replicas-split/block.json
+  - testdata/augur/unmapped-host/verdict.json 146a02b8df6339b2ab6a14df0adca0b6dbd152b38282999e928338cbc02386c9 testdata/vigil/unmapped-host/verdict.json
+  - testdata/augur/unmapped-host/verdict_entry.json 2910247e0e3f8c3b08af6cdbb6b876d71e5f86fe6bf15176f6874ed3d7642d8e testdata/vigil/unmapped-host/verdict_entry.json
+  - testdata/augur/unmapped-host/block.json a8c99688075f284cc301a033d3c8e13a7c552aeb71d37d05b015396ac72bd5f9 testdata/vigil/unmapped-host/block.json
+  - testdata/augur/unnamed-name/verdict.json e58ffe9abf9826e36f7a517ed376adb19e345bcba97b6214126aa61736ae32fc testdata/vigil/unnamed-name/verdict.json
+  - testdata/augur/unnamed-name/verdict_entry.json 2910247e0e3f8c3b08af6cdbb6b876d71e5f86fe6bf15176f6874ed3d7642d8e testdata/vigil/unnamed-name/verdict_entry.json
+  - testdata/augur/unnamed-name/block.json 31e80504092ec2f8fadba9feecc15a3656884225577b47da3793f1488bce1202 testdata/vigil/unnamed-name/block.json
+  - testdata/augur/yellow-one-alert/verdict.json 77dd1d1fb0b7e403d1af36f1c5b25b32bde6615dfe026d562a20b45c77e04bbc testdata/vigil/yellow-one-alert/verdict.json
+  - testdata/augur/yellow-one-alert/verdict_entry.json 2910247e0e3f8c3b08af6cdbb6b876d71e5f86fe6bf15176f6874ed3d7642d8e testdata/vigil/yellow-one-alert/verdict_entry.json
+  - testdata/augur/yellow-one-alert/block.json 8081ed29227ae9f93473fa8428189242b5b87884bac7cb5c9dc35a96344c3ef0 testdata/vigil/yellow-one-alert/block.json

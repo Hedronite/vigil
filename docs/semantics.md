@@ -144,9 +144,11 @@ Every document carries an `apiVersion`: `vigil.summary/v0`, `vigil.signal/v0`, `
 
 From V3 onward, `vigil.summary/v0` is **stable**: only additive changes within v0 are permitted, recorded here and in the summary schema description. `vigil.sources/v0` references `$defs/source` in the summary schema rather than copying it (section 3). A consumer that compiles `vigil.sources/v0` must register the summary schema as well as the sources schema, because the row shape is resolved through that `$ref`.
 
+The `augur` property is the one narrowing v0 announced, and it is now frozen: at V5a it became a `$ref` to `augur.vigil-block/v0`, vendored byte for byte as `schema/augur.vigil-block.v0.schema.json` (section 20). The block is data only. It carries no status, it never changes `overall`, `hosts[]` or an exit code, and because it is optional every document without it stays byte-identical. A consumer that compiles `vigil.summary/v0` must register the vendored block schema too, for the same reason as the sources schema; the two vendored Augur schemas keep the `$id` of the repository they come from, and neither is fetched.
+
 - Vigil reading an authority document on an unknown major treats that authority as `unavailable`: severity null, reason `authority_unavailable`, `detail_code` `schema_major`. The caps in section 1 then apply. Fixture: `schema-major-mismatch`.
 - A consumer of `vigil.summary` (Facet, an agent) refuses a summary on an unknown major instead of guessing at its fields.
-- The Vigil schemas under `schema/` are the contract: `vigil.summary`, `vigil.signal`, `vigil.receipt`, `vigil.error`, `vigil.config`, `vigil.overlay`, `vigil.sources`, `vigil.targets`, `vigil.query`, `vigil.health` and `vigil.validate`, each at `v0`. `simplex.probe.v0.schema.json` beside them is a vendored copy of Simplex's own contract, not a Vigil document. A conformance test validates every fixture against them, and the binary never runs the schema validator.
+- The Vigil schemas under `schema/` are the contract: `vigil.summary`, `vigil.signal`, `vigil.receipt`, `vigil.error`, `vigil.config`, `vigil.overlay`, `vigil.sources`, `vigil.targets`, `vigil.query`, `vigil.health` and `vigil.validate`, each at `v0`. `simplex.probe.v0.schema.json`, `augur.verdict.v0.schema.json` and `augur.vigil-block.v0.schema.json` beside them are vendored copies of Simplex's and Augur's own contracts, not Vigil documents: `scripts/check-vendor.sh` holds each to its `SOURCE` and to the bytes at the pinned upstream commit. A conformance test validates every fixture against them, and the binary never runs the schema validator.
 - Two pairs are held together by the schemas. A health document or a source row with state `ok` has no `detail_code` (absent or null), and an `unavailable` one names a code; a `stale` row may name `source_stale` or nothing. Every slug in a Vigil document starts with a letter, as in config and on the command line. Tests: `internal/schematest` `TestHealthStateDetailCoupling`, `TestSourceStateDetailCoupling`, `TestVerdictStateSeverityCoupling` and `TestDocumentSlugsStartWithALetter`.
 
 ## 12. Configuration
@@ -278,7 +280,7 @@ Tests: `internal/sources` `TestSourcesRows` (both healthy, a backend down as a r
 
 ## 20. Fixture index
 
-`testdata/summary/<case>/` holds `document.json` and `expected_exit`. No golden carries an `augur{}` block: its content is frozen when Augur's fields land, and Augur's status rides in `verdicts[]` and `sources[]`.
+`testdata/summary/<case>/` holds `document.json` and `expected_exit`. No summary golden carries an `augur{}` block: the block is frozen (section 11) and Augur's status rides in `verdicts[]` and `sources[]`.
 
 | Case | `overall` | Exit |
 | --- | --- | --- |
@@ -314,6 +316,27 @@ Each directory holds `valid/` and `invalid/` documents, validated against the sc
 | `testdata/render/` | none | the table goldens for the four backend documents, pinned by `internal/render` `TestRenderGoldens`, and for the summary, pinned by `TestSummaryGoldens` |
 
 Recorded backend answers are not fixtures of Vigil's documents: they sit beside the code that decodes them, under `internal/promclient/testdata/prom/` and `internal/grafana/testdata/grafana/`, and use slugs and `example.invalid` only.
+
+### Vendored Augur cases
+
+`testdata/augur/<case>/` holds `verdict.json`, `verdict_entry.json` and `block.json`: byte-for-byte copies of Augur's mapping goldens. `testdata/augur/SOURCE` records the upstream repository, the pinned commit and the sha256 of every file. `scripts/check-vendor.sh` compares each copy with the upstream bytes at that commit and fails on a changed byte, a missing file, an unlisted file or a missing schema; `internal/schematest` validates each verdict against the vendored verdict schema, each block against the vendored block schema, and the entry and the block together inside one summary.
+
+| Case | `overall` | What the golden pins |
+| --- | --- | --- |
+| `blind-unreachable` | RED | `observed: false`, no alerts, no heartbeat and an old `alertmanager_last_ok`; the entry is still `ok`, because the file was readable and current (section 10) |
+| `empty-array-watchdog-missing` | YELLOW | an empty alert list with `watchdog_missing` |
+| `green-watchdog-only` | GREEN | the heartbeat alone: counted as `expected`, never listed |
+| `held-only` | GREEN | two held alerts, both counted, none listed |
+| `red-escalated` | RED | one raising RED listed beside one expected alert |
+| `stale-source` | YELLOW | `alertmanager_stale` and `watchdog_missing`, one raising YELLOW |
+| `suppressed-only` | GREEN | one expected and one suppressed alert, neither listed |
+| `truncated` | RED | 61 alerts, 50 listed, `omitted` 10, and the partition still exact |
+| `two-replicas-split` | YELLOW | one raising YELLOW carrying its reporting replica |
+| `unmapped-host` | YELLOW | a raising alert whose host did not map, published as `unmapped` |
+| `unnamed-name` | YELLOW | an alert name that is not an identifier, published as `unnamed` |
+| `yellow-one-alert` | YELLOW | the plain one-alert case |
+
+The goldens are the oracle: where Augur's prose and a golden disagree, the golden wins, and a change to the mapping updates both.
 
 ## 21. Freshness and declaration fields in the summary
 

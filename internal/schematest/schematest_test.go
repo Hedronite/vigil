@@ -172,9 +172,13 @@ func TestSchemasCompile(t *testing.T) {
 			compileSchema(t, path)
 			doc := loadJSON(t, path)
 			id := at(doc, "$id").(string)
+			// A vendored schema keeps the $id of the repository it comes from.
 			want := "https://github.com/Hedronite/vigil/schema/"
-			if filepath.Base(path) == "simplex.probe.v0.schema.json" {
+			switch filepath.Base(path) {
+			case "simplex.probe.v0.schema.json":
 				want = "https://github.com/Hedronite/simplex/"
+			case "augur.verdict.v0.schema.json", "augur.vigil-block.v0.schema.json":
+				want = "https://github.com/Hedronite/augur/"
 			}
 			if !strings.HasPrefix(id, want) {
 				t.Errorf("$id %q does not start with %q", id, want)
@@ -311,6 +315,35 @@ func TestFixturesValidateAsLabelled(t *testing.T) {
 	for _, path := range docs {
 		if err := simplexSch.Validate(loadJSON(t, path)); err != nil {
 			t.Errorf("simplex/%s: %v", filepath.Base(filepath.Dir(path)), err)
+		}
+	}
+
+	// Vendored Augur cases: each document satisfies the schema it is a copy of,
+	// and the entry and the block fit one summary, which is what the frozen
+	// augur property (a $ref to the block schema) promises.
+	augurSch := compileSchema(t, filepath.Join(root, "schema", "augur.verdict.v0.schema.json"))
+	blockSch := compileSchema(t, filepath.Join(root, "schema", "augur.vigil-block.v0.schema.json"))
+	for _, path := range mustGlob(t, filepath.Join(testdata, "augur", "*", "verdict.json")) {
+		dir := filepath.Dir(path)
+		name := filepath.Base(dir)
+		block := loadJSON(t, filepath.Join(dir, "block.json"))
+		if err := augurSch.Validate(loadJSON(t, path)); err != nil {
+			t.Errorf("augur/%s/verdict.json: %v", name, err)
+		}
+		if err := blockSch.Validate(block); err != nil {
+			t.Errorf("augur/%s/block.json: %v", name, err)
+		}
+		doc := map[string]any{
+			"apiVersion":   "vigil.summary/v0",
+			"generated_at": "2026-01-15T12:00:00Z",
+			"overall":      nil,
+			"verdicts":     []any{loadJSON(t, filepath.Join(dir, "verdict_entry.json"))},
+			"hosts":        []any{},
+			"sources":      []any{},
+			"augur":        block,
+		}
+		if err := summarySch.Validate(doc); err != nil {
+			t.Errorf("augur/%s: the entry and the block do not fit vigil.summary/v0: %v", name, err)
 		}
 	}
 

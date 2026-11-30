@@ -82,8 +82,10 @@ func TestNoSecondRollup(t *testing.T) {
 				in.Sources = []summary.Source{{ID: "scry", Kind: "scry", State: "ok"}}
 				in.Scry = json.RawMessage(`{"observed":true,"severity":"RED","reasons":["node_down"]}`)
 			},
-			"early augur fields": func(in *summary.Input) {
-				in.Augur = json.RawMessage(`{"overall":"RED","severity":"RED","alerts":[{"severity":"critical"}]}`)
+			// A valid block that reports a RED alert of its own: the frozen
+			// augur property carries data, never a colour.
+			"augur block says red": func(in *summary.Input) {
+				in.Augur = json.RawMessage(`{"apiVersion":"augur.vigil-block/v0","generated_at":"2026-01-15T12:00:00Z","policy_sha256":"0000000000000000000000000000000000000000000000000000000000000000","watchdog":{"seen":false,"last_seen":null},"alertmanager_last_ok":null,"counts":{"total":1,"raising":{"RED":1,"YELLOW":0},"expected":0,"suppressed":0},"alerts":[{"name":"NodeExporterDown","host":"unmapped","severity":"RED","starts_at":"2026-01-15T11:45:00Z","rule_id":null,"replicas":[],"reasons":["rule_matched"]}],"omitted":0}`)
 			},
 			"cubit data": func(in *summary.Input) { in.Cubit = json.RawMessage(`{"full":true}`) },
 			"informational drift": func(in *summary.Input) {
