@@ -180,9 +180,10 @@ runs. This command lists backends only: the authority row is in
 
 ## vigil simplex summary (V2)
 
-Reads the document Simplex publishes at the `simplex` authority's `path_ref`
-and prints one `vigil.summary/v0`. It reads files only: no backend is
-contacted, no program is run and nothing listens.
+Reads the document each configured authority publishes at its `path_ref` —
+Simplex's probe and Augur's verdict — and prints one `vigil.summary/v0`. It
+reads files only: no backend is contacted, no program is run and nothing
+listens.
 
 ```
 vigil simplex summary --config FILE [--overlay FILE] [--json] [--now TIME]
@@ -198,11 +199,16 @@ vigil simplex summary --config FILE [--overlay FILE] [--json] [--now TIME]
 What it evaluates in V2:
 
 - Every configured authority appears in `verdicts[]` and `sources[]`, in
-  config order. Only Simplex has a reader yet: until Augur's ships, a
-  configured `augur` authority is reported `unavailable`
-  (`source_unavailable`), its `path_ref` is not opened, and `overall` is at
-  least YELLOW. List only `simplex` under `authorities` in a V2 config.
-  Backends and informational sources add no rows.
+  config order. Simplex and Augur are read from their `path_ref`; an
+  authority that is absent, unreadable, undecodable or on an unknown major
+  is reported `unavailable` (`source_unavailable` or `schema_major`) and
+  `overall` is at least YELLOW. A `via: push` authority is read only while
+  `serve` runs, so a one-shot run reports it `unavailable`. Backends and
+  informational sources add no rows.
+- Augur's `augur{}` block is the projection of its verdict: the count
+  partition over every alert, the raising alerts (RED first, then oldest,
+  then host and name, at most 50) and `omitted`. It is data only: it never
+  changes `overall`, the exit code or `hosts[]`, which stays Simplex's.
 - The document is fresh within the authority's `stale_after` (else
   `freshness.stale_after`) and its own `valid_for`; `freshness.skew_budget`
   bounds the clock difference. `received_at` is the file's modification time,

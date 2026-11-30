@@ -6,7 +6,7 @@ Vigil is a query surface. It combines the verdicts of named **authorities** into
 
 ## 1. Verdicts and `overall`
 
-An authority is a tool that publishes its own verdict document: Simplex now, Augur once its Vigil fields land. `verdicts[]` holds one entry per configured authority: `source`, `state` (`ok`, `stale`, `unavailable`), `severity` as the authority published it (null when unavailable), `reasons[]`, `observed_at` (the authority document's `generated_at`, null when no document could be read). A verdict's `reasons[]` carries Vigil's own codes (`source_stale`, `authority_unavailable`, and the rest of section 4) plus any authority-level reasons the authority publishes, passed through unchanged. Simplex publishes none at top level, so today a Simplex verdict carries only Vigil's codes; Vigil does not invent a verdict reason from Simplex's host reasons, which travel in `hosts[].reasons`.
+An authority is a tool that publishes its own verdict document: Simplex's probe and Augur's verdict. `verdicts[]` holds one entry per configured authority: `source`, `state` (`ok`, `stale`, `unavailable`), `severity` as the authority published it (null when unavailable), `reasons[]`, `observed_at` (the authority document's `generated_at`, null when no document could be read). A verdict's `reasons[]` carries Vigil's own codes (`source_stale`, `authority_unavailable`, and the rest of section 4) plus any authority-level reasons the authority publishes, passed through unchanged. Simplex publishes none at top level, so a Simplex verdict carries only Vigil's codes; Vigil does not invent a verdict reason from Simplex's host reasons, which travel in `hosts[].reasons`. Augur publishes its own rollup (`watchdog_missing`, `observability_blind`, `alertmanager_stale` and the rest), which arrives unchanged and comes first; Vigil appends only its own codes after it.
 
 Severity order is GREEN < YELLOW < RED.
 
@@ -21,10 +21,11 @@ The schema holds each verdict to its state: `unavailable` has severity null, and
 | Missing authority | An authority that is absent, unreadable, undecodable or on an unknown major has state `unavailable`, severity null, reason `authority_unavailable`. It leaves the worst-of, and `overall` cannot be better than YELLOW while it is missing. The cause goes in that source's `detail_code` (`source_unavailable`, `schema_major`). | `augur-unavailable` (Simplex green, Augur absent), `schema-major-mismatch` (Simplex on an unknown major, Augur green) |
 | Nothing readable | If no authority could be read, `overall` is null. Null is never GREEN. | `all-unavailable` |
 | Adding an authority | Adding a configured authority can keep `overall` or make it worse, never better: the worst-of can only rise, and an authority that cannot be read adds the YELLOW floor of the missing-authority cap. | `simplex-yellow-augur-red` (adding a RED Augur to a YELLOW Simplex gives RED), `augur-unavailable` (adding an unreadable Augur to a GREEN Simplex gives YELLOW) |
+| Two authorities | Every way Simplex can arrive against every way Augur can arrive, for `overall` and for the exit code: fresh in each colour, stale, unavailable, and a document on an unknown major. | `TestTwoAuthorities` (thirty cells), `augur-yellow-one-alert`, `augur-blind-unreachable` |
 | Declaration drift | An authority's drift past the grace window raises `overall` to at least YELLOW and never to RED. It changes no severity, and it leaves a null `overall` null. An informational source's drift is listed and colours nothing. | section 20 |
 | No second rollup | Vigil does not recompute a host or check result from a primitive. It combines verdicts; it does not re-derive them. | `simplex-yellow-augur-red` |
 
-Until Augur's reader ships, a config lists `simplex` only, and `verdicts[]` then holds `simplex` only. A configured `augur` authority is not left out: it is `unavailable` with `source_unavailable`, so the missing-authority cap applies (test: `TestSimplexSummaryConfiguredAugur`). Augur-shaped fields injected early leave `overall` unchanged.
+Both authorities are read from their own `path_ref`: Simplex's probe document and Augur's verdict. A configured `augur` authority that cannot be read is not left out: it is `unavailable` with `source_unavailable` or `schema_major`, so the missing-authority cap applies (tests: `TestSimplexSummaryConfiguredAugur`, `TestTwoAuthorities`). The state is Vigil's own reading of the file, never Augur's opinion of its alert source, so a fresh RED `observability_blind` reads `ok` with severity RED (fixture: `augur-blind-unreachable`). The `augur{}` block is data and colours nothing (test: `TestAugurBlockNeverColours`).
 
 `hosts[]` comes from Simplex alone (`source: simplex`). Augur's per-host alerts live in the `augur{}` block. Vigil never merges the two into one host colour.
 
@@ -48,7 +49,7 @@ A source joins `verdicts[]` only if it ships a document with its own heartbeat a
 
 ## 4. Reasons
 
-Authorities own their reason strings. Vigil passes them through unchanged on `hosts[].reasons`, on `verdicts[].reasons` for any authority-level reasons an authority publishes (Simplex publishes none; Augur will), and in the `augur{}` block once Augur's fields land. It checks only the shape `^[a-z][a-z0-9_]{0,47}$`, so an upstream addition never breaks it. Vigil's own reasons are `source_stale`, `source_unavailable`, `schema_major`, `clock_skew` (section 9), `authority_unavailable` and `declaration_drift` (section 20). A consumer shows an unknown reason as plain text.
+Authorities own their reason strings. Vigil passes them through unchanged on `hosts[].reasons`, on `verdicts[].reasons` for any authority-level reasons an authority publishes (Simplex publishes none; Augur publishes its rollup), and inside the `augur{}` block. It checks only the shape `^[a-z][a-z0-9_]{0,47}$`, so an upstream addition never breaks it. Vigil's own reasons are `source_stale`, `source_unavailable`, `schema_major`, `clock_skew` (section 9), `authority_unavailable` and `declaration_drift` (section 20). A consumer shows an unknown reason as plain text.
 
 ## 5. Exit codes
 
@@ -280,12 +281,14 @@ Tests: `internal/sources` `TestSourcesRows` (both healthy, a backend down as a r
 
 ## 20. Fixture index
 
-`testdata/summary/<case>/` holds `document.json` and `expected_exit`. No summary golden carries an `augur{}` block: the block is frozen (section 11) and Augur's status rides in `verdicts[]` and `sources[]`.
+`testdata/summary/<case>/` holds `document.json` and `expected_exit`. A golden carries an `augur{}` block exactly when an Augur document was readable there; the block is the projection of a vendored case (section 20 below), never typed by hand.
 
 | Case | `overall` | Exit |
 | --- | --- | --- |
 | `simplex-green` | GREEN | 0 |
 | `simplex-yellow-augur-red` | RED | 2 |
+| `augur-unmapped-alert` | YELLOW | 1 |
+| `augur-blind-unreachable` | RED | 2 |
 | `simplex-stale-green` | YELLOW | 1 |
 | `augur-unavailable` | YELLOW | 1 |
 | `all-unavailable` | null | 4 |
@@ -295,7 +298,7 @@ Tests: `internal/sources` `TestSourcesRows` (both healthy, a backend down as a r
 | `scry-unobserved` | GREEN | 0 |
 | `signal-present` | GREEN | 0 |
 
-The last three are built on `simplex-green` and prove that Grafana, Scry and a signal leave `overall` where it was.
+The last four are built on `simplex-green` and prove that Grafana, Scry, a signal and an Augur block leave `overall` where it was. `augur-unmapped-alert` and `augur-blind-unreachable` are the two-authorship shapes: a fresh YELLOW beside a GREEN Simplex, and a fresh RED `observability_blind` that still reads `ok` (section 1).
 
 `schema-major-mismatch`: the Simplex verdict is `unavailable` with severity null, `observed_at` null and reason `authority_unavailable`; its `sources[]` entry has `detail_code` `schema_major`; Augur is `ok` GREEN beside it; `overall` is YELLOW.
 

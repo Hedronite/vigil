@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"time"
 
+	"github.com/Hedronite/vigil/internal/augurdoc"
 	"github.com/Hedronite/vigil/internal/config"
 	"github.com/Hedronite/vigil/internal/exitcode"
 	"github.com/Hedronite/vigil/internal/reasons"
@@ -26,23 +28,61 @@ func serveSummary(ctx context.Context, cfg *config.Config, st *server.State, tes
 		VigilDeclChangedAt: &started,
 	}
 	for _, configured := range cfg.Authorities {
-		authority, err := readAuthorityServe(ctx, cfg.Freshness, configured, st, testimony, now)
+		authority, block, err := readAuthorityServe(ctx, cfg.Freshness, configured, st, testimony, now)
 		if err != nil {
 			return nil, err
 		}
 		in.Authorities = append(in.Authorities, authority)
+		if block != nil {
+			in.Augur = block
+		}
 	}
 	return summary.Combine(in, now), nil
 }
 
-func readAuthorityServe(ctx context.Context, f *config.Freshness, configured config.Authority, st *server.State, testimony *server.TestimonyStore, now time.Time) (summary.Authority, error) {
+func readAuthorityServe(ctx context.Context, f *config.Freshness, configured config.Authority, st *server.State, testimony *server.TestimonyStore, now time.Time) (summary.Authority, json.RawMessage, error) {
 	if configured.ViaEffective() == "push" {
-		return pushAuthorityServe(ctx, f, configured, st, testimony, now)
+		authority, err := pushAuthorityServe(ctx, f, configured, st, testimony, now)
+		return authority, nil, err
 	}
-	if configured.ID != simplexdoc.Source {
-		return readAuthority(ctx, f, configured, now)
+	switch configured.ID {
+	case simplexdoc.Source:
+		authority, err := simplexAuthorityServe(ctx, f, configured, st, now)
+		return authority, nil, err
+	case augurdoc.Source:
+		return augurAuthorityServe(ctx, f, configured, st, now)
 	}
-	return simplexAuthorityServe(ctx, f, configured, st, now)
+	return summary.Authority{ID: configured.ID, DetailCode: reasons.SourceUnavailable}, nil, nil
+}
+
+// augurAuthorityServe reads Augur's file with serve memory: the sighting is
+// remembered per generated_at and body digest, exactly as for Simplex.
+func augurAuthorityServe(ctx context.Context, f *config.Freshness, configured config.Authority, st *server.State, now time.Time) (summary.Authority, json.RawMessage, error) {
+	staleAfter, err := authorityStaleAfter(f, configured)
+	if err != nil {
+		return summary.Authority{}, nil, err
+	}
+	path, err := augurdoc.ResolvePath(configured.PathRef)
+	if err != nil {
+		authority, _ := summary.FromAugur(nil, err, staleAfter)
+		return authority, nil, nil
+	}
+	body, modified, err := augurdoc.ReadFile(ctx, path)
+	if err := interrupted(err); err != nil {
+		return summary.Authority{}, nil, err
+	}
+	if err != nil {
+		authority, _ := summary.FromAugur(nil, err, staleAfter)
+		return authority, nil, nil
+	}
+	doc, err := augurdoc.Decode(body)
+	if err != nil {
+		authority, _ := summary.FromAugur(nil, err, staleAfter)
+		return authority, nil, nil
+	}
+	received := st.ReceivedAt(configured.ID, doc.GeneratedAt, body, augurdoc.ReceivedAt(modified, now))
+	authority, block := summary.FromAugur(&augurdoc.Observation{Document: doc, ReceivedAt: received}, nil, staleAfter)
+	return authority, block, nil
 }
 
 func pushAuthorityServe(ctx context.Context, f *config.Freshness, configured config.Authority, st *server.State, testimony *server.TestimonyStore, now time.Time) (summary.Authority, error) {

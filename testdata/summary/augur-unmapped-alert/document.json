@@ -1,0 +1,99 @@
+{
+  "apiVersion": "vigil.summary/v0",
+  "generated_at": "2026-11-13T18:00:00Z",
+  "overall": "YELLOW",
+  "verdicts": [
+    {
+      "source": "simplex",
+      "state": "ok",
+      "severity": "GREEN",
+      "reasons": [],
+      "observed_at": "2026-11-13T18:00:00Z"
+    },
+    {
+      "source": "augur",
+      "state": "ok",
+      "severity": "YELLOW",
+      "reasons": [],
+      "observed_at": "2026-11-13T18:00:00Z"
+    }
+  ],
+  "vantage": {
+    "id": "lab",
+    "status": "ok"
+  },
+  "hosts": [
+    {
+      "id": "edge",
+      "severity": "GREEN",
+      "reasons": [],
+      "source": "simplex"
+    },
+    {
+      "id": "lab",
+      "severity": "GREEN",
+      "reasons": [],
+      "source": "simplex"
+    },
+    {
+      "id": "spoke",
+      "severity": "GREEN",
+      "reasons": [
+        "expected_dark",
+        "tcp_connect_refused",
+        "tcp_connect_ok"
+      ],
+      "source": "simplex"
+    }
+  ],
+  "sources": [
+    {
+      "id": "simplex",
+      "kind": "simplex",
+      "state": "ok",
+      "observed_at": "2026-11-13T18:00:00Z",
+      "last_ok": "2026-11-13T18:00:00Z"
+    },
+    {
+      "id": "augur",
+      "kind": "augur",
+      "state": "ok",
+      "observed_at": "2026-11-13T18:00:00Z",
+      "last_ok": "2026-11-13T18:00:00Z"
+    }
+  ],
+  "augur": {
+    "apiVersion": "augur.vigil-block/v0",
+    "generated_at": "2026-11-13T18:00:00Z",
+    "policy_sha256": "b7f1fe1bbea7192242367d18b20f37b7ccd2770678506c4845345277ff6ec048",
+    "watchdog": {
+      "seen": true,
+      "last_seen": "2026-01-15T11:58:00Z"
+    },
+    "alertmanager_last_ok": "2026-01-15T12:00:00Z",
+    "counts": {
+      "total": 2,
+      "raising": {
+        "RED": 0,
+        "YELLOW": 1
+      },
+      "expected": 1,
+      "suppressed": 0
+    },
+    "alerts": [
+      {
+        "name": "NodeExporterDown",
+        "host": "unmapped",
+        "severity": "YELLOW",
+        "starts_at": "2026-01-15T11:45:00Z",
+        "rule_id": "node-exporter-down",
+        "replicas": [],
+        "reasons": [
+          "rule_matched",
+          "unmapped_host"
+        ]
+      }
+    ],
+    "omitted": 0
+  }
+}

@@ -61,7 +61,11 @@ func table(t *testing.T, doc *summary.Document) string {
 // TestSummaryGoldens pins the table of each shape a summary takes.
 func TestSummaryGoldens(t *testing.T) {
 	docs := map[string]*summary.Document{"drift": drifted(t)}
-	for _, name := range []string{"simplex-green", "simplex-stale-green", "all-unavailable", "vantage-blind"} {
+	for _, name := range []string{
+		"simplex-green", "simplex-stale-green", "all-unavailable", "vantage-blind",
+		// The Augur row and its verdict sit in the same tables as Simplex's.
+		"augur-unmapped-alert", "augur-blind-unreachable", "simplex-yellow-augur-red", "schema-major-mismatch",
+	} {
 		docs[name] = goldenSummary(t, name)
 	}
 	for name, doc := range docs {

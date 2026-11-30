@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strconv"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Hedronite/vigil/internal/augurdoc"
 	"github.com/Hedronite/vigil/internal/config"
 	"github.com/Hedronite/vigil/internal/exitcode"
 	"github.com/Hedronite/vigil/internal/reasons"
@@ -41,11 +43,11 @@ func simplexCommand(runSummary func(*cobra.Command, []string) error) *cobra.Comm
 	simplex := group("simplex", "Combine what Simplex published")
 	simplex.AddCommand(&cobra.Command{
 		Use:   "summary",
-		Short: "Print vigil.summary/v0 from the Simplex document",
-		Long: "Print vigil.summary/v0 for the configured authorities. Only the Simplex\n" +
-			"document is read yet; any other authority is unavailable. It reads files\n" +
-			"only. The exit code is the verdict: 0 GREEN, 1 YELLOW, 2 RED, and 4 when\n" +
-			"no authority could be read.",
+		Short: "Print vigil.summary/v0 from the authority documents",
+		Long: "Print vigil.summary/v0 for the configured authorities. Simplex's probe\n" +
+			"document and Augur's verdict are read from their path_ref; any other\n" +
+			"authority is unavailable. It reads files only. The exit code is the\n" +
+			"verdict: 0 GREEN, 1 YELLOW, 2 RED, and 4 when no authority could be read.",
 		Args: cobra.NoArgs,
 		RunE: runSummary,
 	})
@@ -105,42 +107,71 @@ func buildSummary(ctx context.Context, cfg *config.Config, now time.Time) (*summ
 		DeclarationGrace: time.Duration(*cfg.Freshness.DeclarationGraceS) * time.Second,
 	}
 	for _, configured := range cfg.Authorities {
-		authority, err := readAuthority(ctx, cfg.Freshness, configured, now)
+		authority, block, err := readAuthority(ctx, cfg.Freshness, configured, now)
 		if err != nil {
 			return nil, err
 		}
 		in.Authorities = append(in.Authorities, authority)
+		if block != nil {
+			in.Augur = block
+		}
 	}
 	return summary.Combine(in, now), nil
 }
 
-// readAuthority is what one configured authority contributes. Only Simplex has
-// a reader; any other is unavailable, never left out, so that configuring it
-// cannot read as health.
+// readAuthority is what one configured authority contributes: its entry, its
+// row, and the data block it publishes. An authority with no reader is
+// unavailable, never left out, so that configuring it cannot read as health.
 //
 // Why a document was refused stays here: the summary carries the detail code,
 // and the cause, which can name a path, is never printed.
-func readAuthority(ctx context.Context, f *config.Freshness, configured config.Authority, now time.Time) (summary.Authority, error) {
+func readAuthority(ctx context.Context, f *config.Freshness, configured config.Authority, now time.Time) (summary.Authority, json.RawMessage, error) {
 	if configured.ViaEffective() == "push" {
-		return summary.Authority{ID: configured.ID, DetailCode: reasons.SourceUnavailable}, nil
+		return summary.Authority{ID: configured.ID, DetailCode: reasons.SourceUnavailable}, nil, nil
 	}
-	if configured.ID != simplexdoc.Source {
-		return summary.Authority{ID: configured.ID, DetailCode: reasons.SourceUnavailable}, nil
+	staleAfter, err := authorityStaleAfter(f, configured)
+	if err != nil {
+		return summary.Authority{}, nil, err
 	}
+	switch configured.ID {
+	case simplexdoc.Source:
+		seen, readErr := simplexdoc.Read(ctx, configured.PathRef, now)
+		if err := interrupted(readErr); err != nil {
+			return summary.Authority{}, nil, err
+		}
+		return summary.FromSimplex(seen, readErr, staleAfter), nil, nil
+	case augurdoc.Source:
+		seen, readErr := augurdoc.Read(ctx, configured.PathRef, now)
+		if err := interrupted(readErr); err != nil {
+			return summary.Authority{}, nil, err
+		}
+		authority, block := summary.FromAugur(seen, readErr, staleAfter)
+		return authority, block, nil
+	}
+	return summary.Authority{ID: configured.ID, DetailCode: reasons.SourceUnavailable}, nil, nil
+}
+
+// interrupted says the call ended for a reason that is not about the source. A
+// reader's refusal is data; anything else means there is no verdict to print.
+func interrupted(err error) error {
+	if err == nil {
+		return nil
+	}
+	var simplexRefused *simplexdoc.UnavailableError
+	var augurRefused *augurdoc.UnavailableError
+	if errors.As(err, &simplexRefused) || errors.As(err, &augurRefused) {
+		return nil
+	}
+	return exitcode.Newf(exitcode.Unavailable, "interrupted", "the command was interrupted before a verdict")
+}
+
+// authorityStaleAfter is the config's age bound for one authority, defaulted.
+func authorityStaleAfter(f *config.Freshness, configured config.Authority) (time.Duration, error) {
 	age := f.StaleAfter
 	if configured.StaleAfter != "" {
 		age = configured.StaleAfter
 	}
-	staleAfter, err := duration(age)
-	if err != nil {
-		return summary.Authority{}, err
-	}
-	seen, readErr := simplexdoc.Read(ctx, configured.PathRef, now)
-	var refused *simplexdoc.UnavailableError
-	if readErr != nil && !errors.As(readErr, &refused) {
-		return summary.Authority{}, exitcode.Newf(exitcode.Unavailable, "interrupted", "the command was interrupted before a verdict")
-	}
-	return summary.FromSimplex(seen, readErr, staleAfter), nil
+	return duration(age)
 }
 
 // duration parses a bound whose shape the loader has checked and whose default

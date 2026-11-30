@@ -1,10 +1,12 @@
 package summary
 
 import (
+	"encoding/json"
 	"errors"
 	"slices"
 	"time"
 
+	"github.com/Hedronite/vigil/internal/augurdoc"
 	"github.com/Hedronite/vigil/internal/exitcode"
 	"github.com/Hedronite/vigil/internal/reasons"
 	"github.com/Hedronite/vigil/internal/simplexdoc"
@@ -60,6 +62,42 @@ func FromSimplex(seen *simplexdoc.Observation, err error, staleAfter time.Durati
 		}
 	}
 	return a
+}
+
+// FromAugur turns the reader's answer into the Augur authority and its block.
+// The block is the projection Augur's contract defines, carried as given; it is
+// nil when no document was read. Any error means no document; a caller whose
+// context ended should not get this far.
+func FromAugur(seen *augurdoc.Observation, err error, staleAfter time.Duration) (Authority, json.RawMessage) {
+	a := Authority{ID: augurdoc.Source, StaleAfter: staleAfter}
+	var refused *augurdoc.UnavailableError
+	switch {
+	case errors.As(err, &refused):
+		a.DetailCode = refused.DetailCode
+	case err != nil || seen == nil || seen.Document == nil:
+		a.DetailCode = reasons.SourceUnavailable
+	default:
+		d := seen.Document
+		// The projection is the mapping's own answer for a fresh file: the
+		// severity it published and the reasons it published. What the file's
+		// age makes of them is judge's, not the mapping's.
+		entry, block := augurdoc.Project(d, false)
+		body, marshalErr := json.Marshal(block)
+		if marshalErr != nil {
+			a.DetailCode = reasons.SourceUnavailable
+			break
+		}
+		a.Document = &AuthorityDocument{
+			Severity:    entry.Severity,
+			Reasons:     entry.Reasons,
+			GeneratedAt: d.GeneratedAt,
+			ReceivedAt:  seen.ReceivedAt,
+			ValidFor:    d.ValidFor,
+			Declaration: d.Declaration,
+		}
+		return a, body
+	}
+	return a, nil
 }
 
 // usable says whether a document can carry a verdict. The readers refuse
