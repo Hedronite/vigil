@@ -145,11 +145,11 @@ Every document carries an `apiVersion`: `vigil.summary/v0`, `vigil.signal/v0`, `
 
 From V3 onward, `vigil.summary/v0` is **stable**: only additive changes within v0 are permitted, recorded here and in the summary schema description. `vigil.sources/v0` references `$defs/source` in the summary schema rather than copying it (section 3). A consumer that compiles `vigil.sources/v0` must register the summary schema as well as the sources schema, because the row shape is resolved through that `$ref`.
 
-The `augur` property is the one narrowing v0 announced, and it is now frozen: at V5a it became a `$ref` to `augur.vigil-block/v0`, vendored byte for byte as `schema/augur.vigil-block.v0.schema.json` (section 20). The block is data only. It carries no status, it never changes `overall`, `hosts[]` or an exit code, and because it is optional every document without it stays byte-identical. A consumer that compiles `vigil.summary/v0` must register the vendored block schema too, for the same reason as the sources schema; the two vendored Augur schemas keep the `$id` of the repository they come from, and neither is fetched.
+The `augur` property is the one narrowing v0 announced, and it is now frozen: at V5a it became a `$ref` to `augur.vigil-block/v0`, vendored byte for byte as `schema/augur.vigil-block.v0.schema.json` (section 20). `scry{}` is frozen as it stands in the same schema, unchanged since `bb9e3a9`: V5c reads a Scry file into a property that was already closed, so the summary schema keeps its bytes and scry and augur keep their pinned copies. Its description still reads "Reserved sketch" and is corrected at V6, because editing even that would force both re-vendors. The block is data only. It carries no status, it never changes `overall`, `hosts[]` or an exit code, and because it is optional every document without it stays byte-identical. A consumer that compiles `vigil.summary/v0` must register the vendored block schema too, for the same reason as the sources schema; the two vendored Augur schemas keep the `$id` of the repository they come from, and neither is fetched.
 
 - Vigil reading an authority document on an unknown major treats that authority as `unavailable`: severity null, reason `authority_unavailable`, `detail_code` `schema_major`. The caps in section 1 then apply. Fixture: `schema-major-mismatch`.
 - A consumer of `vigil.summary` (Facet, an agent) refuses a summary on an unknown major instead of guessing at its fields.
-- The Vigil schemas under `schema/` are the contract: `vigil.summary`, `vigil.signal`, `vigil.receipt`, `vigil.error`, `vigil.config`, `vigil.overlay`, `vigil.sources`, `vigil.targets`, `vigil.query`, `vigil.health` and `vigil.validate`, each at `v0`. `simplex.probe.v0.schema.json`, `augur.verdict.v0.schema.json` and `augur.vigil-block.v0.schema.json` beside them are vendored copies of Simplex's and Augur's own contracts, not Vigil documents: `scripts/check-vendor.sh` holds each to its `SOURCE` and to the bytes at the pinned upstream commit. A conformance test validates every fixture against them, and the binary never runs the schema validator.
+- The Vigil schemas under `schema/` are the contract: `vigil.summary`, `vigil.signal`, `vigil.receipt`, `vigil.error`, `vigil.config`, `vigil.overlay`, `vigil.sources`, `vigil.targets`, `vigil.query`, `vigil.health` and `vigil.validate`, each at `v0`. `simplex.probe.v0.schema.json`, `augur.verdict.v0.schema.json`, `augur.vigil-block.v0.schema.json` and `scry.status.v0.schema.json` beside them are vendored copies of Simplex's, Augur's and Scry's own contracts, not Vigil documents: `scripts/check-vendor.sh` holds each to its `SOURCE` and to the bytes at the pinned upstream commit. A conformance test validates every fixture against them, and the binary never runs the schema validator.
 - Two pairs are held together by the schemas. A health document or a source row with state `ok` has no `detail_code` (absent or null), and an `unavailable` one names a code; a `stale` row may name `source_stale` or nothing. Every slug in a Vigil document starts with a letter, as in config and on the command line. Tests: `internal/schematest` `TestHealthStateDetailCoupling`, `TestSourceStateDetailCoupling`, `TestVerdictStateSeverityCoupling` and `TestDocumentSlugsStartWithALetter`.
 
 ## 12. Configuration
@@ -319,6 +319,23 @@ Each directory holds `valid/` and `invalid/` documents, validated against the sc
 | `testdata/render/` | none | the table goldens for the four backend documents, pinned by `internal/render` `TestRenderGoldens`, and for the summary, pinned by `TestSummaryGoldens` |
 
 Recorded backend answers are not fixtures of Vigil's documents: they sit beside the code that decodes them, under `internal/promclient/testdata/prom/` and `internal/grafana/testdata/grafana/`, and use slugs and `example.invalid` only.
+
+### Vendored Scry cases
+
+`testdata/scry/<case>/` holds `status.json` and `block.json`: byte-for-byte copies of Scry's `testdata/status/<case>.json` and `testdata/vigil/<case>.scry.json`. `testdata/scry/SOURCE` records the upstream repository, the pinned commit and the sha256 of every file. `scripts/check-vendor.sh` compares each copy with the upstream bytes and fails on a changed byte, a missing file, an unlisted file or a missing schema; `internal/schematest` validates every status document against `scry.status/v0` and every block against the summary's `scry` property.
+
+| Case | What the pair pins |
+| --- | --- |
+| `green` | GREEN, no reasons, every node ready, `readyz_pass` 1 |
+| `yellow` | YELLOW `node_not_ready` and `network_unavailable`, one of two nodes ready |
+| `yellow-unknown` | YELLOW `node_not_ready` where a node's `Ready` condition is `Unknown`, which is not ready |
+| `red` | RED `readyz_failed` and `no_nodes`: no nodes and `readyz_fail` 1 |
+| `red-all-unknown` | RED `node_not_ready` with every node unknown, so none is ready |
+| `expected-dark` | GREEN `expected_dark` with no `/readyz` block: every count is zero |
+| `unobserved-auth` | `observed: false`, `severity: null` and no counts, with `auth_rejected` |
+| `unobserved-tls` | the same unobserved shape after `tls_verify_failed` |
+
+The blocks are the oracle: where Scry's page and a block disagree, the block wins, and a change to the mapping updates both.
 
 ### Vendored Augur cases
 

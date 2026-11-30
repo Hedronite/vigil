@@ -25,6 +25,17 @@
 #      editing a file and its recorded digest together is still caught, and a
 #      removed case directory fails here because its files are listed.
 #
+# Scry (testdata/scry/SOURCE):
+#   1. Every files: line names a local path, its sha256 and the upstream path,
+#      and the local file has that digest.
+#   2. testdata/scry holds SOURCE and exactly the listed case files, nothing
+#      else, and the status schema is listed.
+#   3. Against the public upstream at commit:, byte for byte, at the upstream
+#      path the local path derives: schema/scry.status.v0.schema.json is
+#      schema/scry.status.v0.json, testdata/scry/<case>/status.json is
+#      testdata/status/<case>.json, and testdata/scry/<case>/block.json is
+#      testdata/vigil/<case>.scry.json. A line cannot point at another file.
+#
 # Usage: bash scripts/check-vendor.sh [--offline] [--selftest]
 #   --offline   skip the upstream half, for a machine with no network. Refused in CI.
 #   --selftest  plant mismatches in a throwaway copy and prove each one fails.
@@ -37,6 +48,8 @@ source_file=$vendor_dir/SOURCE
 schema=schema/simplex.probe.v0.schema.json
 augur_dir=testdata/augur
 augur_source=$augur_dir/SOURCE
+scry_dir=testdata/scry
+scry_source=$scry_dir/SOURCE
 
 die() {
   echo "check-vendor: $*" >&2
@@ -117,14 +130,14 @@ selftest() {
       echo "check-vendor-selftest ok: $name (exit $got)"
     fi
   }
-  # follow PATH: rewrite PATH's recorded digest in the copy's Augur SOURCE, so
+  # follow SOURCE PATH: rewrite PATH's recorded digest in the copy's SOURCE, so
   # only the upstream comparison can still catch a changed byte.
   follow() {
     local sum
-    sum=$(digest "$1")
-    sed -E "s#^(  - ${1#"$copy"/} )[0-9a-f]{64}#\1$sum#" "$copy/$augur_source" >"$tmp/source.new" ||
+    sum=$(digest "$2")
+    sed -E "s#^(  - ${2#"$copy"/} )[0-9a-f]{64}#\1$sum#" "$copy/$1" >"$tmp/source.new" ||
       die "selftest: cannot rewrite the SOURCE copy"
-    mv "$tmp/source.new" "$copy/$augur_source"
+    mv "$tmp/source.new" "$copy/$1"
   }
   simplex_doc=''
   for dir in "$vendor_dir"/*/; do
@@ -166,16 +179,45 @@ selftest() {
   : >"$copy/testdata/augur/stray.json"
   expect "a stray file beside the cases" 1 offline
 
+  fresh
+  printf ' ' >>"$copy/schema/scry.status.v0.schema.json"
+  expect "a changed Scry status schema" 1 offline
+  fresh
+  printf ' ' >>"$copy/testdata/scry/green/block.json"
+  expect "a changed Scry case file" 1 offline
+  fresh
+  : >"$copy/testdata/scry/green/extra.json"
+  expect "an extra file in a Scry case directory" 1 offline
+  fresh
+  rm "$copy/testdata/scry/green/status.json"
+  expect "a removed Scry case file" 1 offline
+  fresh
+  rm -rf "$copy/testdata/scry/green"
+  expect "a removed Scry case directory" 1 offline
+  fresh
+  : >"$copy/testdata/scry/stray.json"
+  expect "a stray file beside the Scry cases" 1 offline
+
   if [ "$offline" -eq 0 ]; then
     fresh
     printf ' ' >>"$copy/testdata/augur/yellow-one-alert/block.json"
-    follow "$copy/testdata/augur/yellow-one-alert/block.json"
+    follow "$augur_source" "$copy/testdata/augur/yellow-one-alert/block.json"
     expect "an Augur file and its digest changed together" 1
 
     fresh
     printf ' ' >>"$copy/schema/augur.verdict.v0.schema.json"
-    follow "$copy/schema/augur.verdict.v0.schema.json"
+    follow "$augur_source" "$copy/schema/augur.verdict.v0.schema.json"
     expect "an Augur schema and its digest changed together" 1
+
+    fresh
+    printf ' ' >>"$copy/testdata/scry/red/status.json"
+    follow "$scry_source" "$copy/testdata/scry/red/status.json"
+    expect "a Scry file and its digest changed together" 1
+
+    fresh
+    printf ' ' >>"$copy/schema/scry.status.v0.schema.json"
+    follow "$scry_source" "$copy/schema/scry.status.v0.schema.json"
+    expect "a Scry schema and its digest changed together" 1
   else
     echo "check-vendor-selftest ok: skipped the upstream cases (offline)"
   fi
@@ -256,7 +298,7 @@ done < <(
   for top in schema testdata; do
     [ -d "$top" ] || continue
     find "$top" -type d -name vendor
-    find "$top" -name SOURCE ! -path "$source_file" ! -path "$augur_source"
+    find "$top" -name SOURCE ! -path "$source_file" ! -path "$augur_source" ! -path "$scry_source"
   done | LC_ALL=C sort
 )
 
@@ -342,53 +384,123 @@ done
 # Finding nothing means the check is looking in the wrong place.
 [ "$documents" -gt 0 ] || die "no vendored documents under $vendor_dir"
 
-# Augur. Each files: line is "local sha256 upstream", and the upstream path is
-# derived from the local one below, so a line cannot point at another file.
-{ [ -f "$augur_source" ] && [ ! -L "$augur_source" ]; } || die "$augur_source is missing or is not a regular file"
-augur_repo='' augur_commit='' augur_files=''
-augur_seen=' ' augur_list=0
-while IFS= read -r line || [ -n "$line" ]; do
-  line=${line%$'\r'}
-  case $line in
-    '') continue ;;
-    '  - '*)
-      [ "$augur_list" -eq 1 ] || die "$augur_source: a list item outside files:"
-      augur_files="$augur_files${line#  - }|"
-      continue
-      ;;
-  esac
-  augur_list=0
-  case $line in
-    *:*) key=${line%%:*} ;;
-    *) die "$augur_source: a line is neither 'key: value' nor a list item" ;;
-  esac
-  case $key in
-    repo | commit | note | files) ;;
-    *) die "$augur_source: unknown key '$key'" ;;
-  esac
-  case $augur_seen in
-    *" $key "*) die "$augur_source: '$key' appears more than once" ;;
-  esac
-  augur_seen="$augur_seen$key "
-  value=${line#*:}
-  value=${value#"${value%%[![:space:]]*}"}
-  value=${value%"${value##*[![:space:]]}"}
-  case $key in
-    repo) augur_repo=$value ;;
-    commit) augur_commit=$value ;;
-    files)
-      [ -z "$value" ] || die "$augur_source: files takes a list"
-      augur_list=1
-      ;;
-  esac
-done <"$augur_source"
+# One manifest per vendor directory: a SOURCE that lists every file as
+# "local sha256 upstream". The upstream path is derived from the local one by
+# UPSTREAM_FN, so a line cannot point at another file, and DIR holds exactly
+# what the list names.
+check_manifest() { # TAG SOURCE DIR CASE_RE SCHEMAS UPSTREAM_FN
+  local tag=$1 source=$2 dir=$3 case_re=$4 schemas=$5 upstream_fn=$6
+  local line key value seen=' ' in_list=0 files='' repo_value commit
+  { [ -f "$source" ] && [ ! -L "$source" ]; } || die "$source is missing or is not a regular file"
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=${line%$'\r'}
+    case $line in
+      '') continue ;;
+      '  - '*)
+        [ "$in_list" -eq 1 ] || die "$source: a list item outside files:"
+        files="$files${line#  - }|"
+        continue
+        ;;
+    esac
+    in_list=0
+    case $line in
+      *:*) key=${line%%:*} ;;
+      *) die "$source: a line is neither 'key: value' nor a list item" ;;
+    esac
+    case $key in
+      repo | commit | note | files) ;;
+      *) die "$source: unknown key '$key'" ;;
+    esac
+    case $seen in
+      *" $key "*) die "$source: '$key' appears more than once" ;;
+    esac
+    seen="$seen$key "
+    value=${line#*:}
+    value=${value#"${value%%[![:space:]]*}"}
+    value=${value%"${value##*[![:space:]]}"}
+    case $key in
+      repo) repo_value=$value ;;
+      commit) commit=$value ;;
+      files)
+        [ -z "$value" ] || die "$source: files takes a list"
+        in_list=1
+        ;;
+    esac
+  done <"$source"
 
-matches "$augur_repo" 'Hedronite/[A-Za-z0-9_-][A-Za-z0-9._-]*' || die "$augur_source: repo must be a Hedronite repository"
-matches "$augur_commit" '[0-9a-f]{40}' || die "$augur_source: commit must be 40 hex digits"
-[ -n "$augur_files" ] || die "$augur_source: files is empty"
+  matches "$repo_value" 'Hedronite/[A-Za-z0-9_-][A-Za-z0-9._-]*' || die "$source: repo must be a Hedronite repository"
+  matches "$commit" '[0-9a-f]{40}' || die "$source: commit must be 40 hex digits"
+  [ -n "$files" ] || die "$source: files is empty"
 
-# upstream_for LOCAL: prints the one upstream path LOCAL may come from.
-upstream_for() {
+  local count=0 listed=' ' schemas_listed=' ' local_path sum upstream_path extra want_upstream got
+  repo=$repo_value
+  printf '%s' "$files" | tr '|' '\n' >"$tmp/manifest"
+  while IFS=' ' read -r local_path sum upstream_path extra; do
+    [ -n "$local_path$sum$upstream_path$extra" ] || continue
+    want_upstream=$("$upstream_fn" "$local_path") ||
+      die "$source: '$local_path' is not a vendored $tag path this script knows"
+    [ -z "$extra" ] || die "$source: '$local_path' names more than three fields"
+    [ "$upstream_path" = "$want_upstream" ] ||
+      die "$source: '$local_path' must come from $want_upstream, not $upstream_path"
+    matches "$sum" '[0-9a-f]{64}' || die "$source: '$local_path' has no sha256"
+    case $listed in
+      *" $local_path "*) die "$source: '$local_path' is listed more than once" ;;
+    esac
+    listed="$listed$local_path "
+    count=$((count + 1))
+    case $local_path in
+      schema/*) schemas_listed="$schemas_listed$local_path " ;;
+    esac
+    if [ -f "$local_path" ] && [ ! -L "$local_path" ]; then
+      got=$(digest "$local_path")
+      [ "$got" = "$sum" ] || fail "$local_path has sha256 $got, SOURCE records $sum"
+      same "$commit" "$upstream_path" "$local_path"
+    else
+      fail "$local_path is missing or is not a regular file"
+    fi
+  done <"$tmp/manifest"
+
+  # Every schema is listed, and there are cases beside it, or the check is not
+  # checking what it claims.
+  local want schema_total=0
+  for want in $schemas; do
+    schema_total=$((schema_total + 1))
+    case $schemas_listed in
+      *" $want "*) ;;
+      *) die "$source: $want is not listed" ;;
+    esac
+  done
+  [ "$count" -gt "$schema_total" ] || die "no vendored $tag cases under $dir"
+
+  # .DS_Store is the one file a desktop adds by itself.
+  while IFS= read -r entry; do
+    case ${entry#"$dir"/} in
+      SOURCE | .DS_Store | */.DS_Store) ;;
+      */*/*) fail "$entry is not part of the vendored layout" ;;
+      */*)
+        if matches "${entry##*/}" "$case_re"; then
+          { [ -f "$entry" ] && [ ! -L "$entry" ]; } || fail "$entry is not a regular file"
+          case $listed in
+            *" $entry "*) ;;
+            *) fail "$entry is not named by $source" ;;
+          esac
+        else
+          fail "$entry is not named by $source"
+        fi
+        ;;
+      *)
+        { [ -d "$entry" ] && [ ! -L "$entry" ] && matches "${entry##*/}" '[a-z0-9][a-z0-9-]*'; } ||
+          fail "$entry is not a case directory"
+        ;;
+    esac
+  done < <(find "$dir" -mindepth 1 | LC_ALL=C sort)
+
+  manifest_count=$count
+  manifest_commit=$commit
+}
+
+# augur_upstream LOCAL: the one upstream path an Augur vendor file may come from.
+augur_upstream() {
   case $1 in
     schema/augur.verdict.v0.schema.json) echo schema/verdict.v0.json ;;
     schema/augur.vigil-block.v0.schema.json) echo schema/vigil-block.v0.json ;;
@@ -406,70 +518,41 @@ upstream_for() {
   esac
 }
 
-augur_count=0 augur_listed=' ' augur_schemas=' '
-repo=$augur_repo
-printf '%s' "$augur_files" | tr '|' '\n' >"$tmp/augur-files"
-while IFS=' ' read -r local_path sum upstream_path extra; do
-  [ -n "$local_path$sum$upstream_path$extra" ] || continue
-  want_upstream=$(upstream_for "$local_path") ||
-    die "$augur_source: '$local_path' is not a vendored Augur path this script knows"
-  [ -z "$extra" ] || die "$augur_source: '$local_path' names more than three fields"
-  [ "$upstream_path" = "$want_upstream" ] ||
-    die "$augur_source: '$local_path' must come from $want_upstream, not $upstream_path"
-  matches "$sum" '[0-9a-f]{64}' || die "$augur_source: '$local_path' has no sha256"
-  case $augur_listed in
-    *" $local_path "*) die "$augur_source: '$local_path' is listed more than once" ;;
-  esac
-  augur_listed="$augur_listed$local_path "
-  augur_count=$((augur_count + 1))
-  case $local_path in
-    schema/*) augur_schemas="$augur_schemas$local_path " ;;
-  esac
-  if [ -f "$local_path" ] && [ ! -L "$local_path" ]; then
-    got=$(digest "$local_path")
-    [ "$got" = "$sum" ] || fail "$local_path has sha256 $got, SOURCE records $sum"
-    same "$augur_commit" "$upstream_path" "$local_path"
-  else
-    fail "$local_path is missing or is not a regular file"
-  fi
-done <"$tmp/augur-files"
-# Both schema copies are listed, or the check is not checking what it claims.
-for want in schema/augur.verdict.v0.schema.json schema/augur.vigil-block.v0.schema.json; do
-  case $augur_schemas in
-    *" $want "*) ;;
-    *) die "$augur_source: $want is not listed" ;;
-  esac
-done
-[ "$augur_count" -gt 2 ] || die "no vendored Augur cases under $augur_dir"
-
-# .DS_Store is the one file a desktop adds by itself.
-while IFS= read -r entry; do
-  case ${entry#"$augur_dir"/} in
-    SOURCE | .DS_Store | */.DS_Store) ;;
-    */*/*) fail "$entry is not part of the vendored layout" ;;
-    */verdict.json | */verdict_entry.json | */block.json)
-      { [ -f "$entry" ] && [ ! -L "$entry" ]; } || fail "$entry is not a regular file"
-      case $augur_listed in
-        *" $entry "*) ;;
-        *) fail "$entry is not named by $augur_source" ;;
+# scry_upstream LOCAL: the one upstream path a Scry vendor file may come from.
+scry_upstream() {
+  case $1 in
+    schema/scry.status.v0.schema.json) echo schema/scry.status.v0.json ;;
+    "$scry_dir"/*/*)
+      local case_name=${1#"$scry_dir"/}
+      case_name=${case_name%%/*}
+      matches "$case_name" '[a-z0-9][a-z0-9-]*' || return 1
+      case ${1##*/} in
+        status.json) echo "testdata/status/$case_name.json" ;;
+        block.json) echo "testdata/vigil/$case_name.scry.json" ;;
+        *) return 1 ;;
       esac
       ;;
-    */*) fail "$entry is not named by $augur_source" ;;
-    *)
-      { [ -d "$entry" ] && [ ! -L "$entry" ] && matches "${entry##*/}" '[a-z0-9][a-z0-9-]*'; } ||
-        fail "$entry is not a case directory"
-      ;;
+    *) return 1 ;;
   esac
-done < <(find "$augur_dir" -mindepth 1 | LC_ALL=C sort)
+}
+
+check_manifest Augur "$augur_source" "$augur_dir" 'verdict\.json|verdict_entry\.json|block\.json' \
+  "schema/augur.verdict.v0.schema.json schema/augur.vigil-block.v0.schema.json" augur_upstream
+augur_count=$manifest_count
+augur_commit=$manifest_commit
+
+check_manifest Scry "$scry_source" "$scry_dir" 'status\.json|block\.json' \
+  "schema/scry.status.v0.schema.json" scry_upstream
+scry_count=$manifest_count
+scry_commit=$manifest_commit
 
 if [ "$failed" -ne 0 ]; then
   echo "check-vendor: FAILED" >&2
   exit 1
 fi
 summary="schema, $documents documents and $exits exit files"
-augur_summary="$augur_count Augur files"
 if [ "$offline" -eq 1 ]; then
-  echo "check-vendor: ok (offline: $summary and $augur_summary present; only the recorded digests compared)"
+  echo "check-vendor: ok (offline: $summary, $augur_count Augur files and $scry_count Scry files present; only the recorded digests compared)"
 else
-  echo "check-vendor: ok: $summary and $augur_summary match their upstream commits (schema@${schema_commit:0:12}, cases@${documents_commit:0:12}, augur@${augur_commit:0:12})"
+  echo "check-vendor: ok: $summary, $augur_count Augur files and $scry_count Scry files match their upstream commits (schema@${schema_commit:0:12}, cases@${documents_commit:0:12}, augur@${augur_commit:0:12}, scry@${scry_commit:0:12})"
 fi
