@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/Hedronite/vigil/internal/cubitdoc"
@@ -92,9 +93,8 @@ func TestVendoredPairsDecodeAndProject(t *testing.T) {
 func TestDuplicateMemberIsRefused(t *testing.T) {
 	plain := string(caseFile(t, "full", "scan.json"))
 	dup := bytes.Replace([]byte(plain), []byte(`"observed": true,`), []byte(`"observed": true, "observed": false,`), 1)
-	gone := decodeRefusal(t, dup)
-	if gone.DetailCode != reasons.SourceUnavailable {
-		t.Errorf("detail code %q, want source_unavailable", gone.DetailCode)
+	if code := decodeRefusal(t, dup); code != reasons.SourceUnavailable {
+		t.Errorf("detail code %q, want source_unavailable", code)
 	}
 }
 
@@ -218,9 +218,8 @@ func TestRefusals(t *testing.T) {
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
-			gone := decodeRefusal(t, body)
-			if gone.DetailCode != reasons.SourceUnavailable {
-				t.Errorf("detail code %q, want source_unavailable (%v)", gone.DetailCode, gone)
+			if code := decodeRefusal(t, body); code != reasons.SourceUnavailable {
+				t.Errorf("detail code %q, want source_unavailable", code)
 			}
 		})
 	}
@@ -236,8 +235,8 @@ func TestTrailingDataAndBadEncoding(t *testing.T) {
 		"empty":         nil,
 	} {
 		t.Run(name, func(t *testing.T) {
-			if gone := decodeRefusal(t, body); gone.DetailCode != reasons.SourceUnavailable {
-				t.Errorf("detail code %q, want source_unavailable", gone.DetailCode)
+			if code := decodeRefusal(t, body); code != reasons.SourceUnavailable {
+				t.Errorf("detail code %q, want source_unavailable", code)
 			}
 		})
 	}
@@ -248,15 +247,14 @@ func TestSchemaMajor(t *testing.T) {
 	for _, version := range []string{"cubit.scan/v1", "cubit.scan/v0x"} {
 		body := bodyOf(t, "full")
 		body["apiVersion"] = version
-		gone := decodeRefusal(t, encode(t, body))
-		if gone.DetailCode != reasons.SchemaMajor {
-			t.Errorf("%s: detail code %q, want schema_major", version, gone.DetailCode)
+		if code := decodeRefusal(t, encode(t, body)); code != reasons.SchemaMajor {
+			t.Errorf("%s: detail code %q, want schema_major", version, code)
 		}
 	}
 	body := bodyOf(t, "full")
 	body["apiVersion"] = "not-a-document"
-	if gone := decodeRefusal(t, encode(t, body)); gone.DetailCode != reasons.SourceUnavailable {
-		t.Errorf("malformed apiVersion: %q", gone.DetailCode)
+	if code := decodeRefusal(t, encode(t, body)); code != reasons.SourceUnavailable {
+		t.Errorf("malformed apiVersion: %q", code)
 	}
 }
 
@@ -271,9 +269,10 @@ func TestCapsAreNotRead(t *testing.T) {
 	}
 }
 
-// decodeRefusal is the only way a case may fail: an *UnavailableError and no
-// document.
-func decodeRefusal(t *testing.T, body []byte) *cubitdoc.UnavailableError {
+// decodeRefusal is the only way a case may fail: an *UnavailableError, no
+// document, a detail code from the two the contract allows, and a message that
+// names the code and carries the cause.
+func decodeRefusal(t *testing.T, body []byte) string {
 	t.Helper()
 	doc, err := cubitdoc.Decode(body)
 	if err == nil {
@@ -289,5 +288,14 @@ func decodeRefusal(t *testing.T, body []byte) *cubitdoc.UnavailableError {
 	if gone.DetailCode != reasons.SourceUnavailable && gone.DetailCode != reasons.SchemaMajor {
 		t.Fatalf("detail code %q", gone.DetailCode)
 	}
-	return gone
+	if gone.Cause == nil || gone.Cause.Error() == "" {
+		t.Fatalf("a refusal carries no cause: %v", gone)
+	}
+	if want := "cubit document " + gone.DetailCode + ": "; !strings.HasPrefix(gone.Error(), want) {
+		t.Fatalf("message %q does not start with %q", gone.Error(), want)
+	}
+	return gone.DetailCode
 }
+
+// decodeCode is the detail code of a refusal.
+func decodeCode(t *testing.T, body []byte) string { return decodeRefusal(t, body) }

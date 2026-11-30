@@ -1,0 +1,282 @@
+package cubitdoc_test
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/Hedronite/vigil/internal/cubitdoc"
+	"github.com/Hedronite/vigil/internal/reasons"
+)
+
+// fullWith is the full vendored document with one member edited.
+func fullWith(t *testing.T, edit func(map[string]any)) []byte {
+	t.Helper()
+	doc := bodyOf(t, "full")
+	edit(doc)
+	return encode(t, doc)
+}
+
+func rootOf(doc map[string]any, index int) map[string]any {
+	return doc["roots"].([]any)[index].(map[string]any)
+}
+
+func itemsOf(doc map[string]any, root int, member string) []any {
+	return rootOf(doc, root)[member].([]any)
+}
+
+func itemOf(doc map[string]any, root int, member string, index int) map[string]any {
+	return itemsOf(doc, root, member)[index].(map[string]any)
+}
+
+// blockRoot is the projected root with this alias.
+func blockRoot(t *testing.T, host cubitdoc.Host, alias string) cubitdoc.BlockRoot {
+	t.Helper()
+	if host.Disk == nil {
+		t.Fatalf("no disk on %+v", host)
+	}
+	for _, root := range host.Disk.Roots {
+		if root.Alias == alias {
+			return root
+		}
+	}
+	t.Fatalf("no root %q in %+v", alias, host.Disk.Roots)
+	return cubitdoc.BlockRoot{}
+}
+
+// TestOptionalHeaderMembers: valid_for and declaration are optional, may be
+// null where the contract says so, and are held to their shapes when present.
+func TestOptionalHeaderMembers(t *testing.T) {
+	accepted := map[string]func(map[string]any){
+		"both absent":      func(doc map[string]any) { delete(doc, "valid_for"); delete(doc, "declaration") },
+		"declaration null": func(doc map[string]any) { doc["declaration"] = nil },
+		"least valid_for":  func(doc map[string]any) { doc["valid_for"] = 1 },
+		"digest":           func(doc map[string]any) { doc["declaration"] = "sha256:" + strings.Repeat("a", 64) },
+	}
+	for name, edit := range accepted {
+		t.Run(name, func(t *testing.T) {
+			if _, err := cubitdoc.Decode(fullWith(t, edit)); err != nil {
+				t.Fatalf("refused: %v", err)
+			}
+		})
+	}
+	refused := map[string]func(map[string]any){
+		"valid_for zero":     func(doc map[string]any) { doc["valid_for"] = 0 },
+		"valid_for fraction": func(doc map[string]any) { doc["valid_for"] = 1.5 },
+		"valid_for text":     func(doc map[string]any) { doc["valid_for"] = "60s" },
+		"valid_for null":     func(doc map[string]any) { doc["valid_for"] = nil },
+		"declaration number": func(doc map[string]any) { doc["declaration"] = 5 },
+		"declaration digest": func(doc map[string]any) { doc["declaration"] = "sha256:zz" },
+	}
+	for name, edit := range refused {
+		t.Run(name, func(t *testing.T) {
+			gone := decodeCode(t, fullWith(t, edit))
+			if gone != reasons.SourceUnavailable {
+				t.Errorf("detail code %q", gone)
+			}
+		})
+	}
+}
+
+// TestZeroByteMembersAreAccepted: zero is a measured value, not a missing one,
+// and a zero-length count is at the boundary rather than below it.
+func TestZeroByteMembersAreAccepted(t *testing.T) {
+	body := fullWith(t, func(doc map[string]any) {
+		rootOf(doc, 1)["workspaces"] = []any{map[string]any{"name": "empty", "bytes": 0}}
+	})
+	if _, err := cubitdoc.Decode(body); err != nil {
+		t.Fatalf("a zero-byte workspace was refused: %v", err)
+	}
+	body = fullWith(t, func(doc map[string]any) {
+		rootOf(doc, 0)["caches"] = []any{map[string]any{"kind": "git-db", "bytes": 0}}
+	})
+	if _, err := cubitdoc.Decode(body); err != nil {
+		t.Fatalf("a zero-byte cache was refused: %v", err)
+	}
+}
+
+// TestWorkspaceLabelEdges: the label is at most 64 bytes, and a dot segment, an
+// upper case or a space is refused.
+func TestWorkspaceLabelEdges(t *testing.T) {
+	longest := strings.Repeat("a", 64)
+	body := fullWith(t, func(doc map[string]any) {
+		rootOf(doc, 1)["workspaces"] = []any{map[string]any{"name": longest, "bytes": 1}}
+	})
+	doc, err := cubitdoc.Decode(body)
+	if err != nil {
+		t.Fatalf("a 64-byte label was refused: %v", err)
+	}
+	if top := blockRoot(t, cubitdoc.Project(doc), "checkout").Top; len(top) != 1 || top[0].Name != longest {
+		t.Errorf("the 64-byte label did not reach the block: %+v", top)
+	}
+	for _, name := range []string{strings.Repeat("a", 65), "UPPER", "libs/./x", "../x", "with space"} {
+		body := fullWith(t, func(doc map[string]any) {
+			rootOf(doc, 1)["workspaces"] = []any{map[string]any{"name": name, "bytes": 1}}
+		})
+		if code := decodeCode(t, body); code != reasons.SourceUnavailable {
+			t.Errorf("%q: detail code %q, want a refusal", name, code)
+		}
+	}
+}
+
+// TestTopEdges: five workspaces need no cut, seven become five, and a tie at
+// the cut is broken by name so the fifth entry is not arbitrary.
+func TestTopEdges(t *testing.T) {
+	exactlyFive := []any{
+		map[string]any{"name": "z", "bytes": 6},
+		map[string]any{"name": "a", "bytes": 10},
+		map[string]any{"name": "b", "bytes": 9},
+		map[string]any{"name": "c", "bytes": 8},
+		map[string]any{"name": "d", "bytes": 7},
+	}
+	tie := append(append([]any{}, exactlyFive...), map[string]any{"name": "e", "bytes": 6})
+	for name, c := range map[string]struct {
+		items []any
+		want  []string
+	}{
+		"exactly five":   {exactlyFive, []string{"a", "b", "c", "d", "z"}},
+		"tie at the cut": {tie, []string{"a", "b", "c", "d", "e"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			body := fullWith(t, func(doc map[string]any) { rootOf(doc, 1)["workspaces"] = c.items })
+			doc, err := cubitdoc.Decode(body)
+			if err != nil {
+				t.Fatal(err)
+			}
+			top := blockRoot(t, cubitdoc.Project(doc), "checkout").Top
+			if len(top) != len(c.want) {
+				t.Fatalf("top = %+v, want %v", top, c.want)
+			}
+			for i, want := range c.want {
+				if top[i].Name != want {
+					t.Errorf("top[%d] = %q, want %q", i, top[i].Name, want)
+				}
+			}
+		})
+	}
+}
+
+// TestCachesAreSorted: the document's cache order is not trusted.
+func TestCachesAreSorted(t *testing.T) {
+	body := fullWith(t, func(doc map[string]any) {
+		rootOf(doc, 0)["caches"] = []any{
+			map[string]any{"kind": "sccache", "bytes": 3},
+			map[string]any{"kind": "git-db", "bytes": 2},
+			map[string]any{"kind": "cargo-bin", "bytes": 1},
+		}
+	})
+	doc, err := cubitdoc.Decode(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := []string{}
+	for _, cache := range cubitdoc.Project(doc).Disk.Roots[0].Caches {
+		got = append(got, cache.Kind)
+	}
+	want := []string{"cargo-bin", "git-db", "sccache"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("caches = %v, want %v", got, want)
+		}
+	}
+}
+
+// TestEqualRootAliasesKeepDocumentOrder: the sort is stable, so two roots that
+// share an alias stay in the order the document gave them.
+func TestEqualRootAliasesKeepDocumentOrder(t *testing.T) {
+	body := fullWith(t, func(doc map[string]any) {
+		first, second := rootOf(doc, 0), rootOf(doc, 1)
+		first["alias"], second["alias"] = "same", "same"
+		first["bytes"], second["bytes"] = 2, 1
+	})
+	doc, err := cubitdoc.Decode(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := cubitdoc.Project(doc).Disk.Roots
+	if len(roots) != 2 || roots[0].Bytes != 2 || roots[1].Bytes != 1 {
+		t.Errorf("roots = %+v, want document order under an equal alias", roots)
+	}
+}
+
+// TestMemberRefusals: every member Vigil reads is held to the contract.
+func TestMemberRefusals(t *testing.T) {
+	cases := map[string]func(map[string]any){
+		"workspace negative": func(doc map[string]any) { itemOf(doc, 1, "workspaces", 0)["bytes"] = -1 },
+		"workspace text":     func(doc map[string]any) { itemOf(doc, 1, "workspaces", 0)["bytes"] = "5" },
+		"workspace nameless": func(doc map[string]any) { delete(itemOf(doc, 1, "workspaces", 0), "name") },
+		"caches negative":    func(doc map[string]any) { itemOf(doc, 0, "caches", 0)["bytes"] = -1 },
+		"cache kind":         func(doc map[string]any) { itemOf(doc, 0, "caches", 0)["kind"] = "other" },
+		"cache nameless":     func(doc map[string]any) { delete(itemOf(doc, 0, "caches", 0), "kind") },
+		"mode":               func(doc map[string]any) { rootOf(doc, 0)["mode"] = "other" },
+		"alias upper case":   func(doc map[string]any) { rootOf(doc, 0)["alias"] = "Upper" },
+		"alias too long":     func(doc map[string]any) { rootOf(doc, 0)["alias"] = strings.Repeat("a", 33) },
+		"partial no success": func(doc map[string]any) {
+			rootOf(doc, 1)["success"] = false
+			rootOf(doc, 1)["partial"] = true
+		},
+		"success missing":    func(doc map[string]any) { delete(rootOf(doc, 0), "success") },
+		"workspaces missing": func(doc map[string]any) { delete(rootOf(doc, 1), "workspaces") },
+		"caches missing":     func(doc map[string]any) { delete(rootOf(doc, 0), "caches") },
+		"stamp with offset":  func(doc map[string]any) { doc["generated_at"] = "2026-01-15T12:00:00+01:00" },
+		"host leading digit": func(doc map[string]any) { doc["host"] = "9lab" },
+		"host too long":      func(doc map[string]any) { doc["host"] = strings.Repeat("a", 33) },
+	}
+	for name, edit := range cases {
+		t.Run(name, func(t *testing.T) {
+			if code := decodeCode(t, fullWith(t, edit)); code != reasons.SourceUnavailable {
+				t.Errorf("detail code %q, want a refusal", code)
+			}
+		})
+	}
+}
+
+// TestEmptyRootsAreAllowed: the contract does not require a root, and a document
+// with none projects an empty disk when it observed, none when it did not.
+func TestEmptyRootsAreAllowed(t *testing.T) {
+	for _, observed := range []bool{false, true} {
+		body := fullWith(t, func(doc map[string]any) {
+			doc["roots"] = []any{}
+			doc["observed"] = observed
+		})
+		doc, err := cubitdoc.Decode(body)
+		if err != nil {
+			t.Fatalf("observed %v: %v", observed, err)
+		}
+		host := cubitdoc.Project(doc)
+		if (host.Disk != nil) != observed {
+			t.Errorf("observed %v: disk %v", observed, host.Disk)
+		}
+	}
+}
+
+// TestStampFractionIsKept: the block reproduces the published timestamp, not a
+// reformatted one.
+func TestStampFractionIsKept(t *testing.T) {
+	body := fullWith(t, func(doc map[string]any) { doc["generated_at"] = "2026-01-15T12:00:00.125Z" })
+	doc, err := cubitdoc.Decode(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cubitdoc.Project(doc).GeneratedAt; got != "2026-01-15T12:00:00.125Z" {
+		t.Errorf("generated_at = %q", got)
+	}
+}
+
+// TestProjectedJSONIsClosed: a projected entry has exactly the contract's
+// members.
+func TestProjectedJSONIsClosed(t *testing.T) {
+	doc, err := cubitdoc.Decode(caseFile(t, "full", "scan.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var entry map[string]any
+	if err := json.Unmarshal(encodeBlock(t, cubitdoc.Project(doc)), &entry); err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"valid_for", "declaration", "caps", "severity", "path"} {
+		if _, present := entry[key]; present {
+			t.Errorf("the block carries %q", key)
+		}
+	}
+}
