@@ -105,3 +105,7 @@ jobs:
       - name: Vendored files match SOURCE and the upstream commit
         shell: bash
         run: bash scripts/check-vendor.sh
+
+      - name: Vendor check self-test (planted mismatches must fail)
+        shell: bash
+        run: bash scripts/check-vendor.sh --selftest

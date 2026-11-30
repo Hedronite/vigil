@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# check-vendor.sh: the vendored Simplex files must be exactly what
-# testdata/simplex/SOURCE says they are.
+# check-vendor.sh: the vendored files must be exactly what their SOURCE says.
 #
+# Simplex (testdata/simplex/SOURCE):
 #   1. schema/simplex.probe.v0.schema.json has the sha256 SOURCE records.
 #   2. testdata/simplex holds SOURCE and <case>/{document.json,exit}, nothing else.
 #   3. Against the public upstream, byte for byte: the schema at schema_commit,
@@ -9,11 +9,25 @@
 #      So editing a file and its recorded digest together is still caught. A
 #      case without a document.json must have none upstream either, so deleting
 #      one does not pass.
-# A whole case directory removed here is not detected: raw file fetches cannot
-# list the upstream directory.
+# A whole Simplex case directory removed here is not detected: raw file fetches
+# cannot list the upstream directory.
 #
-# Usage: bash scripts/check-vendor.sh [--offline]
-#   --offline  skip check 3, for a machine with no network. Refused in CI.
+# Augur (testdata/augur/SOURCE):
+#   1. Every files: line names a local path, its sha256 and the upstream path,
+#      and the local file has that digest.
+#   2. testdata/augur holds SOURCE and exactly the listed case files, nothing
+#      else, and both schema copies are listed.
+#   3. Against the public upstream at commit:, byte for byte, at the upstream
+#      path the local path derives: schema/augur.verdict.v0.schema.json is
+#      schema/verdict.v0.json, schema/augur.vigil-block.v0.schema.json is
+#      schema/vigil-block.v0.json, and testdata/augur/<case>/<file> is
+#      testdata/vigil/<case>/<file>. A line cannot point at another file, so
+#      editing a file and its recorded digest together is still caught, and a
+#      removed case directory fails here because its files are listed.
+#
+# Usage: bash scripts/check-vendor.sh [--offline] [--selftest]
+#   --offline   skip the upstream half, for a machine with no network. Refused in CI.
+#   --selftest  plant mismatches in a throwaway copy and prove each one fails.
 # Exit: 0 everything matches, 1 a mismatch, 2 the check could not be made.
 set -euo pipefail
 
@@ -21,6 +35,8 @@ raw_base=https://raw.githubusercontent.com
 vendor_dir=testdata/simplex
 source_file=$vendor_dir/SOURCE
 schema=schema/simplex.probe.v0.schema.json
+augur_dir=testdata/augur
+augur_source=$augur_dir/SOURCE
 
 die() {
   echo "check-vendor: $*" >&2
@@ -28,11 +44,13 @@ die() {
 }
 
 offline=0
+selftest=0
 for arg in "$@"; do
   case $arg in
     --offline) offline=1 ;;
+    --selftest) selftest=1 ;;
     *)
-      echo "usage: bash scripts/check-vendor.sh [--offline]" >&2
+      echo "usage: bash scripts/check-vendor.sh [--offline] [--selftest]" >&2
       exit 2
       ;;
   esac
@@ -55,6 +73,124 @@ else
 fi
 
 matches() { printf '%s\n' "$1" | LC_ALL=C grep -qE "^($2)\$"; }
+
+# selftest_tmp is global so the EXIT trap can still see it.
+selftest_tmp=''
+selftest_cleanup() { [ -n "$selftest_tmp" ] && rm -rf "$selftest_tmp"; }
+
+# selftest plants one mismatch at a time in a throwaway copy of the tree and
+# requires the copy's check to fail. The upstream cases need the network, so
+# they are skipped under --offline.
+selftest() {
+  local tmp copy fail=0 flags=()
+  tmp=$(mktemp -d "${TMPDIR:-/tmp}/check-vendor-selftest.XXXXXX") || die "selftest: mktemp failed"
+  selftest_tmp=$tmp
+  trap selftest_cleanup EXIT
+  [ "$offline" -eq 0 ] || flags=(--offline)
+  copy=$tmp/tree
+
+  # fresh: a new copy of the vendored tree and the script under test.
+  fresh() {
+    rm -rf "$copy"
+    mkdir "$copy" || die "selftest: cannot create the copy"
+    cp -R schema testdata scripts "$copy/" || die "selftest: cannot copy the tree"
+  }
+  # expect NAME WANT [offline]: run the copy and compare the exit. A case that
+  # only plants a local mismatch runs offline, so the network never decides it;
+  # that copy runs with CI unset, because --offline is refused in CI by design.
+  # ${flags[@]+...} keeps an empty array safe under set -u in bash 3.2.
+  expect() {
+    local name=$1 want=$2 mode=${3:-} got=0
+    case $mode in
+      offline)
+        env -u CI -u GITHUB_ACTIONS bash "$copy/scripts/check-vendor.sh" --offline >"$tmp/out" 2>&1 || got=$?
+        ;;
+      *)
+        bash "$copy/scripts/check-vendor.sh" ${flags[@]+"${flags[@]}"} >"$tmp/out" 2>&1 || got=$?
+        ;;
+    esac
+    if [ "$got" -ne "$want" ]; then
+      echo "check-vendor-selftest FAIL: $name: exit $got, want $want" >&2
+      sed -n 1,5p "$tmp/out" >&2
+      fail=1
+    else
+      echo "check-vendor-selftest ok: $name (exit $got)"
+    fi
+  }
+  # follow PATH: rewrite PATH's recorded digest in the copy's Augur SOURCE, so
+  # only the upstream comparison can still catch a changed byte.
+  follow() {
+    local sum
+    sum=$(digest "$1")
+    sed -E "s#^(  - ${1#"$copy"/} )[0-9a-f]{64}#\1$sum#" "$copy/$augur_source" >"$tmp/source.new" ||
+      die "selftest: cannot rewrite the SOURCE copy"
+    mv "$tmp/source.new" "$copy/$augur_source"
+  }
+  simplex_doc=''
+  for dir in "$vendor_dir"/*/; do
+    if [ -f "$dir/document.json" ]; then
+      simplex_doc=$dir/document.json
+      break
+    fi
+  done
+  [ -n "$simplex_doc" ] || die "selftest: no vendored Simplex document to plant a change in"
+
+  fresh
+  expect "a clean tree" 0
+
+  fresh
+  printf ' ' >>"$copy/$simplex_doc"
+  expect "a changed Simplex document" 1
+
+  fresh
+  printf ' ' >>"$copy/schema/augur.vigil-block.v0.schema.json"
+  expect "a changed Augur block schema" 1 offline
+
+  fresh
+  printf ' ' >>"$copy/testdata/augur/held-only/block.json"
+  expect "a changed Augur case file" 1 offline
+
+  fresh
+  : >"$copy/testdata/augur/held-only/extra.json"
+  expect "an extra file in a case directory" 1 offline
+
+  fresh
+  rm "$copy/testdata/augur/held-only/verdict_entry.json"
+  expect "a removed Augur case file" 1 offline
+
+  fresh
+  rm -rf "$copy/testdata/augur/held-only"
+  expect "a removed Augur case directory" 1 offline
+
+  fresh
+  : >"$copy/testdata/augur/stray.json"
+  expect "a stray file beside the cases" 1 offline
+
+  if [ "$offline" -eq 0 ]; then
+    fresh
+    printf ' ' >>"$copy/testdata/augur/yellow-one-alert/block.json"
+    follow "$copy/testdata/augur/yellow-one-alert/block.json"
+    expect "an Augur file and its digest changed together" 1
+
+    fresh
+    printf ' ' >>"$copy/schema/augur.verdict.v0.schema.json"
+    follow "$copy/schema/augur.verdict.v0.schema.json"
+    expect "an Augur schema and its digest changed together" 1
+  else
+    echo "check-vendor-selftest ok: skipped the upstream cases (offline)"
+  fi
+
+  if [ "$fail" -ne 0 ]; then
+    echo "check-vendor-selftest: FAILED" >&2
+    exit 1
+  fi
+  echo "check-vendor-selftest: ok"
+  exit 0
+}
+
+if [ "$selftest" -eq 1 ]; then
+  selftest
+fi
 
 failed=0
 fail() {
@@ -120,7 +256,7 @@ done < <(
   for top in schema testdata; do
     [ -d "$top" ] || continue
     find "$top" -type d -name vendor
-    find "$top" -name SOURCE ! -path "$source_file"
+    find "$top" -name SOURCE ! -path "$source_file" ! -path "$augur_source"
   done | LC_ALL=C sort
 )
 
@@ -206,13 +342,133 @@ done
 # Finding nothing means the check is looking in the wrong place.
 [ "$documents" -gt 0 ] || die "no vendored documents under $vendor_dir"
 
+# Augur. Each files: line is "local sha256 upstream", and the upstream path is
+# derived from the local one below, so a line cannot point at another file.
+{ [ -f "$augur_source" ] && [ ! -L "$augur_source" ]; } || die "$augur_source is missing or is not a regular file"
+augur_repo='' augur_commit='' augur_files=''
+augur_seen=' ' augur_list=0
+while IFS= read -r line || [ -n "$line" ]; do
+  line=${line%$'\r'}
+  case $line in
+    '') continue ;;
+    '  - '*)
+      [ "$augur_list" -eq 1 ] || die "$augur_source: a list item outside files:"
+      augur_files="$augur_files${line#  - }|"
+      continue
+      ;;
+  esac
+  augur_list=0
+  case $line in
+    *:*) key=${line%%:*} ;;
+    *) die "$augur_source: a line is neither 'key: value' nor a list item" ;;
+  esac
+  case $key in
+    repo | commit | note | files) ;;
+    *) die "$augur_source: unknown key '$key'" ;;
+  esac
+  case $augur_seen in
+    *" $key "*) die "$augur_source: '$key' appears more than once" ;;
+  esac
+  augur_seen="$augur_seen$key "
+  value=${line#*:}
+  value=${value#"${value%%[![:space:]]*}"}
+  value=${value%"${value##*[![:space:]]}"}
+  case $key in
+    repo) augur_repo=$value ;;
+    commit) augur_commit=$value ;;
+    files)
+      [ -z "$value" ] || die "$augur_source: files takes a list"
+      augur_list=1
+      ;;
+  esac
+done <"$augur_source"
+
+matches "$augur_repo" 'Hedronite/[A-Za-z0-9_-][A-Za-z0-9._-]*' || die "$augur_source: repo must be a Hedronite repository"
+matches "$augur_commit" '[0-9a-f]{40}' || die "$augur_source: commit must be 40 hex digits"
+[ -n "$augur_files" ] || die "$augur_source: files is empty"
+
+# upstream_for LOCAL: prints the one upstream path LOCAL may come from.
+upstream_for() {
+  case $1 in
+    schema/augur.verdict.v0.schema.json) echo schema/verdict.v0.json ;;
+    schema/augur.vigil-block.v0.schema.json) echo schema/vigil-block.v0.json ;;
+    "$augur_dir"/*/*)
+      local case_name=${1#"$augur_dir"/}
+      case_name=${case_name%%/*}
+      matches "$case_name" '[a-z0-9][a-z0-9-]*' || return 1
+      case ${1##*/} in
+        verdict.json | verdict_entry.json | block.json) ;;
+        *) return 1 ;;
+      esac
+      echo "testdata/vigil/$case_name/${1##*/}"
+      ;;
+    *) return 1 ;;
+  esac
+}
+
+augur_count=0 augur_listed=' ' augur_schemas=' '
+repo=$augur_repo
+printf '%s' "$augur_files" | tr '|' '\n' >"$tmp/augur-files"
+while IFS=' ' read -r local_path sum upstream_path extra; do
+  [ -n "$local_path$sum$upstream_path$extra" ] || continue
+  want_upstream=$(upstream_for "$local_path") ||
+    die "$augur_source: '$local_path' is not a vendored Augur path this script knows"
+  [ -z "$extra" ] || die "$augur_source: '$local_path' names more than three fields"
+  [ "$upstream_path" = "$want_upstream" ] ||
+    die "$augur_source: '$local_path' must come from $want_upstream, not $upstream_path"
+  matches "$sum" '[0-9a-f]{64}' || die "$augur_source: '$local_path' has no sha256"
+  case $augur_listed in
+    *" $local_path "*) die "$augur_source: '$local_path' is listed more than once" ;;
+  esac
+  augur_listed="$augur_listed$local_path "
+  augur_count=$((augur_count + 1))
+  case $local_path in
+    schema/*) augur_schemas="$augur_schemas$local_path " ;;
+  esac
+  { [ -f "$local_path" ] && [ ! -L "$local_path" ]; } || fail "$local_path is missing or is not a regular file"
+  if [ -f "$local_path" ]; then
+    got=$(digest "$local_path")
+    [ "$got" = "$sum" ] || fail "$local_path has sha256 $got, SOURCE records $sum"
+  fi
+  same "$augur_commit" "$upstream_path" "$local_path"
+done <"$tmp/augur-files"
+# Both schema copies are listed, or the check is not checking what it claims.
+for want in schema/augur.verdict.v0.schema.json schema/augur.vigil-block.v0.schema.json; do
+  case $augur_schemas in
+    *" $want "*) ;;
+    *) die "$augur_source: $want is not listed" ;;
+  esac
+done
+[ "$augur_count" -gt 2 ] || die "no vendored Augur cases under $augur_dir"
+
+# .DS_Store is the one file a desktop adds by itself.
+while IFS= read -r entry; do
+  case ${entry#"$augur_dir"/} in
+    SOURCE | .DS_Store | */.DS_Store) ;;
+    */*/*) fail "$entry is not part of the vendored layout" ;;
+    */verdict.json | */verdict_entry.json | */block.json)
+      { [ -f "$entry" ] && [ ! -L "$entry" ]; } || fail "$entry is not a regular file"
+      case $augur_listed in
+        *" $entry "*) ;;
+        *) fail "$entry is not named by $augur_source" ;;
+      esac
+      ;;
+    */*) fail "$entry is not named by $augur_source" ;;
+    *)
+      { [ -d "$entry" ] && [ ! -L "$entry" ] && matches "${entry##*/}" '[a-z0-9][a-z0-9-]*'; } ||
+        fail "$entry is not a case directory"
+      ;;
+  esac
+done < <(find "$augur_dir" -mindepth 1 | LC_ALL=C sort)
+
 if [ "$failed" -ne 0 ]; then
   echo "check-vendor: FAILED" >&2
   exit 1
 fi
 summary="schema, $documents documents and $exits exit files"
+augur_summary="$augur_count Augur files"
 if [ "$offline" -eq 1 ]; then
-  echo "check-vendor: ok (offline: $summary present; only the schema digest compared)"
+  echo "check-vendor: ok (offline: $summary and $augur_summary present; only the recorded digests compared)"
 else
-  echo "check-vendor: ok: $summary match $repo (schema@${schema_commit:0:12}, cases@${documents_commit:0:12})"
+  echo "check-vendor: ok: $summary and $augur_summary match their upstream commits (schema@${schema_commit:0:12}, cases@${documents_commit:0:12}, augur@${augur_commit:0:12})"
 fi

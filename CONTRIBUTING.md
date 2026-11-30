@@ -65,15 +65,18 @@ scripts/scrub.sh
 scripts/scrub.sh --selftest
 scripts/depguard-selftest.sh
 scripts/check-vendor.sh
+scripts/check-vendor.sh --selftest
 scripts/fuzz.sh --selftest
 scripts/fuzz.sh
 ```
 
 Use golangci-lint v2 and a current govulncheck. All checks are blocking.
 
-`scripts/check-vendor.sh` checks the vendored Simplex schema and case files against
-`testdata/simplex/SOURCE` and against the bytes at the recorded upstream commit.
-It needs the network; `--offline` skips only the upstream half, and is refused in CI.
+`scripts/check-vendor.sh` checks the vendored Simplex and Augur schemas and case
+files against their `SOURCE` files and against the bytes at the recorded upstream
+commits. It needs the network; `--offline` skips only the upstream half, and is
+refused in CI. `--selftest` plants mismatches in a throwaway copy and proves each
+one fails.
 
 ## Rules that are not negotiable
 
