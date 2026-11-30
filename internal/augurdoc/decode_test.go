@@ -86,8 +86,8 @@ func wantUnavailable(t *testing.T, err error, code string) {
 	if gone.DetailCode != code {
 		t.Errorf("detail code = %q, want %q (%v)", gone.DetailCode, code, err)
 	}
-	if gone.Error() == "" || errors.Unwrap(gone) == nil {
-		t.Errorf("refusal carries no message or cause: %v", gone)
+	if gone.Cause == nil || len(gone.Error()) == 0 {
+		t.Errorf("refusal %q carries no message or cause: %v", gone.DetailCode, gone.Cause)
 	}
 }
 

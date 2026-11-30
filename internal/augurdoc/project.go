@@ -96,14 +96,14 @@ func Project(doc *Document, stale bool) (Entry, Block) {
 	raising := make([]Alert, 0, len(doc.Alerts))
 	block.Counts, raising = partition(doc.Alerts, raising)
 	sortAlerts(raising)
-	if len(raising) > MaxAlerts {
-		block.Omitted = len(raising) - MaxAlerts
-		raising = raising[:MaxAlerts]
-	}
+	raising = raising[:min(len(raising), MaxAlerts)]
 	block.Alerts = make([]BlockAlert, 0, len(raising))
 	for _, alert := range raising {
 		block.Alerts = append(block.Alerts, blockAlert(alert))
 	}
+	// The counts are exact over every alert, so omitted follows from them: the
+	// raising alerts the cap left out, and nothing else.
+	block.Omitted = block.Counts.Raising.Red + block.Counts.Raising.Yellow - len(block.Alerts)
 	return entry, block
 }
 
@@ -130,22 +130,27 @@ func partition(alerts []Alert, raising []Alert) (Counts, []Alert) {
 	return counts, raising
 }
 
-// sortAlerts orders by severity (RED first), starts_at ascending, host, name.
-// (host, name) is unique in a verdict, so the order is total.
+// less orders two alerts: severity (RED first), starts_at ascending, host,
+// name. (host, name) is unique in a verdict, so the order is total.
+func less(a, b Alert) bool {
+	if a.Severity != b.Severity {
+		return a.Severity == exitcode.SeverityRed
+	}
+	if !a.StartsAt.Equal(b.StartsAt) {
+		return a.StartsAt.Before(b.StartsAt)
+	}
+	if a.Host < b.Host {
+		return true
+	}
+	if a.Host > b.Host {
+		return false
+	}
+	return a.Name < b.Name
+}
+
+// sortAlerts puts the raising alerts in the block's order.
 func sortAlerts(alerts []Alert) {
-	sort.SliceStable(alerts, func(i, j int) bool {
-		a, b := alerts[i], alerts[j]
-		if a.Severity != b.Severity {
-			return a.Severity == exitcode.SeverityRed
-		}
-		if !a.StartsAt.Equal(b.StartsAt) {
-			return a.StartsAt.Before(b.StartsAt)
-		}
-		if a.Host != b.Host {
-			return a.Host < b.Host
-		}
-		return a.Name < b.Name
-	})
+	sort.SliceStable(alerts, func(i, j int) bool { return less(alerts[i], alerts[j]) })
 }
 
 // blockAlert carries one raising alert. A raising alert is RED or YELLOW, so a

@@ -143,7 +143,9 @@ func ReadFile(ctx context.Context, path string) (body []byte, modified time.Time
 		return nil, time.Time{}, unavailable(err)
 	}
 	defer func() {
-		if closeErr := f.Close(); closeErr != nil && err == nil {
+		// A close error is a refusal like any other: the bytes cannot be
+		// trusted once the handle did not close cleanly.
+		if closeErr := f.Close(); closeErr != nil {
 			body, modified, err = nil, time.Time{}, unavailable(closeErr)
 		}
 	}()
