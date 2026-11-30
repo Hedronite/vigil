@@ -111,6 +111,11 @@ func Project(doc *Document, stale bool) (Entry, Block) {
 // that raise to raising. The four columns always sum to total: an alert that is
 // neither expected nor suppressed raises, and a GREEN one in that position
 // counts as YELLOW, the fail-closed reading of a case policy does not produce.
+//
+// A raising alert joins the list at its effective severity, before the sort and
+// the cap, so the order and the cut see what the block will publish. Left GREEN,
+// it would compare equal to YELLOW and the file's own order would decide which
+// alerts the cap keeps.
 func partition(alerts []Alert, raising []Alert) (Counts, []Alert) {
 	counts := Counts{Total: len(alerts)}
 	for _, alert := range alerts {
@@ -124,6 +129,7 @@ func partition(alerts []Alert, raising []Alert) (Counts, []Alert) {
 			raising = append(raising, alert)
 		default:
 			counts.Raising.Yellow++
+			alert.Severity = exitcode.SeverityYellow
 			raising = append(raising, alert)
 		}
 	}

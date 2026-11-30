@@ -3,6 +3,7 @@ package augurdoc_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -217,6 +218,64 @@ func TestSort(t *testing.T) {
 			t.Errorf("alert %d = %s/%s/%s, want %s/%s/%s", i, got.Name, got.Host, got.Severity,
 				expected[0], expected[1], expected[2])
 		}
+	}
+}
+
+// TestSortIgnoresTheInputOrder: a GREEN alert that raises is published as
+// YELLOW, and the order is the documented key, never the order the file lists.
+func TestSortIgnoresTheInputOrder(t *testing.T) {
+	at := time.Date(2026, 1, 15, 11, 0, 0, 0, time.UTC)
+	green := augurdoc.Alert{Name: "Zulu", Host: "core", Severity: exitcode.SeverityGreen, Status: "active", StartsAt: at}
+	yellow := augurdoc.Alert{Name: "Alpha", Host: "core", Severity: exitcode.SeverityYellow, Status: "active", StartsAt: at}
+	_, first := augurdoc.Project(&augurdoc.Document{Alerts: []augurdoc.Alert{green, yellow}}, false)
+	_, second := augurdoc.Project(&augurdoc.Document{Alerts: []augurdoc.Alert{yellow, green}}, false)
+	if got, want := canonical(t, first), canonical(t, second); !bytes.Equal(got, want) {
+		t.Errorf("the input order decided the block:\n%s\nwant\n%s", got, want)
+	}
+	if len(first.Alerts) != 2 || first.Alerts[0].Name != "Alpha" || first.Alerts[1].Name != "Zulu" {
+		t.Fatalf("alerts = %+v, want Alpha then Zulu", first.Alerts)
+	}
+	for _, alert := range first.Alerts {
+		if alert.Severity != exitcode.SeverityYellow {
+			t.Errorf("%s is published as %s, want YELLOW", alert.Name, alert.Severity)
+		}
+	}
+}
+
+// TestCapAtTheGreenBoundary: fifty-five raising alerts at one starts_at, thirty
+// GREEN and then twenty-five YELLOW. Both are published as YELLOW, so the names
+// decide: the YELLOW ones are listed first and the tail of the GREEN ones is
+// what the cap leaves out.
+func TestCapAtTheGreenBoundary(t *testing.T) {
+	at := time.Date(2026, 1, 15, 11, 0, 0, 0, time.UTC)
+	alerts := make([]augurdoc.Alert, 0, 55)
+	for i := range 30 {
+		alerts = append(alerts, augurdoc.Alert{
+			Name: fmt.Sprintf("z%02d", i), Host: "core", Severity: exitcode.SeverityGreen,
+			Status: "active", StartsAt: at,
+		})
+	}
+	for i := range 25 {
+		alerts = append(alerts, augurdoc.Alert{
+			Name: fmt.Sprintf("a%02d", i), Host: "core", Severity: exitcode.SeverityYellow,
+			Status: "active", StartsAt: at,
+		})
+	}
+	_, block := augurdoc.Project(&augurdoc.Document{Alerts: alerts}, false)
+	if len(block.Alerts) != augurdoc.MaxAlerts || block.Omitted != 5 {
+		t.Fatalf("alerts = %d, omitted = %d; want %d and 5", len(block.Alerts), block.Omitted, augurdoc.MaxAlerts)
+	}
+	for i, alert := range block.Alerts {
+		want := fmt.Sprintf("a%02d", i)
+		if i >= 25 {
+			want = fmt.Sprintf("z%02d", i-25)
+		}
+		if alert.Name != want || alert.Severity != exitcode.SeverityYellow {
+			t.Fatalf("alert %d = %s/%s, want %s/YELLOW", i, alert.Name, alert.Severity, want)
+		}
+	}
+	if block.Counts.Raising.Yellow != 55 || block.Counts.Total != 55 || block.Counts.Raising.Red != 0 {
+		t.Errorf("counts = %+v, want all 55 raising YELLOW", block.Counts)
 	}
 }
 
