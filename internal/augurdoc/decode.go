@@ -1,8 +1,8 @@
 package augurdoc
 
 import (
-	"encoding/json"
 	"encoding/json/jsontext"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"regexp"
@@ -149,7 +149,9 @@ type wireAlert struct {
 //
 // Member names match exactly and may appear once. A reader that folded case or
 // kept the last duplicate would let a member that is not ours replace the
-// verdict.
+// verdict. A member the contract does not name is ignored, because v0 changes
+// additively: a refusal applies to the members Vigil reads, never to a member
+// it has never heard of.
 func Decode(body []byte) (*Document, error) {
 	if err := checkVersion(body); err != nil {
 		return nil, err

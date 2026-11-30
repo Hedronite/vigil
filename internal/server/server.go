@@ -43,6 +43,10 @@ type Options struct {
 	Testimony        *TestimonyStore
 	Config           *config.Config
 	State            *State
+	// SkewBudget is how far a pushed generated_at may lead the server clock.
+	// The testimony route refuses anything later; it is the same budget
+	// freshness uses.
+	SkewBudget time.Duration
 }
 
 func (o Options) now() time.Time {

@@ -45,6 +45,20 @@ func loadServeTokenHashes(cfg *config.Config) ([32]byte, [32]byte, error) {
 	return read, sig, nil
 }
 
+// distinctTokenHashes refuses a token that is also another token. One secret
+// that opens two doors is not a separation, and every route is meant to be
+// separate. An absent testimony token is a zero hash and is skipped.
+func distinctTokenHashes(read, signal, testimony [32]byte) error {
+	var zero [32]byte
+	if read == signal {
+		return exitcode.Newf(exitcode.Startup, "token_shared", "the read and signal tokens must differ")
+	}
+	if testimony != zero && (testimony == read || testimony == signal) {
+		return exitcode.Newf(exitcode.Startup, "token_shared", "the testimony token must differ from the read and signal tokens")
+	}
+	return nil
+}
+
 func anyPushAuthority(cfg *config.Config) bool {
 	for _, a := range cfg.Authorities {
 		if a.ViaEffective() == "push" {

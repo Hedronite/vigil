@@ -28,6 +28,9 @@ func runServe(ctx context.Context, inv Invocation, allowNonLoopback bool) error 
 	if err != nil {
 		return err
 	}
+	if err := distinctTokenHashes(readHash, sigHash, testimonyHash); err != nil {
+		return err
+	}
 	if err := server.CheckBind(cfg.Listen, allowNonLoopback); err != nil {
 		return exitcode.Newf(exitcode.Startup, "non_loopback_listen", err.Error())
 	}
@@ -42,11 +45,15 @@ func runServe(ctx context.Context, inv Invocation, allowNonLoopback bool) error 
 		}
 		return serveSummary(callCtx, cfg, st, testimony, started, t)
 	}
+	skew, err := duration(cfg.Freshness.SkewBudget)
+	if err != nil {
+		return err
+	}
 	ring := signals.NewStore()
 	if err := server.Run(ctx, server.Options{
 		Listen: cfg.Listen, ReadToken: readHash, SignalToken: sigHash,
 		TestimonyToken: testimonyHash, Testimony: testimony, Config: cfg, State: st,
-		AllowNonLoopback: allowNonLoopback, Build: build,
+		AllowNonLoopback: allowNonLoopback, Build: build, SkewBudget: skew,
 		Signals: ring, Limiter: &signals.Limiter{}, Now: clock,
 	}); err != nil {
 		return exitcode.Newf(exitcode.Startup, "bind_failed", "the listener could not bind at "+cfg.Listen)

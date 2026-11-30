@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Hedronite/vigil/internal/config"
@@ -153,5 +154,74 @@ func TestLoadServeTokenHashesLoadsGoodTokens(t *testing.T) {
 	var zero [32]byte
 	if sig == zero {
 		t.Fatal("zero hash")
+	}
+}
+
+// TestDistinctTokenHashes: one secret may not open two doors.
+func TestDistinctTokenHashes(t *testing.T) {
+	a, b, c := [32]byte{1}, [32]byte{2}, [32]byte{3}
+	var zero [32]byte
+	for name, tc := range map[string]struct {
+		read, signal, testimony [32]byte
+		ok                      bool
+	}{
+		"all three differ":             {a, b, c, true},
+		"no testimony token":           {a, b, zero, true},
+		"read is signal":               {a, a, c, false},
+		"read is signal, no testimony": {a, a, zero, false},
+		"testimony is read":            {a, b, a, false},
+		"testimony is signal":          {a, b, b, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			err := distinctTokenHashes(tc.read, tc.signal, tc.testimony)
+			if tc.ok {
+				if err != nil {
+					t.Fatalf("refused: %v", err)
+				}
+				return
+			}
+			ee, isExit := exitcode.As(err)
+			if !isExit || ee.Code != "token_shared" || ee.Exit != exitcode.Startup {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+}
+
+// TestServeStartupSharedTokens: the listener refuses to start when one file is
+// both the read and the signal token, or when it is also the testimony token.
+func TestServeStartupSharedTokens(t *testing.T) {
+	dir := t.TempDir()
+	shared := filepath.Join(dir, "shared.token")
+	other := filepath.Join(dir, "other.token")
+	if err := os.WriteFile(shared, []byte("one-secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(other, []byte("another-secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	publish(t, vendoredDoc(t, "green"), generated)
+	for name, tc := range map[string]struct{ read, signal, testimony string }{
+		"read is signal":      {shared, shared, ""},
+		"testimony is read":   {shared, other, shared},
+		"testimony is signal": {other, shared, shared},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("VIGIL_READ_TOKEN_FILE", tc.read)
+			t.Setenv("VIGIL_SIGNAL_TOKEN_FILE", tc.signal)
+			tokens := "tokens:\n  read_file: env:VIGIL_READ_TOKEN_FILE\n  signal_file: env:VIGIL_SIGNAL_TOKEN_FILE\n"
+			authorities := "authorities:\n  - id: simplex\n    path_ref: env:VIGIL_TEST_SIMPLEX\n"
+			if tc.testimony != "" {
+				t.Setenv("VIGIL_TESTIMONY_TOKEN_FILE", tc.testimony)
+				authorities += "  - id: augur\n    via: push\n"
+				tokens += "  testimony_file: env:VIGIL_TESTIMONY_TOKEN_FILE\n"
+			}
+			cfg := "apiVersion: vigil.config/v0\nlisten: \"127.0.0.1:10082\"\n" + authorities + tokens
+			path := writeText(t, "config.yaml", cfg)
+			code, _, errs := call(t, liveHandlers(), "serve", "--config", path)
+			if code != exitcode.Startup || !strings.Contains(errs, "token_shared") {
+				t.Fatalf("exit=%d stderr=%q, want %d and token_shared", code, errs, exitcode.Startup)
+			}
+		})
 	}
 }

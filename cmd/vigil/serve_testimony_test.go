@@ -64,6 +64,10 @@ func startPushServe(t *testing.T, cfgPath string, nowFn func() time.Time) contex
 	if err != nil {
 		t.Fatal(err)
 	}
+	skew, err := duration(cfg.Freshness.SkewBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
 	st := server.NewState()
 	testimony := server.NewTestimonyStore()
 	started := nowFn()
@@ -75,7 +79,7 @@ func startPushServe(t *testing.T, cfgPath string, nowFn func() time.Time) contex
 	go func() {
 		errCh <- server.Run(ctx, server.Options{
 			Listen: cfg.Listen, ReadToken: read, SignalToken: sig, TestimonyToken: testimonyHash,
-			Testimony: testimony, Config: cfg, State: st, Build: build,
+			Testimony: testimony, Config: cfg, State: st, Build: build, SkewBudget: skew,
 			Signals: signals.NewStore(), Limiter: &signals.Limiter{}, Now: nowFn,
 		})
 	}()
@@ -173,12 +177,17 @@ func TestServeTestimonyEndToEnd(t *testing.T) {
 	redBody := bytes.Replace([]byte(vendoredDoc(t, "both-prom-down")),
 		[]byte(`"generated_at": "2026-11-13T18:00:00Z"`),
 		[]byte(`"generated_at": "2026-11-13T18:05:00Z"`), 1)
+	// The clock moves to within the skew budget of the document it is about to
+	// accept: a push may not lead the server.
+	nowMu.Lock()
+	cur = start.Add(295 * time.Second)
+	nowMu.Unlock()
 	code, _ = postTestimonyURL(t, addr, witTok, redBody)
 	if code != http.StatusAccepted {
 		t.Fatalf("post red: %d", code)
 	}
 	nowMu.Lock()
-	cur = start.Add(130 * time.Second)
+	cur = start.Add(305 * time.Second)
 	nowMu.Unlock()
 	doc = getSummaryDoc(t, addr, readTok)
 	if doc.Overall == nil || *doc.Overall != "RED" {
