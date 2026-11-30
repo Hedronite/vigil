@@ -75,6 +75,7 @@ type Verdict struct {
 type Source struct {
 	ID          string  `json:"id"`
 	Kind        string  `json:"kind"`
+	Host        string  `json:"host,omitempty"` // the Cubit host this row belongs to
 	State       string  `json:"state"`
 	ObservedAt  *string `json:"observed_at"`
 	LastOK      *string `json:"last_ok"`

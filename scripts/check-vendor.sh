@@ -25,6 +25,16 @@
 #      editing a file and its recorded digest together is still caught, and a
 #      removed case directory fails here because its files are listed.
 #
+# Cubit (testdata/cubit/SOURCE):
+#   1. Every files: line names a local path, its sha256 and the upstream path,
+#      and the local file has that digest.
+#   2. testdata/cubit holds SOURCE and exactly the listed case files, nothing
+#      else, and the scan schema is listed.
+#   3. Against the public upstream at commit:, byte for byte, at the upstream
+#      path the local path derives: schema/cubit.scan.v0.schema.json is
+#      schemas/cubit.scan.v0.schema.json, and testdata/cubit/<case>/<file> is
+#      testdata/vigil/<case>/<file>. A line cannot point at another file.
+#
 # Scry (testdata/scry/SOURCE):
 #   1. Every files: line names a local path, its sha256 and the upstream path,
 #      and the local file has that digest.
@@ -50,6 +60,8 @@ augur_dir=testdata/augur
 augur_source=$augur_dir/SOURCE
 scry_dir=testdata/scry
 scry_source=$scry_dir/SOURCE
+cubit_dir=testdata/cubit
+cubit_source=$cubit_dir/SOURCE
 
 die() {
   echo "check-vendor: $*" >&2
@@ -198,6 +210,28 @@ selftest() {
   : >"$copy/testdata/scry/stray.json"
   expect "a stray file beside the Scry cases" 1 offline
 
+  fresh
+  printf ' ' >>"$copy/schema/cubit.scan.v0.schema.json"
+  expect "a changed Cubit scan schema" 1 offline
+  fresh
+  printf ' ' >>"$copy/testdata/cubit/full/scan.json"
+  expect "a changed Cubit scan document" 1 offline
+  fresh
+  printf ' ' >>"$copy/testdata/cubit/full/block.json"
+  expect "a changed Cubit block" 1 offline
+  fresh
+  : >"$copy/testdata/cubit/full/extra.json"
+  expect "an extra file in a Cubit case directory" 1 offline
+  fresh
+  rm "$copy/testdata/cubit/full/scan.json"
+  expect "a removed Cubit case file" 1 offline
+  fresh
+  rm -rf "$copy/testdata/cubit/full"
+  expect "a removed Cubit case directory" 1 offline
+  fresh
+  : >"$copy/testdata/cubit/stray.json"
+  expect "a stray file beside the Cubit cases" 1 offline
+
   if [ "$offline" -eq 0 ]; then
     fresh
     printf ' ' >>"$copy/testdata/augur/yellow-one-alert/block.json"
@@ -218,6 +252,16 @@ selftest() {
     printf ' ' >>"$copy/schema/scry.status.v0.schema.json"
     follow "$scry_source" "$copy/schema/scry.status.v0.schema.json"
     expect "a Scry schema and its digest changed together" 1
+
+    fresh
+    printf ' ' >>"$copy/testdata/cubit/full/scan.json"
+    follow "$cubit_source" "$copy/testdata/cubit/full/scan.json"
+    expect "a Cubit file and its digest changed together" 1
+
+    fresh
+    printf ' ' >>"$copy/schema/cubit.scan.v0.schema.json"
+    follow "$cubit_source" "$copy/schema/cubit.scan.v0.schema.json"
+    expect "a Cubit schema and its digest changed together" 1
   else
     echo "check-vendor-selftest ok: skipped the upstream cases (offline)"
   fi
@@ -298,7 +342,7 @@ done < <(
   for top in schema testdata; do
     [ -d "$top" ] || continue
     find "$top" -type d -name vendor
-    find "$top" -name SOURCE ! -path "$source_file" ! -path "$augur_source" ! -path "$scry_source"
+    find "$top" -name SOURCE ! -path "$source_file" ! -path "$augur_source" ! -path "$scry_source" ! -path "$cubit_source"
   done | LC_ALL=C sort
 )
 
@@ -536,6 +580,23 @@ scry_upstream() {
   esac
 }
 
+# cubit_upstream LOCAL: the one upstream path a Cubit vendor file may come from.
+cubit_upstream() {
+  case $1 in
+    schema/cubit.scan.v0.schema.json) echo schemas/cubit.scan.v0.schema.json ;;
+    "$cubit_dir"/*/*)
+      local case_name=${1#"$cubit_dir"/}
+      case_name=${case_name%%/*}
+      matches "$case_name" '[a-z0-9][a-z0-9-]*' || return 1
+      case ${1##*/} in
+        scan.json | block.json) echo "testdata/vigil/$case_name/${1##*/}" ;;
+        *) return 1 ;;
+      esac
+      ;;
+    *) return 1 ;;
+  esac
+}
+
 check_manifest Augur "$augur_source" "$augur_dir" 'verdict\.json|verdict_entry\.json|block\.json' \
   "schema/augur.verdict.v0.schema.json schema/augur.vigil-block.v0.schema.json" augur_upstream
 augur_count=$manifest_count
@@ -546,13 +607,18 @@ check_manifest Scry "$scry_source" "$scry_dir" 'status\.json|block\.json' \
 scry_count=$manifest_count
 scry_commit=$manifest_commit
 
+check_manifest Cubit "$cubit_source" "$cubit_dir" 'scan\.json|block\.json' \
+  "schema/cubit.scan.v0.schema.json" cubit_upstream
+cubit_count=$manifest_count
+cubit_commit=$manifest_commit
+
 if [ "$failed" -ne 0 ]; then
   echo "check-vendor: FAILED" >&2
   exit 1
 fi
 summary="schema, $documents documents and $exits exit files"
 if [ "$offline" -eq 1 ]; then
-  echo "check-vendor: ok (offline: $summary, $augur_count Augur files and $scry_count Scry files present; only the recorded digests compared)"
+  echo "check-vendor: ok (offline: $summary, $augur_count Augur files, $scry_count Scry files and $cubit_count Cubit files present; only the recorded digests compared)"
 else
-  echo "check-vendor: ok: $summary, $augur_count Augur files and $scry_count Scry files match their upstream commits (schema@${schema_commit:0:12}, cases@${documents_commit:0:12}, augur@${augur_commit:0:12}, scry@${scry_commit:0:12})"
+  echo "check-vendor: ok: $summary, $augur_count Augur files, $scry_count Scry files and $cubit_count Cubit files match their upstream commits (schema@${schema_commit:0:12}, cases@${documents_commit:0:12}, augur@${augur_commit:0:12}, scry@${scry_commit:0:12}, cubit@${cubit_commit:0:12})"
 fi

@@ -260,8 +260,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "id",
-        "path_ref"
+        "id"
       ],
       "properties": {
         "id": {
@@ -271,10 +270,124 @@
             "cubit"
           ]
         },
+        "via": {
+          "description": "file: read path_ref. push: in-memory testimony store, cubit only.",
+          "type": "string",
+          "enum": [
+            "file",
+            "push"
+          ],
+          "default": "file"
+        },
         "path_ref": {
           "$ref": "#/$defs/locator"
+        },
+        "hosts": {
+          "description": "The Cubit build hosts, 1 to 16. Each holds its own token; a document whose host differs from the token's host is refused.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "slug",
+              "token_file"
+            ],
+            "properties": {
+              "slug": {
+                "$ref": "#/$defs/slug"
+              },
+              "token_file": {
+                "$ref": "#/$defs/locator"
+              }
+            }
+          }
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "id": {
+                "const": "scry"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          },
+          "then": {
+            "required": [
+              "path_ref"
+            ],
+            "properties": {
+              "via": {
+                "const": "file"
+              },
+              "hosts": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "id": {
+                "const": "cubit"
+              },
+              "via": {
+                "const": "push"
+              }
+            },
+            "required": [
+              "id",
+              "via"
+            ]
+          },
+          "then": {
+            "required": [
+              "hosts"
+            ],
+            "properties": {
+              "path_ref": false
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "id": {
+                "const": "cubit"
+              }
+            },
+            "required": [
+              "id"
+            ]
+          },
+          "then": {
+            "if": {
+              "not": {
+                "properties": {
+                  "via": {
+                    "const": "push"
+                  }
+                },
+                "required": [
+                  "via"
+                ]
+              }
+            },
+            "then": {
+              "required": [
+                "path_ref"
+              ],
+              "properties": {
+                "hosts": false
+              }
+            }
+          }
+        }
+      ]
     },
     "query": {
       "type": "object",
