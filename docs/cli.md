@@ -226,7 +226,7 @@ Exit codes:
 | 2 | `overall` RED, a blind vantage included |
 | 3 | usage or configuration error |
 | 4 | `overall` null: no authority could be read; the summary is still printed |
-| 5 | a wildcard `listen` in the config |
+| 5 | a wildcard `listen` in the config, or a token file shared between routes |
 | 6 | internal error, or the output could not be written |
 
 With 0, 1, 2 and 4 the document is on stdout and stderr is empty. Otherwise
@@ -270,9 +270,12 @@ vigil serve --config FILE [--overlay FILE] [--allow-nonloopback] [--now TIME]
 
 Starts the HTTP listener on the configured `listen` address (default
 `127.0.0.1:10082`). A missing read token file, a token file that others can
-read, an empty token, a wildcard `listen`, a non-loopback `listen` without
-`--allow-nonloopback`, or a bind failure exits **5** before any route opens,
-with one `vigil.error/v0` line on stderr and nothing on stdout.
+read, an empty token, one token file that is also another token, a wildcard
+`listen`, a non-loopback `listen` without `--allow-nonloopback`, or a bind
+failure exits **5** before any route opens, with one `vigil.error/v0` line on
+stderr and nothing on stdout. One secret may not open two doors: the read, the
+signal and the testimony tokens must each be a different file, and a shared one
+is `token_shared`.
 
 Routes on `vigil serve`:
 
@@ -306,7 +309,8 @@ credentials get byte-identical 401 bodies with no `WWW-Authenticate` header:
 Every other non-200 is a `vigil.error/v0` document (`not_found`,
 `method_not_allowed`, `body_cap`, `invalid_signal`, `rate_limited`,
 `unknown_source`, `stale_testimony`, `schema_major`, `source_unavailable`,
-`internal`). Unknown paths are 404; the wrong method on a known path is 405.
+`clock_skew`, `internal`). A testimony body dated later than the server clock
+plus `freshness.skew_budget` is **400** `clock_skew` and is not stored. Unknown paths are 404; the wrong method on a known path is 405.
 JSON only.
 
 SIGINT and SIGTERM stop the listener gracefully; the command exits **0**.

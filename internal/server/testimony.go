@@ -185,6 +185,13 @@ func postTestimony(w http.ResponseWriter, r *http.Request, opts Options, source 
 		return
 	}
 	now := opts.now()
+	// A document dated ahead of the server's own clock would win newest-wins and
+	// hold the store against every real push until a restart, so it is refused
+	// before the store is touched. The budget is the one freshness uses.
+	if generated.After(now.Add(opts.SkewBudget)) {
+		writeAPI(w, http.StatusBadRequest, reasons.ClockSkew)
+		return
+	}
 	receipt, err := opts.Testimony.Accept(source, body, generated, opts.State, now)
 	if errors.Is(err, ErrStaleTestimony) {
 		writeAPI(w, http.StatusConflict, "stale_testimony")

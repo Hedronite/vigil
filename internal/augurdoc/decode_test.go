@@ -76,6 +76,17 @@ func mutated(tb testing.TB, edits ...edit) []byte {
 	return body
 }
 
+// withMember appends one more member to a complete document, so a duplicate or
+// a case variant is tested on a document that is otherwise valid.
+func withMember(tb testing.TB, body []byte, member, value string) []byte {
+	tb.Helper()
+	out := strings.TrimRight(string(body), "\n")
+	if len(out) < 2 || out[len(out)-1] != '}' {
+		tb.Fatalf("the base is not an object: %q", out)
+	}
+	return []byte(out[:len(out)-1] + `,"` + member + `":` + value + "}")
+}
+
 // wantUnavailable checks that err is the structured refusal with this code.
 func wantUnavailable(t *testing.T, err error, code string) {
 	t.Helper()
@@ -241,12 +252,37 @@ func TestDecodeRefusals(t *testing.T) {
 		"not JSON":           `{`,
 		"a null document":    `null`,
 		"an array":           `[]`,
-		"a duplicate member": `{"apiVersion":"augur.verdict/v0","apiVersion":"augur.verdict/v0"}`,
+		"a duplicate member": string(withMember(t, mutated(t), "overall", `"GREEN"`)),
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, err := augurdoc.Decode([]byte(body))
 			wantUnavailable(t, err, reasons.SourceUnavailable)
 		})
+	}
+}
+
+// TestDecodeCaseAndDuplicates: member names match exactly and once, held on a
+// complete document so a refusal is the duplicate and not a missing field. A
+// member that is not ours is ignored, never read as the member it resembles.
+func TestDecodeCaseAndDuplicates(t *testing.T) {
+	base := mutated(t, edit{"overall", "RED"})
+	doc, err := augurdoc.Decode(base)
+	if err != nil || doc.Overall != "RED" {
+		t.Fatalf("the base does not decode: %v", err)
+	}
+
+	if _, err := augurdoc.Decode(withMember(t, base, "overall", `"GREEN"`)); err == nil {
+		t.Error("a duplicate overall was accepted")
+	} else {
+		wantUnavailable(t, err, reasons.SourceUnavailable)
+	}
+
+	got, err := augurdoc.Decode(withMember(t, base, "OVERALL", `"GREEN"`))
+	if err != nil {
+		t.Fatalf("a member that is not ours was refused: %v", err)
+	}
+	if got.Overall != "RED" {
+		t.Errorf("overall = %q, want RED: an unknown member was read as ours", got.Overall)
 	}
 }
 

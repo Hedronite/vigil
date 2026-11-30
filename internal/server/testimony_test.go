@@ -45,6 +45,7 @@ func pushOpts(t *testing.T, testimonySecret string) Options {
 		Testimony:      NewTestimonyStore(),
 		Config:         cfg,
 		State:          st,
+		SkewBudget:     10 * time.Second,
 		Now:            func() time.Time { return time.Date(2026, 11, 13, 18, 0, 0, 0, time.UTC) },
 	}
 }
@@ -172,6 +173,8 @@ func TestTestimonyStaleReplay(t *testing.T) {
 	if rec.Code != http.StatusAccepted {
 		t.Fatal(rec.Body.String())
 	}
+	// The clock moves with the document: a push may not lead the server.
+	now = now.Add(5 * time.Minute)
 	newer := bytes.Replace(body, []byte(`2026-11-13T18:00:00Z`), []byte(`2026-11-13T18:05:00Z`), 1)
 	rec = postTestimonyHTTP(t, opts, "simplex", "witness", newer)
 	if rec.Code != http.StatusAccepted {

@@ -40,6 +40,7 @@ func augurPushOpts(t *testing.T, testimonySecret string) Options {
 		Testimony:      NewTestimonyStore(),
 		Config:         &config.Config{Authorities: []config.Authority{{ID: augurdoc.Source, Via: "push"}}},
 		State:          NewState(),
+		SkewBudget:     10 * time.Second,
 		Now:            func() time.Time { return time.Date(2026, 1, 15, 12, 0, 30, 0, time.UTC) },
 	}
 }
@@ -111,6 +112,10 @@ func TestTestimonyAugurNewestWins(t *testing.T) {
 	older := augurDoc(t, "red-escalated")
 	newer := bytes.Replace(older, []byte(`"generated_at": "2026-01-15T12:00:00Z"`),
 		[]byte(`"generated_at": "2026-01-15T12:05:00Z"`), 1)
+
+	// The clock moves with the newer document: a push may not lead the server.
+	now := time.Date(2026, 1, 15, 12, 5, 30, 0, time.UTC)
+	opts.Now = func() time.Time { return now }
 
 	if rec := postTestimonyHTTP(t, opts, augurdoc.Source, "witness", newer); rec.Code != http.StatusAccepted {
 		t.Fatalf("newer: %d %s", rec.Code, rec.Body.String())
