@@ -1,0 +1,21 @@
+repo: Hedronite/scry
+commit: 795702cbc4b517bbbbd7beeef57806b54c31d7b9
+note: byte-for-byte copies of the Scry status schema and the eight golden pairs, fetched from the commit above.
+files:
+  - schema/scry.status.v0.schema.json e5d3cc6f91305929ca6bc70807a95a76eb223c252ba31c742111c35c13e09d67 schema/scry.status.v0.json
+  - testdata/scry/green/status.json 9a27216d753642e9c6030768f52de8b6fcf26e5f48395c38d70827d7f82dd379 testdata/status/green.json
+  - testdata/scry/green/block.json f4bdd07092ab6d799557422b635368bf764d0a6a459a9ebb663953a13dddca94 testdata/vigil/green.scry.json
+  - testdata/scry/yellow/status.json d1d368f78cc524187c2f430e5f58e4ad45913a08a8a6e6d207f5b9c3b19f0c5e testdata/status/yellow.json
+  - testdata/scry/yellow/block.json 2ccbad690105f981ce29979b6030add3f5ca88531537c6e6ae2e41dbf69a14e7 testdata/vigil/yellow.scry.json
+  - testdata/scry/yellow-unknown/status.json 2d906261aca408d3f3f5c768e6155ac9efecc37247517add288b74b6a298ac91 testdata/status/yellow-unknown.json
+  - testdata/scry/yellow-unknown/block.json 4aeb859e2c9da10254ec11ea707638be635c2ee255f1283a7a7270dd5639f760 testdata/vigil/yellow-unknown.scry.json
+  - testdata/scry/red/status.json 218a53c865c964f26d8ce72c213cdffba5ba1255e30ad61699fc39f391e265a5 testdata/status/red.json
+  - testdata/scry/red/block.json ce745d573d84de46fbd81c729f532be2e0f5ae5dbb7f9246ac0af4337d6a027b testdata/vigil/red.scry.json
+  - testdata/scry/red-all-unknown/status.json 75e275c5e0a04d9789f0a5ae310f86b726951afd3e01b4f4d1afa9e192843ac5 testdata/status/red-all-unknown.json
+  - testdata/scry/red-all-unknown/block.json 4dab5c75a6eae1413940dffbc77c3909e98daaed5103a3983a075af60ecd41a1 testdata/vigil/red-all-unknown.scry.json
+  - testdata/scry/expected-dark/status.json 6717d18720d1c1256416e176f8a2271a16da1f9dc22295a356d59f1926290ed3 testdata/status/expected-dark.json
+  - testdata/scry/expected-dark/block.json 0f0ac2c93be4df12690a4e3c631e4e0bf8ba775c565eaee7c48b5d2e5a4d5efd testdata/vigil/expected-dark.scry.json
+  - testdata/scry/unobserved-auth/status.json 49d2b608c8a23377d769de6415ada44f26bdce638dd3bd65b1417951462854c3 testdata/status/unobserved-auth.json
+  - testdata/scry/unobserved-auth/block.json 31c76231d14b46202012f448965a9f5e49d9f53b34e796a5d5aa811c127ae1e8 testdata/vigil/unobserved-auth.scry.json
+  - testdata/scry/unobserved-tls/status.json 5ecc31a07ab45f8413b2b63cafce0a315ef9f5ade5aa14c569006fa9e6190476 testdata/status/unobserved-tls.json
+  - testdata/scry/unobserved-tls/block.json 33387ed8ca1cfa71127c4c9a3ae0671c7e2694d536c31bce42b20eaada787dae testdata/vigil/unobserved-tls.scry.json

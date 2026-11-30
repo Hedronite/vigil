@@ -179,6 +179,8 @@ func TestSchemasCompile(t *testing.T) {
 				want = "https://github.com/Hedronite/simplex/"
 			case "augur.verdict.v0.schema.json", "augur.vigil-block.v0.schema.json":
 				want = "https://github.com/Hedronite/augur/"
+			case "scry.status.v0.schema.json":
+				want = "https://github.com/Hedronite/scry/"
 			}
 			if !strings.HasPrefix(id, want) {
 				t.Errorf("$id %q does not start with %q", id, want)
@@ -344,6 +346,32 @@ func TestFixturesValidateAsLabelled(t *testing.T) {
 		}
 		if err := summarySch.Validate(doc); err != nil {
 			t.Errorf("augur/%s: the entry and the block do not fit vigil.summary/v0: %v", name, err)
+		}
+	}
+
+	// Vendored Scry cases: each status document satisfies scry.status/v0, and
+	// each block fits the summary's scry property.
+	scrySch := compileSchema(t, filepath.Join(root, "schema", "scry.status.v0.schema.json"))
+	for _, path := range mustGlob(t, filepath.Join(testdata, "scry", "*", "status.json")) {
+		dir := filepath.Dir(path)
+		name := filepath.Base(dir)
+		if err := scrySch.Validate(loadJSON(t, path)); err != nil {
+			t.Errorf("scry/%s/status.json: %v", name, err)
+		}
+		doc := map[string]any{
+			"apiVersion":   "vigil.summary/v0",
+			"generated_at": "2026-11-13T18:00:00Z",
+			"overall":      nil,
+			"verdicts": []any{map[string]any{
+				"source": "simplex", "state": "ok", "severity": "GREEN",
+				"reasons": []any{}, "observed_at": "2026-11-13T18:00:00Z",
+			}},
+			"hosts":   []any{},
+			"sources": []any{},
+			"scry":    loadJSON(t, filepath.Join(dir, "block.json")),
+		}
+		if err := summarySch.Validate(doc); err != nil {
+			t.Errorf("scry/%s: the block does not fit the summary's scry property: %v", name, err)
 		}
 	}
 
