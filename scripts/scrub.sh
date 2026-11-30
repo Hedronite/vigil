@@ -18,9 +18,10 @@
 #
 # Rules marked "fixture" apply to testdata/**, example*.yaml and files under
 # testdata only. testdata/scrub/ is skipped in a tree scan: it holds the
-# planted input the self-test expects to fail. testdata/augur/ is vendored
-# byte for byte and pinned by its SOURCE, so the fixture-shape rules do not
-# apply to it; the address, token and key rules still do.
+# planted input the self-test expects to fail. testdata/augur/ and
+# testdata/cubit/ are vendored byte for byte and pinned by a SOURCE, so the
+# fixture-shape rules (host slugs, dotted names, escapes) do not apply to
+# them; the address, token and key rules still do.
 #
 # Coverage limits: the machine-name rule checks the values of "host",
 # "instance" and "id" keys (any case, bare, single- or double-quoted) against
@@ -166,11 +167,14 @@ internal() { # message
 is_fixture_path() {
 	case "$1" in
 	testdata/scrub/*) return 1 ;;
-	# Vendored bytes Vigil does not own: testdata/augur/ is pinned by
-	# testdata/augur/SOURCE and compared with upstream, so the fixture-shape
+	# Vendored bytes Vigil does not own: testdata/augur/ and testdata/cubit/
+	# are pinned by a SOURCE and compared with upstream, so the fixture-shape
 	# rules (host slugs, dotted names, escapes) do not apply. The address,
-	# token and key rules above still do.
+	# token and key rules above still do. Cubit's scan document is the input
+	# that proves the projection drops an address and a tailnet name; its
+	# block, the oracle, carries neither.
 	testdata/augur/*) return 1 ;;
+	testdata/cubit/*) return 1 ;;
 	testdata/* | */testdata/* | example.* | */example.* | *example*.yaml | *example*.yml) return 0 ;;
 	esac
 	return 1
