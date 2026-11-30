@@ -28,7 +28,8 @@
 # placeholders; an empty, list or block value is a finding. The hostname
 # rule treats any dotted name in a fixture as a hostname, after blanking
 # the exact schema URL values, "$id" values under the two Hedronite repos,
-# "apiVersion" values of the form <product>.<name>/v<N> for the five
+# "apiVersion" values of the form <product>.<name>/v<N> for the five, the
+# name hyphenated where the contract hyphenates it (augur.vigil-block/v0)
 # products (anchored on the key, so a new schema needs no scrub edit and the
 # same name under any other key is still a finding), file names, version
 # numbers, the values of "kind" and "source" (open vocabularies that
@@ -141,8 +142,8 @@ s#(^|[^A-Za-z0-9_.-])([A-Za-z0-9_-]+\.)*example\.invalid([^A-Za-z0-9_-]|$)#\1\3#
 s#(^|[^A-Za-z0-9_.-])([A-Za-z0-9_-]+\.)*example\.invalid([^A-Za-z0-9_-]|$)#\1\3#g
 s#"(kind|source)"[[:space:]]*:[[:space:]]*"[a-z][a-z0-9_.-]{0,63}"#"\1":""#g
 s#"value"[[:space:]]*:[[:space:]]*"([-+]?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?|[-+]?Inf|NaN)"#"value":""#g
-s#(^|[^A-Za-z0-9_.-])(["']?apiVersion["']?[[:space:]]*:[[:space:]]*["']?)(vigil|simplex|augur|scry|cubit)\.[a-z]+/v[0-9]+(["']?)([^A-Za-z0-9._/-]|$)#\1\2\4\5#g
-s#(^|[^A-Za-z0-9_.-])(["']?apiVersion["']?[[:space:]]*:[[:space:]]*["']?)(vigil|simplex|augur|scry|cubit)\.[a-z]+/v[0-9]+(["']?)([^A-Za-z0-9._/-]|$)#\1\2\4\5#g
+s#(^|[^A-Za-z0-9_.-])(["']?apiVersion["']?[[:space:]]*:[[:space:]]*["']?)(vigil|simplex|augur|scry|cubit)\.[a-z][a-z0-9-]*/v[0-9]+(["']?)([^A-Za-z0-9._/-]|$)#\1\2\4\5#g
+s#(^|[^A-Za-z0-9_.-])(["']?apiVersion["']?[[:space:]]*:[[:space:]]*["']?)(vigil|simplex|augur|scry|cubit)\.[a-z][a-z0-9-]*/v[0-9]+(["']?)([^A-Za-z0-9._/-]|$)#\1\2\4\5#g
 s#(^|[^A-Za-z0-9_.-])([A-Za-z0-9_-]+\.)+(json|yaml|yml|txt|bin|token)([^A-Za-z0-9._-]|$)#\1\4#g
 s#(^|[^A-Za-z0-9_.-])([A-Za-z0-9_-]+\.)+(json|yaml|yml|txt|bin|token)([^A-Za-z0-9._-]|$)#\1\4#g
 s#(^|[^A-Za-z0-9_.-])v?[0-9]+(\.[0-9]+)+([^A-Za-z0-9_-]|$)#\1\3#g
