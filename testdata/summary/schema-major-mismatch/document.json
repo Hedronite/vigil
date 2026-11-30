@@ -16,7 +16,9 @@
       "source": "augur",
       "state": "ok",
       "severity": "GREEN",
-      "reasons": [],
+      "reasons": [
+        "watchdog_only"
+      ],
       "observed_at": "2026-11-13T18:00:00Z"
     }
   ],
@@ -37,5 +39,26 @@
       "observed_at": "2026-11-13T18:00:00Z",
       "last_ok": "2026-11-13T18:00:00Z"
     }
-  ]
+  ],
+  "augur": {
+    "apiVersion": "augur.vigil-block/v0",
+    "generated_at": "2026-11-13T18:00:00Z",
+    "policy_sha256": "b7f1fe1bbea7192242367d18b20f37b7ccd2770678506c4845345277ff6ec048",
+    "watchdog": {
+      "seen": true,
+      "last_seen": "2026-01-15T11:58:00Z"
+    },
+    "alertmanager_last_ok": "2026-01-15T12:00:00Z",
+    "counts": {
+      "total": 1,
+      "raising": {
+        "RED": 0,
+        "YELLOW": 0
+      },
+      "expected": 1,
+      "suppressed": 0
+    },
+    "alerts": [],
+    "omitted": 0
+  }
 }

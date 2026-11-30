@@ -32,9 +32,28 @@ func row(id string) summary.Source {
 	return summary.Source{ID: id, Kind: id, State: "unavailable"}
 }
 
+// augurFromCase reads one vendored Augur case as it stands at the golden clock,
+// with the block the mapping projects from it.
+func augurFromCase(t *testing.T, name string) (summary.Authority, json.RawMessage) {
+	t.Helper()
+	return augurCaseAt(t, name, clock)
+}
+
+// withBlock carries a data block into an input.
+func withBlock(in summary.Input, block json.RawMessage) summary.Input {
+	in.Augur = block
+	return in
+}
+
 // goldenInputs holds what each golden is built from, written from the case's
 // description and not read back from its document.
-func goldenInputs() map[string]summary.Input {
+func goldenInputs(t *testing.T) map[string]summary.Input {
+	t.Helper()
+	augurGreen, greenBlock := augurFromCase(t, "green-watchdog-only")
+	augurRed, redBlock := augurFromCase(t, "blind-unreachable")
+	augurYellow, yellowBlock := augurFromCase(t, "unmapped-host")
+	augurBlind, blindBlock := augurFromCase(t, "blind-unreachable")
+
 	late := stale("simplex", green)
 	late.Document.GeneratedAt, late.Document.ReceivedAt = ago(180), ago(180)
 
@@ -53,14 +72,16 @@ func goldenInputs() map[string]summary.Input {
 
 	return map[string]summary.Input{
 		"all-unavailable":          input(gone("simplex"), gone("augur")),
+		"augur-blind-unreachable":  withBlock(input(goldenSimplex(green), augurBlind), blindBlock),
 		"augur-unavailable":        input(goldenSimplex(green), gone("augur")),
+		"augur-unmapped-alert":     withBlock(input(goldenSimplex(green), augurYellow), yellowBlock),
 		"grafana-down":             grafana,
-		"schema-major-mismatch":    input(major, ok("augur", green)),
+		"schema-major-mismatch":    withBlock(input(major, augurGreen), greenBlock),
 		"scry-unobserved":          scry,
 		"signal-present":           input(goldenSimplex(green)),
 		"simplex-green":            input(goldenSimplex(green)),
 		"simplex-stale-green":      input(withPlace(late, "ok", goldenHosts()...)),
-		"simplex-yellow-augur-red": input(both, ok("augur", red)),
+		"simplex-yellow-augur-red": withBlock(input(both, augurRed), redBlock),
 		"vantage-blind":            input(blind),
 	}
 }
@@ -100,9 +121,9 @@ func TestGoldens(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read the goldens: %v", err)
 	}
-	inputs := goldenInputs()
-	if len(entries) != 10 || len(inputs) != 10 {
-		t.Fatalf("%d goldens and %d inputs, want 10 of each", len(entries), len(inputs))
+	inputs := goldenInputs(t)
+	if len(entries) != 12 || len(inputs) != 12 {
+		t.Fatalf("%d goldens and %d inputs, want 12 of each", len(entries), len(inputs))
 	}
 	for _, entry := range entries {
 		name := entry.Name()

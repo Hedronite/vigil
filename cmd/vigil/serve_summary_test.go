@@ -11,7 +11,7 @@ import (
 )
 
 func TestReadAuthorityServePushWithoutTestimony(t *testing.T) {
-	auth, err := readAuthorityServe(
+	auth, _, err := readAuthorityServe(
 		context.Background(),
 		&config.Freshness{StaleAfter: "120s"},
 		config.Authority{ID: "simplex", Via: "push"},
@@ -28,9 +28,9 @@ func TestReadAuthorityServePushWithoutTestimony(t *testing.T) {
 }
 
 func TestReadAuthorityServeNonSimplexUnavailable(t *testing.T) {
-	auth, err := readAuthorityServe(
+	auth, _, err := readAuthorityServe(
 		context.Background(),
-		&config.Freshness{},
+		&config.Freshness{StaleAfter: "120s"},
 		config.Authority{ID: "augur", Via: "file", PathRef: "env:MISSING"},
 		server.NewState(),
 		nil,

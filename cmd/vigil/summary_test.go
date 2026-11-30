@@ -207,16 +207,55 @@ func withoutAdditive(t *testing.T, body []byte) map[string]any {
 	return doc
 }
 
-// TestSimplexSummaryConfiguredAugur: every configured authority is in the
-// document. Augur has no reader yet, so it is unavailable and holds overall at
-// YELLOW; it is never left out, and its file is never opened.
+// freshAugur is a vendored Augur verdict re-stamped at at, so the case is
+// fresh where the command reads it. The bytes are the vendored case's; only
+// generated_at moves, because the vendored cases are stamped months before the
+// pinned clock.
+func freshAugur(t *testing.T, name string, at time.Time) string {
+	t.Helper()
+	body, err := os.ReadFile(filepath.Join("..", "..", "testdata", "augur", name, "verdict.json"))
+	if err != nil {
+		t.Fatalf("read %s: %v", name, err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(body, &doc); err != nil {
+		t.Fatalf("decode %s: %v", name, err)
+	}
+	doc["generated_at"] = at.UTC().Format(time.RFC3339Nano)
+	out, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatalf("encode %s: %v", name, err)
+	}
+	return string(out)
+}
+
+// publishAugur puts a verdict where env:VIGIL_TEST_AUGUR points, stamped as
+// written at modified, so the sighting and the document agree.
+func publishAugur(t *testing.T, body string, modified time.Time) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), pathMarker)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	path := filepath.Join(dir, "verdict.json")
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if err := os.Chtimes(path, modified, modified); err != nil {
+		t.Fatalf("chtimes: %v", err)
+	}
+	t.Setenv("VIGIL_TEST_AUGUR", path)
+}
+
+// TestSimplexSummaryConfiguredAugur: Augur is an authority like Simplex. Its
+// entry keeps the colour and the reasons it published, its row sits beside
+// Simplex's, and its block is the projection of the file. The state is Vigil's
+// own reading of the file: a fresh RED observability_blind reads ok.
 func TestSimplexSummaryConfiguredAugur(t *testing.T) {
 	publish(t, vendoredDoc(t, "green"), generated)
-	// A readable file on the augur path_ref changes nothing.
-	t.Setenv("VIGIL_TEST_AUGUR", writeText(t, pathMarker, vendoredDoc(t, "green")))
-
-	t.Run("matches the augur-unavailable golden", func(t *testing.T) {
-		code, _, out := summarise(t, summaryConfig+augurAuthority, "--now", "2026-11-13T18:00:00Z")
+	t.Setenv("VIGIL_TEST_AUGUR", filepath.Join(t.TempDir(), pathMarker, "none.json"))
+	t.Run("no file leaves the golden alone", func(t *testing.T) {
+		code, doc, out := summarise(t, summaryConfig+augurAuthority, "--now", "2026-11-13T18:00:00Z")
 		golden, err := os.ReadFile(filepath.Join("..", "..", "testdata", "summary", "augur-unavailable", "document.json"))
 		if err != nil {
 			t.Fatalf("read the golden: %v", err)
@@ -227,51 +266,83 @@ func TestSimplexSummaryConfiguredAugur(t *testing.T) {
 		if code != exitcode.Yellow {
 			t.Errorf("exit %d, want %d", code, exitcode.Yellow)
 		}
+		if doc.Augur != nil {
+			t.Errorf("augur block = %s, want none", doc.Augur)
+		}
 	})
 
-	augurFirst := strings.Replace(summaryConfig, "authorities:\n", "authorities:\n"+augurAuthority, 1)
 	for _, tc := range []struct {
-		name    string
-		config  string
-		doc     string
-		now     string
-		exit    int
-		overall string
-		sources []string
+		name     string
+		caseName string
+		at       time.Time
+		body     string
+		exit     int
+		overall  string
+		state    string
+		reasons  []string
 	}{
-		{"config order is kept", augurFirst, "green", pinned, 1, "YELLOW", []string{"augur", "simplex"}},
-		{"red stays red", summaryConfig + augurAuthority, "blind", pinned, 2, "RED", []string{"simplex", "augur"}},
-		{"stale simplex", summaryConfig + augurAuthority, "green", "2026-11-13T18:10:00Z", 1, "YELLOW", []string{"simplex", "augur"}},
-		{"nothing readable", summaryConfig + augurAuthority, "", pinned, 4, "null", []string{"simplex", "augur"}},
+		{name: "green beside green", caseName: "green-watchdog-only", at: generated, exit: 0, overall: "GREEN",
+			state: "ok", reasons: []string{"watchdog_only"}},
+		{name: "a fresh red observability_blind reads ok", caseName: "blind-unreachable", at: generated, exit: 2, overall: "RED",
+			state: "ok", reasons: []string{"alertmanager_unreachable", "observability_blind", "watchdog_missing"}},
+		{name: "an old file is stale and keeps its colour", caseName: "red-escalated", at: generated.Add(-time.Hour), exit: 2,
+			overall: "RED", state: "stale", reasons: []string{"source_stale"}},
+		{name: "an unknown major", body: `{"apiVersion":"augur.verdict/v1"}`, exit: 1, overall: "YELLOW",
+			state: "unavailable", reasons: []string{"authority_unavailable"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if tc.doc == "" {
-				publish(t, "{", generated)
-			} else {
-				publish(t, vendoredDoc(t, tc.doc), generated)
+			body := tc.body
+			if tc.caseName != "" {
+				body = freshAugur(t, tc.caseName, tc.at)
 			}
-			code, doc, _ := summarise(t, tc.config, "--now", tc.now)
+			publishAugur(t, body, tc.at)
+			code, doc, _ := summarise(t, summaryConfig+augurAuthority, "--now", pinned)
 			if code != tc.exit || colour(doc) != tc.overall {
-				t.Errorf("exit %d overall %s, want %d %s", code, colour(doc), tc.exit, tc.overall)
+				t.Fatalf("exit %d overall %s, want %d %s", code, colour(doc), tc.exit, tc.overall)
 			}
-			var verdicts, rows []string
-			for _, v := range doc.Verdicts {
-				verdicts = append(verdicts, v.Source)
-				if v.Source == "augur" && (v.State != "unavailable" || v.Severity != nil || v.ObservedAt != nil ||
-					!slices.Equal(v.Reasons, []string{"authority_unavailable"})) {
-					t.Errorf("augur verdict = %+v", v)
+			var augur *summary.Verdict
+			for i := range doc.Verdicts {
+				if doc.Verdicts[i].Source == "augur" {
+					augur = &doc.Verdicts[i]
 				}
 			}
-			for _, r := range doc.Sources {
-				rows = append(rows, r.ID)
-				if r.ID == "augur" && (r.State != "unavailable" || r.DetailCode == nil || *r.DetailCode != "source_unavailable") {
-					t.Errorf("augur row = %+v", r)
+			if augur == nil {
+				t.Fatal("no augur verdict")
+			}
+			if augur.State != tc.state || !slices.Equal(augur.Reasons, tc.reasons) {
+				t.Errorf("augur verdict %s %v, want %s %v", augur.State, augur.Reasons, tc.state, tc.reasons)
+			}
+			// hosts[] stays Simplex only, whatever Augur says.
+			for _, h := range doc.Hosts {
+				if h.Source != "simplex" {
+					t.Errorf("host %+v did not come from Simplex", h)
 				}
 			}
-			if !slices.Equal(verdicts, tc.sources) || !slices.Equal(rows, tc.sources) {
-				t.Errorf("verdicts %v sources %v, want %v", verdicts, rows, tc.sources)
+			if tc.state == "unavailable" {
+				if doc.Augur != nil || augur.Severity != nil || augur.ObservedAt != nil {
+					t.Errorf("an unreadable Augur carried %+v and block %s", augur, doc.Augur)
+				}
+				return
+			}
+			if doc.Augur == nil {
+				t.Fatal("no augur block for a readable file")
+			}
+			if augur.Severity == nil || *augur.Severity != tc.overall || augur.ObservedAt == nil {
+				t.Errorf("augur verdict = %+v", augur)
 			}
 		})
+	}
+
+	// Config order is kept, Augur first included.
+	publishAugur(t, freshAugur(t, "green-watchdog-only", generated), generated)
+	augurFirst := strings.Replace(summaryConfig, "authorities:\n", "authorities:\n"+augurAuthority, 1)
+	code, doc, _ := summarise(t, augurFirst, "--now", pinned)
+	var order []string
+	for _, v := range doc.Verdicts {
+		order = append(order, v.Source)
+	}
+	if code != exitcode.Green || !slices.Equal(order, []string{"augur", "simplex"}) {
+		t.Errorf("exit %d verdicts %v, want 0 [augur simplex]", code, order)
 	}
 }
 

@@ -1,0 +1,11 @@
+OVERALL       YELLOW
+GENERATED_AT  2026-11-13T18:00:00Z
+DECLARATION   -
+
+SOURCE   STATE        SEVERITY  OBSERVED_AT           AGE  REASONS
+simplex  unavailable  -         -                     -    authority_unavailable
+augur    ok           GREEN     2026-11-13T18:00:00Z  0s   watchdog_only
+
+ID       KIND     STATE        OBSERVED_AT           LAST_OK               DETAIL_CODE
+simplex  simplex  unavailable  -                     -                     schema_major
+augur    augur    ok           2026-11-13T18:00:00Z  2026-11-13T18:00:00Z  -

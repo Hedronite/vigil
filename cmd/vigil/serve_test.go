@@ -136,6 +136,68 @@ func TestServeSummaryMatchesCLI(t *testing.T) {
 	}
 }
 
+// serveAugurFixture is the same server with Augur configured and a fresh
+// verdict published, so the byte-equal check covers a filled block.
+func serveAugurFixture(t *testing.T) (configPath, readSecret string) {
+	t.Helper()
+	addr := loopbackListen(t)
+	dir := t.TempDir()
+	readSecret = "facet-read-token"
+	readPath := filepath.Join(dir, "read.token")
+	sigPath := filepath.Join(dir, "signal.token")
+	if err := os.WriteFile(readPath, []byte(readSecret), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(sigPath, []byte("facet-signal-token"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("VIGIL_READ_TOKEN_FILE", readPath)
+	t.Setenv("VIGIL_SIGNAL_TOKEN_FILE", sigPath)
+	publish(t, vendoredDoc(t, "green"), generated)
+	publishAugur(t, freshAugur(t, "red-escalated", generated), generated)
+	cfg := `apiVersion: vigil.config/v0
+listen: "` + addr + `"
+authorities:
+  - id: simplex
+    path_ref: env:VIGIL_TEST_SIMPLEX
+  - id: augur
+    path_ref: env:VIGIL_TEST_AUGUR
+tokens:
+  read_file: env:VIGIL_READ_TOKEN_FILE
+  signal_file: env:VIGIL_SIGNAL_TOKEN_FILE
+`
+	return writeText(t, "config.yaml", cfg), readSecret
+}
+
+// TestServeSummaryMatchesCLIWithAugur: the route and `--json` stay byte-equal
+// when the document carries an Augur entry and a filled block.
+func TestServeSummaryMatchesCLIWithAugur(t *testing.T) {
+	cfg, secret := serveAugurFixture(t)
+	addr := listenFromConfig(t, cfg)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	errc := make(chan int, 1)
+	go func() {
+		errc <- run(ctx, []string{"serve", "--config", cfg, "--now", pinned}, io.Discard, io.Discard, liveHandlers())
+	}()
+	waitListen(t, addr)
+	_, _, cliOut := summarise(t, summaryConfig+augurAuthority, "--now", pinned)
+	httpOut, code := fetchSummary(t, addr, secret)
+	if code != http.StatusOK {
+		t.Fatalf("http status %d", code)
+	}
+	if cliOut != httpOut {
+		t.Fatalf("summary mismatch\ncli: %s\nhttp: %s", cliOut, httpOut)
+	}
+	if !strings.Contains(cliOut, `"augur":{`) || !strings.Contains(cliOut, `"apiVersion":"augur.vigil-block/v0"`) {
+		t.Fatalf("the document carries no block: %s", cliOut)
+	}
+	cancel()
+	if c := <-errc; c != 0 {
+		t.Fatalf("serve exit %d", c)
+	}
+}
+
 func TestServeStartupWildcardListen(t *testing.T) {
 	dir := t.TempDir()
 	readPath := filepath.Join(dir, "read.token")

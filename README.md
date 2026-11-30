@@ -3,8 +3,8 @@
 Vigil is a Go CLI over named ops backends (Prometheus, Grafana) and the verdict
 documents its authorities publish. It turns the health of a mesh into one
 document, `vigil.summary/v0`, that a person, an agent or Facet can read without
-knowing where anything lives. Today it builds that document from Simplex on the
-command line. V3 also serves it over HTTP on a loopback listener (`vigil serve`).
+knowing where anything lives. Today it builds that document from Simplex and
+Augur on the command line. V3 also serves it over HTTP on a loopback listener (`vigil serve`).
 
 What Vigil does today (V1 and V2):
 
@@ -13,16 +13,15 @@ What Vigil does today (V1 and V2):
   command takes a URL, a selector or PromQL.
 - Validates `vigil.config/v0` and `vigil.overlay/v0` files strictly without
   probing (`validate`).
-- Combines the verdict document Simplex publishes into one `overall` severity
-  in `vigil.summary/v0` (`simplex summary`). Vigil re-derives nothing: an
-  authority owns its rules, Vigil owns the combination.
+- Combines the verdict documents its authorities publish into one `overall`
+  severity in `vigil.summary/v0` (`simplex summary`). Vigil re-derives
+  nothing: an authority owns its rules, Vigil owns the combination.
+- Reads **Augur** as a second authority: its verdict contributes an entry, a
+  source row and the `augur{}` block. The block is data; it never changes
+  `overall` or `hosts[]`, which stays Simplex's.
 
 Planned (not yet shipped):
 
-- **Augur as a second authority (not yet shipped):** a configured `augur`
-  authority is not read yet. It is reported `unavailable`
-  (`source_unavailable`), which holds `overall` at YELLOW or worse, so list
-  only `simplex` under `authorities` until it ships.
 - **V3 (shipped):** `vigil serve` on loopback exposes read routes, authenticated
   **signals** (`POST /v0/signals`) and **testimony push** for Simplex
   (`POST /v0/testimony/simplex` with the testimony token). Signals are
