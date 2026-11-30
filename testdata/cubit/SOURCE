@@ -1,5 +1,5 @@
 repo: Hedronite/cubit
-commit: e468c517f8d76f55128480b94801f577ed9692c9
+commit: 2693ee049a5e417c35472853943f80e3dd194a87
 note: byte-for-byte copies of the Cubit scan schema and the seven golden pairs, fetched from the commit above.
 files:
   - schema/cubit.scan.v0.schema.json 492757d83a659d477e6bd96d2de45ddb2124a60848d490e0e9bd5ef9b5fb1b22 schemas/cubit.scan.v0.schema.json
