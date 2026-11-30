@@ -118,6 +118,11 @@ func buildSummary(ctx context.Context, cfg *config.Config, now time.Time) (*summ
 		}
 	}
 	for _, configured := range cfg.Sources {
+		if configured.ID != scrydoc.Source {
+			// A source with no reader adds nothing at all. A Cubit row is V5b
+			// work, so configuring one today leaves the document as it was.
+			continue
+		}
 		row, block, err := readSource(ctx, cfg.Freshness, configured, skew, now)
 		if err != nil {
 			return nil, err
@@ -130,19 +135,12 @@ func buildSummary(ctx context.Context, cfg *config.Config, now time.Time) (*summ
 	return summary.Combine(in, now), nil
 }
 
-// readSource is what one configured informational source contributes: its row
-// and its block. Scry is the only source with a reader; any other is
-// unavailable, never left out, and none of them can colour a verdict.
+// readSource is what one configured Scry source contributes: its row and its
+// block. No source can colour a verdict.
 func readSource(ctx context.Context, f *config.Freshness, configured config.Source, skew time.Duration, now time.Time) (summary.Source, json.RawMessage, error) {
 	staleAfter, err := duration(f.StaleAfter)
 	if err != nil {
 		return summary.Source{}, nil, err
-	}
-	if configured.ID != scrydoc.Source {
-		return summary.Source{
-			ID: configured.ID, Kind: configured.ID,
-			State: reasons.StateUnavailable, DetailCode: new(reasons.SourceUnavailable),
-		}, nil, nil
 	}
 	seen, readErr := scrydoc.Read(ctx, configured.PathRef, now)
 	if err := interrupted(readErr); err != nil {

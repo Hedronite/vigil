@@ -130,7 +130,10 @@ func FuzzDecodeScryDoc(f *testing.F) {
 // checkPromises holds an accepted document to what the decoder claims.
 func checkPromises(t *testing.T, doc *scrydoc.Document) {
 	t.Helper()
-	if doc.GeneratedAt.IsZero() || doc.GeneratedAt.Location() != time.UTC {
+	// The contract's pattern admits any four-digit year, including 0001, so the
+	// decoder accepts it and the row ages it out. The invariant is the shape,
+	// not the year.
+	if doc.GeneratedAt.Location() != time.UTC {
 		t.Fatalf("accepted generated_at %v", doc.GeneratedAt)
 	}
 	if doc.Cluster == "" {
@@ -173,6 +176,10 @@ func FuzzScryProject(f *testing.F) {
 			t.Fatalf("alias = %q, want %q", block.ClusterAlias, doc.Cluster)
 		}
 
+		// The only strings the block may carry are the alias, the time, the
+		// colour and the reasons. Every other string the document holds — a
+		// node name, a server version, a check name — must be absent, so the
+		// comparison is against the input, never against the block alone.
 		allowed := map[string]bool{block.ClusterAlias: true, block.GeneratedAt: true}
 		if block.Severity != nil {
 			allowed[*block.Severity] = true
@@ -184,12 +191,23 @@ func FuzzScryProject(f *testing.F) {
 		if err != nil {
 			t.Fatalf("encode: %v", err)
 		}
-		var zero any
-		if err := json.Unmarshal(encoded, &zero); err != nil {
-			t.Fatalf("decode: %v", err)
+		var out any
+		if err := json.Unmarshal(encoded, &out); err != nil {
+			t.Fatalf("decode the block: %v", err)
 		}
-		for _, s := range jsonStrings(zero) {
-			if !allowed[s] {
+		in := map[string]bool{}
+		for _, s := range jsonStrings(out) {
+			in[s] = true
+		}
+		var input any
+		if err := json.Unmarshal(body, &input); err != nil {
+			t.Fatalf("decode the input: %v", err)
+		}
+		for _, s := range jsonStrings(input) {
+			if allowed[s] {
+				continue
+			}
+			if in[s] {
 				t.Fatalf("%q reached the block, and it is not the alias, the time, the colour or a reason: %s", s, encoded)
 			}
 		}

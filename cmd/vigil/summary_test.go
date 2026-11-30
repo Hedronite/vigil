@@ -339,15 +339,41 @@ func TestSimplexSummaryConfiguredScry(t *testing.T) {
 		if code != exitcode.Green || colour(doc) != "GREEN" {
 			t.Fatalf("exit %d overall %s, want 0 GREEN", code, colour(doc))
 		}
-		for _, row := range doc.Sources {
-			if row.ID == "scry" && (row.State != "unavailable" || row.DetailCode == nil || *row.DetailCode != "source_unavailable") {
-				t.Errorf("scry row = %+v", row)
+		var missing *summary.Source
+		for i := range doc.Sources {
+			if doc.Sources[i].ID == "scry" {
+				missing = &doc.Sources[i]
 			}
+		}
+		if missing == nil {
+			t.Fatalf("no scry row in %+v", doc.Sources)
+		}
+		if missing.State != "unavailable" || missing.DetailCode == nil || *missing.DetailCode != "source_unavailable" {
+			t.Errorf("scry row = %+v", missing)
 		}
 		if string(doc.Scry) != `{"observed":false}` {
 			t.Errorf("block = %s, want the minimal one", doc.Scry)
 		}
 	})
+}
+
+// TestSimplexSummaryIgnoresASourcelessEntry: a configured cubit source adds
+// nothing to the document. A Cubit row is V5b work, and at 0555760 the entry
+// changed no byte.
+func TestSimplexSummaryIgnoresASourcelessEntry(t *testing.T) {
+	publish(t, vendoredDoc(t, "green"), generated)
+	// The path holds a real Scry document, so a source that wrongly gained a
+	// row would read it and show.
+	t.Setenv("VIGIL_TEST_CUBIT", writeText(t, "cubit.json", vendoredScry(t, "green")))
+	withCubit := summaryConfig + "sources:\n  - id: cubit\n    path_ref: env:VIGIL_TEST_CUBIT\n"
+	codePlain, _, plain := summarise(t, summaryConfig, "--now", pinned)
+	codeCubit, _, cubit := summarise(t, withCubit, "--now", pinned)
+	if codePlain != codeCubit {
+		t.Errorf("exit %d with a cubit source, %d without", codeCubit, codePlain)
+	}
+	if plain != cubit {
+		t.Errorf("a cubit source changed the document:\n%s\nwant\n%s", cubit, plain)
+	}
 }
 
 // TestSimplexSummaryConfiguredAugur: Augur is an authority like Simplex. Its

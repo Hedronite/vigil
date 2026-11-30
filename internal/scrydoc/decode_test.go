@@ -194,6 +194,9 @@ func TestDecodeRefusals(t *testing.T) {
 	add("an unknown reason", unavailable, edit{"reasons", []any{"made_up"}})
 	add("a badly shaped reason", unavailable, edit{"reasons", []any{"Not Snake"}})
 	add("a negative node count", unavailable, edit{"nodes/total", -1})
+	add("a null nodes", unavailable, edit{"nodes", nil})
+	add("a null readyz", unavailable, edit{"readyz", nil})
+	add("more ready than total", unavailable, edit{"nodes/total", 1}, edit{"nodes/ready", 2})
 	add("no nodes.ready", unavailable, edit{"nodes/ready", absent{}})
 	add("no readyz.ok", unavailable, edit{"readyz/ok", absent{}})
 	add("a zero valid_for", unavailable, edit{"valid_for", 0})
@@ -264,6 +267,7 @@ func TestDecodeAcceptsWhatTheContractAllows(t *testing.T) {
 			edit{"declaration", "sha256:" + strings.Repeat("a", 64)}),
 		"no valid_for":                mutated(t, edit{"valid_for", absent{}}),
 		"valid_for 1":                 mutated(t, edit{"valid_for", 1}),
+		"ready equal to total":        mutated(t, edit{"nodes/total", 2}, edit{"nodes/ready", 2}),
 		"no nodes or readyz":          mutated(t, edit{"nodes", absent{}}, edit{"readyz", absent{}}),
 		"an unknown top-level member": mutated(t, edit{"wait", map[string]any{"outcome": "ready", "polls": 1, "elapsed_ms": 5}}),
 		"an unknown cluster member":   mutated(t, edit{"cluster/region", "west"}),
@@ -286,6 +290,8 @@ func TestDecodeAcceptsWhatTheContractAllows(t *testing.T) {
 // TestNoNodeOrServerStringReachesTheBlock: the members Vigil does not read are
 // ignored where they stand, so nothing a node or a server says can be echoed.
 func TestNoNodeOrServerStringReachesTheBlock(t *testing.T) {
+	// Each marker is written into a member Vigil does not read, so the check
+	// can only fail if one of them reaches the block.
 	leaks := []string{
 		"zz-server-version", "zz-node-name", "zz-node-reason", "zz-check-name",
 		"zz-check-message", "zz-error-message", "zz-unknown-member", "zz-apiserver",
@@ -299,7 +305,7 @@ func TestNoNodeOrServerStringReachesTheBlock(t *testing.T) {
 		edit{"error", map[string]any{"code": "internal", "message": leaks[5]}},
 		edit{"invented", leaks[6]},
 		edit{"apiserver/result", "unknown"},
-		edit{"apiserver/livez", "failed"},
+		edit{"apiserver/livez", leaks[7]},
 	)
 	doc, err := scrydoc.Decode(body)
 	if err != nil {

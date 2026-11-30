@@ -39,6 +39,11 @@ func serveSummary(ctx context.Context, cfg *config.Config, st *server.State, tes
 		}
 	}
 	for _, configured := range cfg.Sources {
+		if configured.ID != scrydoc.Source {
+			// A source with no reader adds nothing at all, as in the one-shot
+			// command.
+			continue
+		}
 		row, block, err := scrySourceServe(ctx, cfg.Freshness, configured, st, skew, now)
 		if err != nil {
 			return nil, err
@@ -58,12 +63,6 @@ func scrySourceServe(ctx context.Context, f *config.Freshness, configured config
 	staleAfter, err := duration(f.StaleAfter)
 	if err != nil {
 		return summary.Source{}, nil, err
-	}
-	if configured.ID != scrydoc.Source {
-		return summary.Source{
-			ID: configured.ID, Kind: configured.ID,
-			State: reasons.StateUnavailable, DetailCode: new(reasons.SourceUnavailable),
-		}, nil, nil
 	}
 	path, err := scrydoc.ResolvePath(configured.PathRef)
 	if err != nil {
