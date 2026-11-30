@@ -425,12 +425,13 @@ while IFS=' ' read -r local_path sum upstream_path extra; do
   case $local_path in
     schema/*) augur_schemas="$augur_schemas$local_path " ;;
   esac
-  { [ -f "$local_path" ] && [ ! -L "$local_path" ]; } || fail "$local_path is missing or is not a regular file"
-  if [ -f "$local_path" ]; then
+  if [ -f "$local_path" ] && [ ! -L "$local_path" ]; then
     got=$(digest "$local_path")
     [ "$got" = "$sum" ] || fail "$local_path has sha256 $got, SOURCE records $sum"
+    same "$augur_commit" "$upstream_path" "$local_path"
+  else
+    fail "$local_path is missing or is not a regular file"
   fi
-  same "$augur_commit" "$upstream_path" "$local_path"
 done <"$tmp/augur-files"
 # Both schema copies are listed, or the check is not checking what it claims.
 for want in schema/augur.verdict.v0.schema.json schema/augur.vigil-block.v0.schema.json; do
