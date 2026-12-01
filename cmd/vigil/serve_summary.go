@@ -23,11 +23,17 @@ func serveSummary(ctx context.Context, cfg *config.Config, st *server.State, tes
 	if err != nil {
 		return nil, err
 	}
+	// A grace window only means something for a declared reference; without one
+	// no document can drift, and a serve run must match the one-shot document.
+	var changedAt *time.Time
+	if cfg.Declaration != nil {
+		changedAt = &started
+	}
 	in := summary.Input{
 		SkewBudget:         skew,
 		Declaration:        cfg.Declaration,
 		DeclarationGrace:   declarationGrace(cfg),
-		VigilDeclChangedAt: &started,
+		VigilDeclChangedAt: changedAt,
 	}
 	for _, configured := range cfg.Authorities {
 		authority, block, err := readAuthorityServe(ctx, cfg.Freshness, configured, st, testimony, now)
