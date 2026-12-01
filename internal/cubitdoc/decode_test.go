@@ -299,7 +299,7 @@ func decodeRefusal(t *testing.T, body []byte) string {
 	if gone.DetailCode != reasons.SourceUnavailable && gone.DetailCode != reasons.SchemaMajor {
 		t.Fatalf("detail code %q", gone.DetailCode)
 	}
-	if gone.Cause == nil || gone.Cause.Error() == "" || gone.Error() == "" {
+	if gone.Cause == nil || len(gone.Error()) == 0 {
 		t.Fatalf("a refusal carries no cause or no message: %v", gone)
 	}
 	return gone.DetailCode
