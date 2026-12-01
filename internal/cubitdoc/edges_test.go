@@ -234,6 +234,52 @@ func TestEqualRootAliasesKeepDocumentOrder(t *testing.T) {
 	}
 }
 
+// TestQuadShapedNamesAreDropped: the schema refuses a quad-shaped name that is
+// not a real address, and the projection drops the same names so a block always
+// validates.
+func TestQuadShapedNamesAreDropped(t *testing.T) {
+	body := fullWith(t, func(doc map[string]any) {
+		rootOf(t, doc, 1)["workspaces"] = []any{
+			map[string]any{"name": "010.1.2.3", "bytes": 9},
+			map[string]any{"name": "999.1.1.1", "bytes": 8},
+			map[string]any{"name": "keep", "bytes": 7},
+		}
+	})
+	doc, err := cubitdoc.Decode(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := cubitdoc.Project(doc)
+	top := blockRoot(t, host, "checkout").Top
+	if len(top) != 1 || top[0].Name != "keep" {
+		t.Errorf("top = %+v, want only keep", top)
+	}
+	validateHost(t, host)
+}
+
+// TestProjectDropsEverySchemaRefusedName: the projection repeats the schema's
+// name rules, so a document built past the decoder still cannot carry one. The
+// names are the schema's two not patterns and its label pattern; a valid name
+// beside them is kept.
+func TestProjectDropsEverySchemaRefusedName(t *testing.T) {
+	names := []string{
+		"192.0.2.7", "build" + "." + "ts" + "." + "net", "010.1.2.3", "999.1.1.1", "Bad Name", "keep",
+	}
+	workspaces := make([]cubitdoc.Workspace, 0, len(names))
+	for i, name := range names {
+		workspaces = append(workspaces, cubitdoc.Workspace{Name: name, Bytes: int64(i + 1)})
+	}
+	host := cubitdoc.Project(&cubitdoc.Document{
+		Host: "lab", Observed: true, GeneratedAtText: "2026-01-15T12:00:00Z",
+		Roots: []cubitdoc.Root{{Alias: "p", Mode: "sccache", Workspaces: workspaces}},
+	})
+	top := host.Disk.Roots[0].Top
+	if len(top) != 1 || top[0].Name != "keep" {
+		t.Errorf("top = %+v, want only keep", top)
+	}
+	validateHost(t, host)
+}
+
 // TestMemberRefusals: every member Vigil reads is held to the contract.
 func TestMemberRefusals(t *testing.T) {
 	cases := map[string]func(map[string]any){
