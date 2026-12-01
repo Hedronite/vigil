@@ -79,6 +79,12 @@ func summarySources(w io.Writer, d *summary.Document) error {
 	return columns(w, d.Sources, []column[s]{
 		{head: "ID", value: func(r s) string { return r.ID }},
 		{head: "KIND", value: func(r s) string { return r.Kind }},
+		{head: "HOST", optional: true, value: func(r s) string {
+			if r.Host == "" {
+				return "-"
+			}
+			return r.Host
+		}},
 		{head: "STATE", value: func(r s) string { return r.State }},
 		{head: "OBSERVED_AT", value: func(r s) string { return cell(r.ObservedAt) }},
 		{head: "LAST_OK", value: func(r s) string { return cell(r.LastOK) }},

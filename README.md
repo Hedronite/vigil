@@ -24,14 +24,17 @@ What Vigil does today (V1, V2, V3 and V5a):
   never changes `overall`, `hosts[]` or the exit code.
 - Serves the summary on a loopback listener (`vigil serve`) with read routes,
   authenticated **signals** (`POST /v0/signals`) and **testimony push** for
-  Simplex and Augur (`POST /v0/testimony/{source}` with the testimony token).
+  Simplex and Augur (`POST /v0/testimony/{source}` with the testimony token)
+  and for Cubit (`POST /v0/testimony/cubit`, each host with its own token).
   Signals are information, never a verdict.
 
 V5a and V5c are shipped: Augur's contract is vendored and frozen into
 `augur{}`, the testimony route accepts Augur's verdict, and Scry's status
 document fills one source row and the frozen `scry{}` block. `vigil simplex
 summary` and `serve` read all three. What is not shipped is the live bind on
-the production host, which needs its own go-ahead, and the Cubit block.
+the production host, which needs its own go-ahead. V5b is shipped as well: Cubit
+pushes `cubit.scan/v0`, each configured host fills one `sources[]` row and one
+`cubit{}` entry, and the block colours nothing.
 
 What Vigil does not do: it is not a prober (it never dials a host), it offers
 no free-form PromQL, it has no web UI (Grafana stays the deep-metrics UI,

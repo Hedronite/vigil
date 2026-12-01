@@ -1,0 +1,8 @@
+apiVersion: vigil.config/v0
+authorities:
+  - id: simplex
+    via: push
+sources:
+  - id: scry
+    via: push
+    path_ref: env:VIGIL_SCRY_PATH

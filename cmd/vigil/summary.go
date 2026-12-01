@@ -12,6 +12,7 @@ import (
 
 	"github.com/Hedronite/vigil/internal/augurdoc"
 	"github.com/Hedronite/vigil/internal/config"
+	"github.com/Hedronite/vigil/internal/cubitdoc"
 	"github.com/Hedronite/vigil/internal/exitcode"
 	"github.com/Hedronite/vigil/internal/reasons"
 	"github.com/Hedronite/vigil/internal/render"
@@ -118,9 +119,14 @@ func buildSummary(ctx context.Context, cfg *config.Config, now time.Time) (*summ
 		}
 	}
 	for _, configured := range cfg.Sources {
+		if configured.ID == cubitdoc.Source && configured.ViaEffective() == "push" {
+			rows, hosts := cubitRowsOneShot(&configured, now)
+			in.Sources = append(in.Sources, rows...)
+			in.Cubit = summary.CubitBlock(hosts)
+			continue
+		}
 		if configured.ID != scrydoc.Source {
-			// A source with no reader adds nothing at all. A Cubit row is V5b
-			// work, so configuring one today leaves the document as it was.
+			// A file Cubit source has no reader yet and adds nothing, as before.
 			continue
 		}
 		row, block, err := readSource(ctx, cfg.Freshness, configured, skew, now)

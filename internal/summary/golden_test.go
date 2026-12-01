@@ -84,12 +84,21 @@ func goldenInputs(t *testing.T) map[string]summary.Input {
 	scryStale, staleScry := scryCase(t, "green", ago(600))
 
 	scry := carryScry(input(goldenSimplex(green)), scryMissing, missingBlock)
-
+	cubitAt := "2026-01-15T12:00:00Z"
+	cubitRows := []summary.Source{
+		{ID: "cubit", Kind: "cubit", Host: "edge", State: "unavailable", DetailCode: new("source_unavailable")},
+		{ID: "cubit", Kind: "cubit", Host: "lab", State: "ok", ObservedAt: &cubitAt, LastOK: &cubitAt, ReceivedAt: &cubitAt, ValidFor: new(1800)},
+	}
+	cubitBlock := json.RawMessage(`{"hosts":[{"host":"edge","observed":false},{"host":"lab","observed":true,"generated_at":"2026-01-15T12:00:00Z","disk":{"roots":[]}}]}`)
+	cubit := input(goldenSimplex(green))
+	cubit.Sources = append(append([]summary.Source{}, cubit.Sources...), cubitRows...)
+	cubit.Cubit = cubitBlock
 	return map[string]summary.Input{
 		"all-unavailable":          input(gone("simplex"), gone("augur")),
 		"augur-blind-unreachable":  withBlock(input(goldenSimplex(green), augurBlind), blindBlock),
 		"augur-unavailable":        input(goldenSimplex(green), gone("augur")),
 		"augur-unmapped-alert":     withBlock(input(goldenSimplex(green), augurYellow), yellowBlock),
+		"cubit-observing":          cubit,
 		"grafana-down":             grafana,
 		"schema-major-mismatch":    withBlock(input(major, augurGreen), greenBlock),
 		"scry-green":               carryScry(input(goldenSimplex(green)), scryGreen, greenScry),
@@ -141,8 +150,8 @@ func TestGoldens(t *testing.T) {
 		t.Fatalf("read the goldens: %v", err)
 	}
 	inputs := goldenInputs(t)
-	if len(entries) != 16 || len(inputs) != 16 {
-		t.Fatalf("%d goldens and %d inputs, want 16 of each", len(entries), len(inputs))
+	if len(entries) != 17 || len(inputs) != 17 {
+		t.Fatalf("%d goldens and %d inputs, want 17 of each", len(entries), len(inputs))
 	}
 	for _, entry := range entries {
 		name := entry.Name()

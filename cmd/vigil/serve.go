@@ -31,6 +31,13 @@ func runServe(ctx context.Context, inv Invocation, allowNonLoopback bool) error 
 	if err := distinctTokenHashes(readHash, sigHash, testimonyHash); err != nil {
 		return err
 	}
+	cubitTokens, err := loadCubitTokenHashes(cfg)
+	if err != nil {
+		return err
+	}
+	if err := distinctCubitTokens(readHash, sigHash, testimonyHash, cubitTokens); err != nil {
+		return err
+	}
 	if err := server.CheckBind(cfg.Listen, allowNonLoopback); err != nil {
 		return exitcode.Newf(exitcode.Startup, "non_loopback_listen", err.Error())
 	}
@@ -53,6 +60,7 @@ func runServe(ctx context.Context, inv Invocation, allowNonLoopback bool) error 
 	if err := server.Run(ctx, server.Options{
 		Listen: cfg.Listen, ReadToken: readHash, SignalToken: sigHash,
 		TestimonyToken: testimonyHash, Testimony: testimony, Config: cfg, State: st,
+		CubitTokens:      cubitTokens,
 		AllowNonLoopback: allowNonLoopback, Build: build, SkewBudget: skew,
 		Signals: ring, Limiter: &signals.Limiter{}, Now: clock,
 	}); err != nil {

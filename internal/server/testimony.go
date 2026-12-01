@@ -2,6 +2,8 @@ package server
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/Hedronite/vigil/internal/augurdoc"
 	"github.com/Hedronite/vigil/internal/config"
+	"github.com/Hedronite/vigil/internal/cubitdoc"
 	"github.com/Hedronite/vigil/internal/reasons"
 	"github.com/Hedronite/vigil/internal/simplexdoc"
 )
@@ -105,6 +108,23 @@ func (s *TestimonyStore) AugurObservation(source string, st *State, now time.Tim
 	return &augurdoc.Observation{Document: doc, ReceivedAt: received}, nil
 }
 
+// CubitObservation returns the stored document for one Cubit host and the
+// instant Vigil first saw it. Empty means the host has never pushed.
+func (s *TestimonyStore) CubitObservation(host string, st *State, now time.Time) (*cubitdoc.Document, time.Time, error) {
+	key := cubitKey(host)
+	s.mu.Lock()
+	ent, ok := s.entries[key]
+	s.mu.Unlock()
+	if !ok {
+		return nil, time.Time{}, nil
+	}
+	doc, err := cubitdoc.Decode(ent.body)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	return doc, st.ReceivedAt(key, doc.GeneratedAt, ent.body, now), nil
+}
+
 // Observation returns the stored simplex observation for summary, or nil when empty.
 func (s *TestimonyStore) Observation(source string, st *State, now time.Time) (*simplexdoc.Observation, error) {
 	s.mu.Lock()
@@ -156,19 +176,105 @@ func testimonyRoutes(opts Options) http.Handler {
 			return
 		}
 		source := r.PathValue("source")
-		if !pushAuthorityConfigured(opts.Config, source) {
+		switch source {
+		case cubitdoc.Source:
+			if !pushCubitConfigured(opts.Config) {
+				writeAPI(w, http.StatusNotFound, "unknown_source")
+				return
+			}
+			postCubitTestimony(w, r, opts)
+		case simplexdoc.Source, augurdoc.Source:
+			if !pushAuthorityConfigured(opts.Config, source) {
+				writeAPI(w, http.StatusNotFound, "unknown_source")
+				return
+			}
+			if !tokenAuthorized(bearerToken(r.Header.Get("Authorization")), opts.TestimonyToken) {
+				unauthorized(w)
+				return
+			}
+			postTestimony(w, r, opts, source)
+		default:
 			writeAPI(w, http.StatusNotFound, "unknown_source")
-			return
 		}
-		if !tokenAuthorized(bearerToken(r.Header.Get("Authorization")), opts.TestimonyToken) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusUnauthorized)
-			writeBody(w, []byte(UnauthorizedBody))
-			return
-		}
-		postTestimony(w, r, opts, source)
 	})
 }
+
+// unauthorized is the one 401 every refused caller gets, byte for byte: a
+// missing token, a wrong token, another route's token and a Cubit token on an
+// authority route all look the same.
+func unauthorized(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusUnauthorized)
+	writeBody(w, []byte(UnauthorizedBody))
+}
+
+// pushCubitConfigured says whether a Cubit source is configured to receive
+// push testimony. An unconfigured one is 404 unknown_source, as before.
+func pushCubitConfigured(cfg *config.Config) bool {
+	if cfg == nil {
+		return false
+	}
+	for _, s := range cfg.Sources {
+		if s.ID == cubitdoc.Source && s.ViaEffective() == "push" {
+			return true
+		}
+	}
+	return false
+}
+
+// identifyCubitToken returns the host whose token was presented. The comparison
+// runs over every configured host, so a wrong token learns nothing from timing.
+func identifyCubitToken(tokens map[string][32]byte, presented []byte) (string, bool) {
+	if len(presented) == 0 {
+		return "", false
+	}
+	got := sha256.Sum256(presented)
+	host := ""
+	for name, want := range tokens {
+		if subtle.ConstantTimeCompare(got[:], want[:]) == 1 {
+			host = name
+		}
+	}
+	return host, host != ""
+}
+
+// postCubitTestimony accepts one Cubit host's document. The token selects the
+// host; the document must name that same host, and a document from the future
+// is refused before the store is touched.
+func postCubitTestimony(w http.ResponseWriter, r *http.Request, opts Options) {
+	if opts.Testimony == nil || opts.State == nil {
+		writeAPI(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	host, ok := identifyCubitToken(opts.CubitTokens, bearerToken(r.Header.Get("Authorization")))
+	if !ok {
+		unauthorized(w)
+		return
+	}
+	body, ok := readTestimonyBody(w, r)
+	if !ok {
+		return
+	}
+	doc, err := cubitdoc.Decode(body)
+	if err != nil {
+		writeAPI(w, http.StatusBadRequest, refusal(err))
+		return
+	}
+	if doc.Host != host {
+		writeAPI(w, http.StatusForbidden, "host_mismatch")
+		return
+	}
+	now := opts.now()
+	if doc.GeneratedAt.After(now.Add(opts.SkewBudget)) {
+		writeAPI(w, http.StatusBadRequest, reasons.ClockSkew)
+		return
+	}
+	storeAndReceipt(w, opts, cubitKey(host), cubitdoc.Source, body, doc.GeneratedAt)
+}
+
+// cubitKey is the store key of one Cubit host: one document per host, and no
+// key a configured host cannot reach.
+func cubitKey(host string) string { return cubitdoc.Source + "/" + host }
 
 func postTestimony(w http.ResponseWriter, r *http.Request, opts Options, source string) {
 	if opts.Testimony == nil || opts.State == nil {
@@ -192,7 +298,14 @@ func postTestimony(w http.ResponseWriter, r *http.Request, opts Options, source 
 		writeAPI(w, http.StatusBadRequest, reasons.ClockSkew)
 		return
 	}
-	receipt, err := opts.Testimony.Accept(source, body, generated, opts.State, now)
+	storeAndReceipt(w, opts, source, source, body, generated)
+}
+
+// storeAndReceipt accepts a document into the key's slot and answers with the
+// receipt, whose source is the public one even when the store key is per host.
+func storeAndReceipt(w http.ResponseWriter, opts Options, key, source string, body []byte, generated time.Time) {
+	now := opts.now()
+	receipt, err := opts.Testimony.Accept(key, body, generated, opts.State, now)
 	if errors.Is(err, ErrStaleTestimony) {
 		writeAPI(w, http.StatusConflict, "stale_testimony")
 		return
@@ -201,6 +314,7 @@ func postTestimony(w http.ResponseWriter, r *http.Request, opts Options, source 
 		writeAPI(w, http.StatusInternalServerError, "internal")
 		return
 	}
+	receipt.Source = source
 	b, err := json.Marshal(receipt)
 	if err != nil {
 		writeAPI(w, http.StatusInternalServerError, "internal")
@@ -260,6 +374,10 @@ func refusal(err error) string {
 	var augurRefused *augurdoc.UnavailableError
 	if errors.As(err, &augurRefused) {
 		return augurRefused.DetailCode
+	}
+	var cubitRefused *cubitdoc.UnavailableError
+	if errors.As(err, &cubitRefused) {
+		return cubitRefused.DetailCode
 	}
 	return reasons.SourceUnavailable
 }

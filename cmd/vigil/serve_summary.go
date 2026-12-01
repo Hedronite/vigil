@@ -8,6 +8,7 @@ import (
 
 	"github.com/Hedronite/vigil/internal/augurdoc"
 	"github.com/Hedronite/vigil/internal/config"
+	"github.com/Hedronite/vigil/internal/cubitdoc"
 	"github.com/Hedronite/vigil/internal/exitcode"
 	"github.com/Hedronite/vigil/internal/reasons"
 	"github.com/Hedronite/vigil/internal/scrydoc"
@@ -39,9 +40,18 @@ func serveSummary(ctx context.Context, cfg *config.Config, st *server.State, tes
 		}
 	}
 	for _, configured := range cfg.Sources {
+		if configured.ID == cubitdoc.Source && configured.ViaEffective() == "push" {
+			rows, hosts, err := cubitRowsServe(ctx, &configured, st, testimony, skew, now)
+			if err != nil {
+				return nil, err
+			}
+			in.Sources = append(in.Sources, rows...)
+			in.Cubit = summary.CubitBlock(hosts)
+			continue
+		}
 		if configured.ID != scrydoc.Source {
-			// A source with no reader adds nothing at all, as in the one-shot
-			// command.
+			// A file Cubit source has no reader yet and adds nothing, as in the
+			// one-shot command.
 			continue
 		}
 		row, block, err := scrySourceServe(ctx, cfg.Freshness, configured, st, skew, now)

@@ -67,6 +67,7 @@ func TestSummaryGoldens(t *testing.T) {
 		"augur-unmapped-alert", "augur-blind-unreachable", "simplex-yellow-augur-red", "schema-major-mismatch",
 		// An informational source's row sits in the sources table.
 		"scry-green", "scry-red", "scry-stale", "scry-unobserved-fresh",
+		"cubit-observing",
 	} {
 		docs[name] = goldenSummary(t, name)
 	}

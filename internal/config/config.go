@@ -113,8 +113,25 @@ func (a Authority) ViaEffective() string {
 
 // Source is an informational document that never colours the summary.
 type Source struct {
-	ID      string `yaml:"id"`
-	PathRef string `yaml:"path_ref"`
+	ID      string       `yaml:"id"`
+	Via     string       `yaml:"via"`
+	PathRef string       `yaml:"path_ref"`
+	Hosts   []SourceHost `yaml:"hosts"`
+}
+
+// SourceHost is one Cubit build host: its public slug and the file holding its
+// own token.
+type SourceHost struct {
+	Slug      string `yaml:"slug"`
+	TokenFile string `yaml:"token_file"`
+}
+
+// ViaEffective is file when via is empty or file; otherwise push.
+func (s Source) ViaEffective() string {
+	if s.Via == "" || s.Via == "file" {
+		return "file"
+	}
+	return s.Via
 }
 
 // Query is a named PromQL query. Expr may contain only the literal {{.host}}.
@@ -248,21 +265,8 @@ func (c *Config) validate() error {
 		return err
 	}
 
-	sourceIDs := map[string]bool{}
-	for i, s := range c.Sources {
-		field := fmt.Sprintf("sources[%d]", i)
-		switch s.ID {
-		case "scry", "cubit":
-		default:
-			return usageErr(c.file, field+".id", "want scry or cubit, got %q", s.ID)
-		}
-		if sourceIDs[s.ID] {
-			return usageErr(c.file, field+".id", "duplicate id %q", s.ID)
-		}
-		sourceIDs[s.ID] = true
-		if err := checkLocator(c.file, field+".path_ref", s.PathRef); err != nil {
-			return err
-		}
+	if err := c.validateSources(); err != nil {
+		return err
 	}
 
 	if err := c.checkFreshness(); err != nil {
@@ -307,6 +311,78 @@ func (c *Config) validate() error {
 	}
 
 	return c.validateTokens()
+}
+
+// validateSources checks the informational sources. A Scry source is read from
+// a file; a Cubit source is either a file or a push from one to sixteen hosts,
+// each with its own token file, and a pushed one forbids path_ref.
+func (c *Config) validateSources() error {
+	seen := map[string]bool{}
+	for i, s := range c.Sources {
+		field := fmt.Sprintf("sources[%d]", i)
+		switch s.ID {
+		case "scry", "cubit":
+		default:
+			return usageErr(c.file, field+".id", "want scry or cubit, got %q", s.ID)
+		}
+		if seen[s.ID] {
+			return usageErr(c.file, field+".id", "duplicate id %q", s.ID)
+		}
+		seen[s.ID] = true
+		if err := c.checkSource(field, s); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkSource checks one informational source against its transport.
+func (c *Config) checkSource(field string, s Source) error {
+	if s.ID == "scry" {
+		if s.ViaEffective() != "file" {
+			return usageErr(c.file, field+".via", "scry is read from a file")
+		}
+		if len(s.Hosts) > 0 {
+			return usageErr(c.file, field+".hosts", "scry takes no hosts")
+		}
+		return checkLocator(c.file, field+".path_ref", s.PathRef)
+	}
+	if s.ViaEffective() == "push" {
+		return c.checkCubitPush(field, s)
+	}
+	if s.Via != "" && s.Via != "file" {
+		return usageErr(c.file, field+".via", "want file or push, got %q", s.Via)
+	}
+	if len(s.Hosts) > 0 {
+		return usageErr(c.file, field+".hosts", "a file source takes no hosts")
+	}
+	return checkLocator(c.file, field+".path_ref", s.PathRef)
+}
+
+// checkCubitPush checks a pushed Cubit source: no path_ref, and one to sixteen
+// hosts with distinct slugs and a token file each.
+func (c *Config) checkCubitPush(field string, s Source) error {
+	if s.PathRef != "" {
+		return usageErr(c.file, field+".path_ref", "a pushed source forbids path_ref")
+	}
+	if len(s.Hosts) < 1 || len(s.Hosts) > 16 {
+		return usageErr(c.file, field+".hosts", "want 1 to 16 hosts, got %d", len(s.Hosts))
+	}
+	seen := map[string]bool{}
+	for j, h := range s.Hosts {
+		hostField := fmt.Sprintf("%s.hosts[%d]", field, j)
+		if !slugPattern.MatchString(h.Slug) {
+			return usageErr(c.file, hostField+".slug", "%q is not a slug", h.Slug)
+		}
+		if seen[h.Slug] {
+			return usageErr(c.file, hostField+".slug", "duplicate host %q", h.Slug)
+		}
+		seen[h.Slug] = true
+		if err := checkLocator(c.file, hostField+".token_file", h.TokenFile); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (c *Config) validateAuthorities() error {
