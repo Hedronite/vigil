@@ -227,12 +227,21 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
+// TestMaxBytes: the route's cap is the contract's 4 MiB.
+func TestMaxBytes(t *testing.T) {
+	if cubitdoc.MaxBytes != 4<<20 {
+		t.Fatalf("MaxBytes = %d, want 4 MiB", cubitdoc.MaxBytes)
+	}
+}
+
 // TestTrailingDataAndBadEncoding: the whole body must be one JSON document.
 func TestTrailingDataAndBadEncoding(t *testing.T) {
 	valid := caseFile(t, "full", "scan.json")
 	for name, body := range map[string][]byte{
 		"trailing data": append(append([]byte{}, valid...), []byte("{}")...),
-		"invalid utf-8": bytes.Replace(valid, []byte(`"lab"`), []byte{'"', 0xff, '"'}, 1),
+		"invalid utf-8 in an unknown member": bytes.Replace(valid,
+			[]byte(`"apiVersion": "cubit.scan/v0",`),
+			[]byte(`"apiVersion": "cubit.scan/v0","note":"`+string([]byte{0xff})+`",`), 1),
 		"not an object": []byte(`[]`),
 		"empty":         nil,
 	} {
@@ -290,8 +299,8 @@ func decodeRefusal(t *testing.T, body []byte) string {
 	if gone.DetailCode != reasons.SourceUnavailable && gone.DetailCode != reasons.SchemaMajor {
 		t.Fatalf("detail code %q", gone.DetailCode)
 	}
-	if gone.Cause == nil || gone.Cause.Error() == "" {
-		t.Fatalf("a refusal carries no cause: %v", gone)
+	if gone.Cause == nil || len(gone.Error()) == 0 {
+		t.Fatalf("a refusal carries no cause or no message: %v", gone)
 	}
 	return gone.DetailCode
 }

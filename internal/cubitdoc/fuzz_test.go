@@ -3,7 +3,6 @@ package cubitdoc_test
 import (
 	"encoding/json"
 	"errors"
-	"net/netip"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -67,9 +66,12 @@ func rootDirPath() string {
 	return filepath.Clean(filepath.Join(dir, "..", ".."))
 }
 
-// workspaceShape is Cubit's exact workspace label pattern, mirrored here so the
-// allowed set is not built from the block under test.
-var workspaceShape = regexp.MustCompile(`^[a-z0-9._-]+(/[a-z0-9._-]+)*$`)
+// workspaceShape and quadShape mirror the schema's name rules, so the allowed
+// set is not built from the block under test.
+var (
+	workspaceShape = regexp.MustCompile(`^[a-z0-9._-]+(/[a-z0-9._-]+)*$`)
+	quadShape      = regexp.MustCompile(`^([0-9]{1,3}\.){3}[0-9]{1,3}$`)
+)
 
 // validateHost holds a projected host entry to the summary's cubit host item.
 func validateHost(t *testing.T, host cubitdoc.Host) {
@@ -105,6 +107,9 @@ func addCubitSeeds(f *testing.F) {
 		`{"apiVersion":"cubit.scan/v1"}`,
 		`{"apiVersion":"cubit.scan/v0","apiVersion":"cubit.scan/v0"}`,
 		`{"apiVersion":"cubit.scan/v0","observed":true,"host":"lab","generated_at":"2026-01-15T12:00:00Z","roots":[]}`,
+		`{"apiVersion":"cubit.scan/v0","observed":true,"host":"lab","generated_at":"2026-01-15T12:00:00.1234567890Z","roots":[]}`,
+		"{\"apiVersion\":\"cubit.scan/v0\",\"note\":\"\xff\"}",
+		`{"apiVersion":"cubit.scan/v0","observed":true,"host":"lab","generated_at":"2026-01-15T12:00:00Z","roots":[{"alias":"p","mode":"sccache","bytes":1,"success":true,"partial":false,"workspaces":[{"name":"010.1.2.3","bytes":1}],"caches":[]}]}`,
 		`{"apiVersion":"cubit.scan/v0","observed":false,"host":"lab","generated_at":"2026-01-15T12:00:00Z","roots":[]}`,
 		`{"apiVersion":"cubit.scan/v0","observed":true,"host":"lab","generated_at":"2026-01-15T12:00:00Z","roots":[{"alias":"p","mode":"sccache","bytes":1e3,"success":true,"partial":false,"workspaces":[],"caches":[]}]}`,
 		`{"apiVersion":"cubit.scan/v0","observed":true,"host":"lab","generated_at":"2026-01-15T12:00:00Z","roots":[{"alias":"p","mode":"sccache","bytes":7,"success":true,"partial":false,"workspaces":[{"name":"010.1.2.3","bytes":1},{"name":"999.1.1.1","bytes":1}],"caches":[]}]}`,
@@ -258,7 +263,7 @@ func exportableF(name string) bool {
 			return false
 		}
 	}
-	if addr, err := netip.ParseAddr(name); err == nil && addr.Is4() {
+	if quadShape.MatchString(name) {
 		return false
 	}
 	const suffix = ".ts" + ".net"
