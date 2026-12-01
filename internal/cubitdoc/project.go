@@ -2,7 +2,7 @@ package cubitdoc
 
 import (
 	"cmp"
-	"net/netip"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -10,8 +10,14 @@ import (
 // TopEntries caps top[] in a root.
 const TopEntries = 5
 
-// tailnetSuffix is the domain a workspace label must not carry into the block.
-const tailnetSuffix = ".ts" + ".net"
+// The schema's two not patterns on a workspace name, matched exactly. A name
+// the schema refuses never reaches the block, including a quad-shaped string
+// that is not a real address (a leading zero, an octet over 255) and that an
+// address parser would therefore accept.
+var (
+	ipv4Shape    = regexp.MustCompile(`^([0-9]{1,3}\.){3}[0-9]{1,3}$`)
+	tailnetShape = regexp.MustCompile(`\.ts\.net$`)
+)
 
 // Host is one cubit{} host entry, in the summary's key order. It carries disk
 // data only: no severity, no status, no path, no cap and no freshness header.
@@ -117,12 +123,13 @@ func exportable(name string) bool {
 	if !workspaceLabel(name) {
 		return false
 	}
-	if addr, err := netip.ParseAddr(name); err == nil {
-		if addr.Is4() {
-			return false
-		}
+	if ipv4Shape.MatchString(name) {
+		return false
 	}
-	return !strings.HasSuffix(name, tailnetSuffix)
+	if tailnetShape.MatchString(name) {
+		return false
+	}
+	return true
 }
 
 // workspaceLabel is Cubit's exact workspace pattern: relative, lowercase,

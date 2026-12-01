@@ -107,6 +107,7 @@ func addCubitSeeds(f *testing.F) {
 		`{"apiVersion":"cubit.scan/v0","observed":true,"host":"lab","generated_at":"2026-01-15T12:00:00Z","roots":[]}`,
 		`{"apiVersion":"cubit.scan/v0","observed":false,"host":"lab","generated_at":"2026-01-15T12:00:00Z","roots":[]}`,
 		`{"apiVersion":"cubit.scan/v0","observed":true,"host":"lab","generated_at":"2026-01-15T12:00:00Z","roots":[{"alias":"p","mode":"sccache","bytes":1e3,"success":true,"partial":false,"workspaces":[],"caches":[]}]}`,
+		`{"apiVersion":"cubit.scan/v0","observed":true,"host":"lab","generated_at":"2026-01-15T12:00:00Z","roots":[{"alias":"p","mode":"sccache","bytes":7,"success":true,"partial":false,"workspaces":[{"name":"010.1.2.3","bytes":1},{"name":"999.1.1.1","bytes":1}],"caches":[]}]}`,
 		"{\"apiVersion\":\"cubit.scan/v0\",\"host\":\"\xff\"}",
 	} {
 		f.Add([]byte(seed))
