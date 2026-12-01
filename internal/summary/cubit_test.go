@@ -232,6 +232,8 @@ func TestCubitStaleBoundaries(t *testing.T) {
 		code      string
 	}{
 		{"fresh", 800 * time.Second, 800 * time.Second, reasons.StateOK, ""},
+		{"age exactly the lifetime", 900 * time.Second, 900 * time.Second, reasons.StateOK, ""},
+		{"generated exactly life and skew", 0, 910 * time.Second, reasons.StateOK, ""},
 		{"stale by age", 901 * time.Second, 901 * time.Second, reasons.StateStale, reasons.SourceStale},
 		{"generated under life and skew", 0, 909 * time.Second, reasons.StateOK, ""},
 		{"generated over life and skew", 0, 911 * time.Second, reasons.StateStale, reasons.SourceStale},
