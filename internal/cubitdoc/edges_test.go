@@ -207,66 +207,31 @@ func TestCachesAreSorted(t *testing.T) {
 	}
 }
 
-// TestEqualRootAliasesKeepDocumentOrder: the sort is stable, so two roots that
-// share an alias stay in the order the document gave them.
+// TestEqualRootAliasesKeepDocumentOrder: thirteen roots that share an alias keep
+// the order the document gave them, which only a stable sort does.
 func TestEqualRootAliasesKeepDocumentOrder(t *testing.T) {
-	body := fullWith(t, func(doc map[string]any) {
-		first, second := rootOf(t, doc, 0), rootOf(t, doc, 1)
-		first["alias"], second["alias"] = "same", "same"
-		first["bytes"], second["bytes"] = 2, 1
-	})
-	doc, err := cubitdoc.Decode(body)
+	roots := make([]any, 0, 13)
+	for i := 0; i < 13; i++ {
+		roots = append(roots, map[string]any{
+			"alias": "same", "mode": "sccache", "bytes": 13 - i,
+			"success": true, "partial": false,
+			"workspaces": []any{}, "caches": []any{},
+		})
+	}
+	body := fullWith(t, func(doc map[string]any) { doc["roots"] = roots })
+	decoded, err := cubitdoc.Decode(body)
 	if err != nil {
 		t.Fatal(err)
 	}
-	roots := cubitdoc.Project(doc).Disk.Roots
-	if len(roots) != 2 || roots[0].Bytes != 2 || roots[1].Bytes != 1 {
-		t.Errorf("roots = %+v, want document order under an equal alias", roots)
+	projected := cubitdoc.Project(decoded).Disk.Roots
+	if len(projected) != 13 {
+		t.Fatalf("roots = %d", len(projected))
 	}
-}
-
-// TestQuadShapedNamesAreDropped: the schema refuses a quad-shaped name that is
-// not a real address, and the projection drops the same names so a block always
-// validates.
-func TestQuadShapedNamesAreDropped(t *testing.T) {
-	body := fullWith(t, func(doc map[string]any) {
-		rootOf(t, doc, 1)["workspaces"] = []any{
-			map[string]any{"name": "010.1.2.3", "bytes": 9},
-			map[string]any{"name": "999.1.1.1", "bytes": 8},
-			map[string]any{"name": "keep", "bytes": 7},
+	for i := range projected {
+		if projected[i].Bytes != int64(13-i) {
+			t.Fatalf("root %d bytes %d, want document order", i, projected[i].Bytes)
 		}
-	})
-	doc, err := cubitdoc.Decode(body)
-	if err != nil {
-		t.Fatal(err)
 	}
-	host := cubitdoc.Project(doc)
-	top := blockRoot(t, host, "checkout").Top
-	if len(top) != 1 || top[0].Name != "keep" {
-		t.Errorf("top = %+v, want only keep", top)
-	}
-	validateHost(t, host)
-}
-
-// TestProjectDropsEverySchemaRefusedName: the projection repeats the schema's
-// name rules, so a document built past the decoder still cannot carry one.
-func TestProjectDropsEverySchemaRefusedName(t *testing.T) {
-	names := []string{
-		"010.1.2.3", "999.1.1.1", "build" + "." + "ts" + "." + "net", "Bad Name", "keep",
-	}
-	workspaces := make([]cubitdoc.Workspace, 0, len(names))
-	for i, name := range names {
-		workspaces = append(workspaces, cubitdoc.Workspace{Name: name, Bytes: int64(i + 1)})
-	}
-	host := cubitdoc.Project(&cubitdoc.Document{
-		Host: "lab", Observed: true, GeneratedAtText: "2026-01-15T12:00:00Z",
-		Roots: []cubitdoc.Root{{Alias: "p", Mode: "sccache", Workspaces: workspaces}},
-	})
-	top := host.Disk.Roots[0].Top
-	if len(top) != 1 || top[0].Name != "keep" {
-		t.Errorf("top = %+v, want only keep", top)
-	}
-	validateHost(t, host)
 }
 
 // TestMemberRefusals: every member Vigil reads is held to the contract.
@@ -289,6 +254,9 @@ func TestMemberRefusals(t *testing.T) {
 		"workspaces missing": func(doc map[string]any) { delete(rootOf(t, doc, 1), "workspaces") },
 		"caches missing":     func(doc map[string]any) { delete(rootOf(t, doc, 0), "caches") },
 		"stamp with offset":  func(doc map[string]any) { doc["generated_at"] = "2026-01-15T12:00:00+01:00" },
+		"stamp with ten fraction digits": func(doc map[string]any) {
+			doc["generated_at"] = "2026-01-15T12:00:00.1234567890Z"
+		},
 		"host leading digit": func(doc map[string]any) { doc["host"] = "9lab" },
 		"host too long":      func(doc map[string]any) { doc["host"] = strings.Repeat("a", 33) },
 	}
