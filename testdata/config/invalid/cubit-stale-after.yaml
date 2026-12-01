@@ -1,0 +1,13 @@
+apiVersion: vigil.config/v0
+authorities:
+  - id: simplex
+    via: push
+sources:
+  - id: cubit
+    via: push
+    stale_after: 0s
+    hosts:
+      - slug: lab
+        token_file: env:VIGIL_CUBIT_LAB_TOKEN
+tokens:
+  testimony_file: env:VIGIL_TESTIMONY_TOKEN_FILE

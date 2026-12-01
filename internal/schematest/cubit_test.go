@@ -1,12 +1,14 @@
 package schematest_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/Hedronite/vigil/internal/reasons"
+	"github.com/santhosh-tekuri/jsonschema/v6"
 )
 
 // This file pins the Cubit contract the summary and config schemas carry:
@@ -238,6 +240,8 @@ func TestCubitConfigShape(t *testing.T) {
 		{"host token_file relative", withSources([]any{map[string]any{"id": "cubit", "via": "push", "hosts": []any{map[string]any{"slug": "lab", "token_file": "cubit.token"}}}}), false},
 		{"host slug with a dot", withSources([]any{map[string]any{"id": "cubit", "via": "push", "hosts": []any{map[string]any{"slug": "a.b", "token_file": "/etc/vigil/cubit.token"}}}}), false},
 		{"host with an extra member", withSources([]any{map[string]any{"id": "cubit", "via": "push", "hosts": []any{map[string]any{"slug": "lab", "token_file": "/etc/vigil/cubit.token", "extra": true}}}}), false},
+		{"host at 26 characters", withSources([]any{map[string]any{"id": "cubit", "via": "push", "hosts": []any{map[string]any{"slug": "a" + strings.Repeat("b", 25), "token_file": "/etc/vigil/cubit.token"}}}}), true},
+		{"host at 27 characters", withSources([]any{map[string]any{"id": "cubit", "via": "push", "hosts": []any{map[string]any{"slug": "a" + strings.Repeat("b", 26), "token_file": "/etc/vigil/cubit.token"}}}}), false},
 		{"unknown source key", withSources([]any{map[string]any{"id": "cubit", "via": "push", "hosts": cubitHosts(1), "path": "/x"}}), false},
 	}
 	for _, tc := range cases {
@@ -251,4 +255,50 @@ func TestCubitConfigShape(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestCubitConfigFixturesFailForTheirOwnRule: each invalid Cubit config fixture
+// is refused at the path its name says, not for a missing token block.
+func TestCubitConfigFixturesFailForTheirOwnRule(t *testing.T) {
+	root := repoRoot(t)
+	sch := compileSchema(t, filepath.Join(root, "schema", "vigil.config.v0.schema.json"))
+	cases := map[string]string{
+		"cubit-host-too-long.yaml": "/sources/0/hosts/0/slug",
+		"cubit-stale-after.yaml":   "/sources/0/stale_after",
+		"cubit-file-hosts.yaml":    "/sources/0/hosts",
+		"cubit-push-17-hosts.yaml": "/sources/0/hosts",
+		"cubit-push-no-hosts.yaml": "/sources/0/hosts",
+		"cubit-push-path-ref.yaml": "/sources/0/path_ref",
+		"scry-push.yaml":           "/sources/0/via",
+	}
+	for name, want := range cases {
+		t.Run(name, func(t *testing.T) {
+			path := filepath.Join(root, "testdata", "config", "invalid", name)
+			err := sch.Validate(loadYAMLFixture(t, path))
+			if err == nil {
+				t.Fatal("validated, want a refusal")
+			}
+			var verr *jsonschema.ValidationError
+			if !errors.As(err, &verr) {
+				t.Fatalf("%T, want *jsonschema.ValidationError", err)
+			}
+			if !failureAt(verr, want) {
+				t.Fatalf("refused at another path, want %s: %v", want, err)
+			}
+		})
+	}
+}
+
+// failureAt reports whether one refusal in the tree is at the instance path.
+func failureAt(err *jsonschema.ValidationError, want string) bool {
+	path := "/" + strings.Join(err.InstanceLocation, "/")
+	if path == want {
+		return true
+	}
+	for _, cause := range err.Causes {
+		if failureAt(cause, want) {
+			return true
+		}
+	}
+	return false
 }

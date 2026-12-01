@@ -227,6 +227,16 @@ func TestRefusals(t *testing.T) {
 	}
 }
 
+// TestDecodeCapsAreTheContract: the route's caps are these exact numbers.
+func TestDecodeCapsAreTheContract(t *testing.T) {
+	if cubitdoc.MaxRoots != 64 {
+		t.Fatalf("MaxRoots = %d, want 64", cubitdoc.MaxRoots)
+	}
+	if cubitdoc.MaxWorkspaces != 1024 {
+		t.Fatalf("MaxWorkspaces = %d, want 1024", cubitdoc.MaxWorkspaces)
+	}
+}
+
 // TestMaxBytes: the route's cap is the contract's 4 MiB.
 func TestMaxBytes(t *testing.T) {
 	if cubitdoc.MaxBytes != 4<<20 {

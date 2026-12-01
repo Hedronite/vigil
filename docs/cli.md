@@ -282,7 +282,8 @@ read, an empty token, one token file that is also another token, a wildcard
 failure exits **5** before any route opens, with one `vigil.error/v0` line on
 stderr and nothing on stdout. One secret may not open two doors: the read, the
 signal and the testimony tokens must each be a different file, and a shared one
-is `token_shared`.
+is `token_shared`. Each Cubit host's token must also differ from every other
+host's token and from those three, and each pushed Cubit host slug is at most 26 characters (a drift witness is `cubit-` plus the host).
 
 Routes on `vigil serve`:
 
@@ -293,7 +294,7 @@ Routes on `vigil serve`:
 | `/v0/hosts`, `/v0/hosts/{id}` | GET | read token |
 | `/v0/sources` | GET | read token (the authority rows of `vigil.summary/v0`, not a live backend probe) |
 | `/v0/signals` | GET, POST | read token for GET; signal token for POST |
-| `/v0/testimony/{source}` | POST | testimony token only (an authority with `via: push`: `simplex` or `augur`) |
+| `/v0/testimony/{source}` | POST | the testimony token for a pushed authority (`simplex`, `augur`); the host's own token for a pushed `cubit` source |
 
 `GET /v0/summary` returns the same bytes as `vigil simplex summary --json` for
 the same config, overlay check, and clock. `GET /v0/hosts` returns the
@@ -305,7 +306,9 @@ the same config, overlay check, and clock. `GET /v0/hosts` returns the
 only; the read token on POST yields the same 401 as a missing credential).
 `POST /v0/testimony/{source}` accepts a witness document up to 4 MiB with the
 testimony token when the authority is configured `via: push` (`simplex` or
-`augur`); success is **202** with `vigil.receipt/v0`. The read token is required on every other
+`augur`), or that Cubit host's own token when `cubit` is pushed (`403`
+`host_mismatch` if the document names another host); success is **202** with
+`vigil.receipt/v0`. The read token is required on every other
 `/v0/*` route on any bind. Missing and wrong
 credentials get byte-identical 401 bodies with no `WWW-Authenticate` header:
 

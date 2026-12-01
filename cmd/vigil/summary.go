@@ -12,6 +12,7 @@ import (
 
 	"github.com/Hedronite/vigil/internal/augurdoc"
 	"github.com/Hedronite/vigil/internal/config"
+	"github.com/Hedronite/vigil/internal/cubitdoc"
 	"github.com/Hedronite/vigil/internal/exitcode"
 	"github.com/Hedronite/vigil/internal/reasons"
 	"github.com/Hedronite/vigil/internal/render"
@@ -117,22 +118,36 @@ func buildSummary(ctx context.Context, cfg *config.Config, now time.Time) (*summ
 			in.Augur = block
 		}
 	}
+	if err := appendOneShotSources(ctx, cfg, &in, skew, now); err != nil {
+		return nil, err
+	}
+	return summary.Combine(in, now), nil
+}
+
+// appendOneShotSources adds what each configured informational source
+// contributes to a one-shot summary: Cubit rows and block, or the Scry row.
+func appendOneShotSources(ctx context.Context, cfg *config.Config, in *summary.Input, skew time.Duration, now time.Time) error {
 	for _, configured := range cfg.Sources {
+		if configured.ID == cubitdoc.Source && configured.ViaEffective() == "push" {
+			rows, hosts := cubitRowsOneShot(&configured, now)
+			in.Sources = append(in.Sources, rows...)
+			in.Cubit = summary.CubitBlock(hosts)
+			continue
+		}
 		if configured.ID != scrydoc.Source {
-			// A source with no reader adds nothing at all. A Cubit row is V5b
-			// work, so configuring one today leaves the document as it was.
+			// A file Cubit source has no reader yet and adds nothing, as before.
 			continue
 		}
 		row, block, err := readSource(ctx, cfg.Freshness, configured, skew, now)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		in.Sources = append(in.Sources, row)
 		if block != nil {
 			in.Scry = block
 		}
 	}
-	return summary.Combine(in, now), nil
+	return nil
 }
 
 // readSource is what one configured Scry source contributes: its row and its
@@ -191,7 +206,8 @@ func interrupted(err error) error {
 	var simplexRefused *simplexdoc.UnavailableError
 	var augurRefused *augurdoc.UnavailableError
 	var scryRefused *scrydoc.UnavailableError
-	if errors.As(err, &simplexRefused) || errors.As(err, &augurRefused) || errors.As(err, &scryRefused) {
+	var cubitRefused *cubitdoc.UnavailableError
+	if errors.As(err, &simplexRefused) || errors.As(err, &augurRefused) || errors.As(err, &scryRefused) || errors.As(err, &cubitRefused) {
 		return nil
 	}
 	return exitcode.Newf(exitcode.Unavailable, "interrupted", "the command was interrupted before a verdict")

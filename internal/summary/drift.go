@@ -43,8 +43,18 @@ func witnesses(verdicts []Verdict, rows []Source) []witness {
 		}
 	}
 	for _, row := range rows {
-		if row.State == reasons.StateOK && (row.Kind == "scry" || row.Kind == "cubit") {
+		switch {
+		case row.State != reasons.StateOK:
+		case row.Kind == "scry":
 			out = append(out, witness{id: row.ID, declaration: row.Declaration})
+		case row.Kind == "cubit":
+			// The summary's subject grammar is a slug, so the separator is a
+			// hyphen: each host stays its own witness. A row without a host
+			// cannot name one and is not a witness.
+			if row.Host == "" {
+				continue
+			}
+			out = append(out, witness{id: row.ID + "-" + row.Host, declaration: row.Declaration})
 		}
 	}
 	return out

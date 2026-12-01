@@ -2,6 +2,8 @@ package server
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,6 +13,7 @@ import (
 
 	"github.com/Hedronite/vigil/internal/augurdoc"
 	"github.com/Hedronite/vigil/internal/config"
+	"github.com/Hedronite/vigil/internal/cubitdoc"
 	"github.com/Hedronite/vigil/internal/reasons"
 	"github.com/Hedronite/vigil/internal/simplexdoc"
 )
@@ -39,6 +42,19 @@ type TestimonyStore struct {
 type storedTestimony struct {
 	generated time.Time
 	body      []byte
+	// cubit is the projection and row fields stored at accept, so a summary
+	// never re-decodes a Cubit body.
+	cubit *CubitStored
+}
+
+// CubitStored is one host's accepted document, already projected: the row
+// fields a summary needs and the cubit{} host entry itself.
+type CubitStored struct {
+	Generated   time.Time
+	Observed    bool
+	ValidFor    *int
+	Declaration *string
+	Entry       cubitdoc.Host
 }
 
 // NewTestimonyStore returns an empty push testimony store.
@@ -62,20 +78,40 @@ func newReceipt(source string, generated, received time.Time) Receipt {
 // Accept stores testimony when it is newer than or equal with the same body.
 // generated is the document's own generated_at, the key the store orders by.
 func (s *TestimonyStore) Accept(source string, body []byte, generated time.Time, st *State, now time.Time) (Receipt, error) {
+	return s.accept(source, body, generated, st, now, nil)
+}
+
+// AcceptCubit stores one host's document with its projection already taken, so
+// the summary reads the entry rather than re-decoding the body.
+func (s *TestimonyStore) AcceptCubit(host string, body []byte, doc *cubitdoc.Document, st *State, now time.Time) (Receipt, error) {
+	stored := &CubitStored{
+		Generated:   doc.GeneratedAt.UTC(),
+		Observed:    doc.Observed,
+		ValidFor:    doc.ValidFor,
+		Declaration: doc.Declaration,
+		Entry:       cubitdoc.Project(doc),
+	}
+	return s.accept(cubitKey(host), body, doc.GeneratedAt, st, now, stored)
+}
+
+func (s *TestimonyStore) accept(source string, body []byte, generated time.Time, st *State, now time.Time, cubit *CubitStored) (Receipt, error) {
 	incoming := generated.UTC()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cur, ok := s.entries[source]
 	if !ok {
 		received := st.ReceivedAt(source, incoming, body, now)
-		s.entries[source] = storedTestimony{generated: incoming, body: bytes.Clone(body)}
+		s.entries[source] = storedTestimony{generated: incoming, body: bytes.Clone(body), cubit: cubit}
 		return newReceipt(source, incoming, received), nil
 	}
 	curGen := cur.generated.UTC()
 	switch {
 	case incoming.After(curGen):
+		// A replaced document starts its own sighting history, so the map is
+		// bounded by the configured keys rather than by the push count.
+		st.DropSightings(source)
 		received := st.ReceivedAt(source, incoming, body, now)
-		s.entries[source] = storedTestimony{generated: incoming, body: bytes.Clone(body)}
+		s.entries[source] = storedTestimony{generated: incoming, body: bytes.Clone(body), cubit: cubit}
 		return newReceipt(source, incoming, received), nil
 	case incoming.Before(curGen):
 		return Receipt{}, ErrStaleTestimony
@@ -103,6 +139,29 @@ func (s *TestimonyStore) AugurObservation(source string, st *State, now time.Tim
 	}
 	received := st.ReceivedAt(source, doc.GeneratedAt, ent.body, now)
 	return &augurdoc.Observation{Document: doc, ReceivedAt: received}, nil
+}
+
+// CubitObservation returns one host's accepted projection and the instant Vigil
+// first saw it. Empty means the host has never pushed. A body stored without a
+// projection (an older or externally seeded entry) is decoded once here; an
+// undecodable one is an error the caller treats as unavailable.
+func (s *TestimonyStore) CubitObservation(host string, st *State, now time.Time) (*CubitStored, time.Time, error) {
+	key := cubitKey(host)
+	s.mu.Lock()
+	ent, ok := s.entries[key]
+	s.mu.Unlock()
+	if !ok {
+		return nil, time.Time{}, nil
+	}
+	if ent.cubit != nil {
+		return ent.cubit, st.ReceivedAt(key, ent.generated, ent.body, now), nil
+	}
+	doc, err := cubitdoc.Decode(ent.body)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	stored := &CubitStored{Generated: doc.GeneratedAt.UTC(), Observed: doc.Observed, ValidFor: doc.ValidFor, Declaration: doc.Declaration, Entry: cubitdoc.Project(doc)}
+	return stored, st.ReceivedAt(key, doc.GeneratedAt, ent.body, now), nil
 }
 
 // Observation returns the stored simplex observation for summary, or nil when empty.
@@ -156,19 +215,107 @@ func testimonyRoutes(opts Options) http.Handler {
 			return
 		}
 		source := r.PathValue("source")
-		if !pushAuthorityConfigured(opts.Config, source) {
+		switch source {
+		case cubitdoc.Source:
+			if !pushCubitConfigured(opts.Config) {
+				writeAPI(w, http.StatusNotFound, "unknown_source")
+				return
+			}
+			postCubitTestimony(w, r, opts)
+		case simplexdoc.Source, augurdoc.Source:
+			if !pushAuthorityConfigured(opts.Config, source) {
+				writeAPI(w, http.StatusNotFound, "unknown_source")
+				return
+			}
+			if !tokenAuthorized(bearerToken(r.Header.Get("Authorization")), opts.TestimonyToken) {
+				unauthorized(w)
+				return
+			}
+			postTestimony(w, r, opts, source)
+		default:
 			writeAPI(w, http.StatusNotFound, "unknown_source")
-			return
 		}
-		if !tokenAuthorized(bearerToken(r.Header.Get("Authorization")), opts.TestimonyToken) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusUnauthorized)
-			writeBody(w, []byte(UnauthorizedBody))
-			return
-		}
-		postTestimony(w, r, opts, source)
 	})
 }
+
+// unauthorized is the one 401 every refused caller gets, byte for byte: a
+// missing token, a wrong token, another route's token and a Cubit token on an
+// authority route all look the same.
+func unauthorized(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusUnauthorized)
+	writeBody(w, []byte(UnauthorizedBody))
+}
+
+// pushCubitConfigured says whether a Cubit source is configured to receive
+// push testimony. An unconfigured one is 404 unknown_source, as before.
+func pushCubitConfigured(cfg *config.Config) bool {
+	if cfg == nil {
+		return false
+	}
+	for _, s := range cfg.Sources {
+		if s.ID == cubitdoc.Source && s.ViaEffective() == "push" {
+			return true
+		}
+	}
+	return false
+}
+
+// identifyCubitToken returns the host whose token was presented. The comparison
+// runs over every configured host, so a wrong token learns nothing from timing.
+func identifyCubitToken(tokens map[string][32]byte, presented []byte) (string, bool) {
+	if len(presented) == 0 {
+		return "", false
+	}
+	got := sha256.Sum256(presented)
+	host := ""
+	for name, want := range tokens {
+		if subtle.ConstantTimeCompare(got[:], want[:]) == 1 {
+			host = name
+		}
+	}
+	return host, host != ""
+}
+
+// postCubitTestimony accepts one Cubit host's document. The token selects the
+// host; the document must name that same host, and a document from the future
+// is refused before the store is touched.
+func postCubitTestimony(w http.ResponseWriter, r *http.Request, opts Options) {
+	if opts.Testimony == nil || opts.State == nil {
+		writeAPI(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	host, ok := identifyCubitToken(opts.CubitTokens, bearerToken(r.Header.Get("Authorization")))
+	if !ok {
+		unauthorized(w)
+		return
+	}
+	body, ok := readTestimonyBody(w, r)
+	if !ok {
+		return
+	}
+	doc, err := cubitdoc.Decode(body)
+	if err != nil {
+		writeAPI(w, http.StatusBadRequest, refusal(err))
+		return
+	}
+	if doc.Host != host {
+		writeAPI(w, http.StatusForbidden, "host_mismatch")
+		return
+	}
+	now := opts.now()
+	if doc.GeneratedAt.After(now.Add(opts.SkewBudget)) {
+		writeAPI(w, http.StatusBadRequest, reasons.ClockSkew)
+		return
+	}
+	receipt, err := opts.Testimony.AcceptCubit(host, body, doc, opts.State, opts.now())
+	receipt.Source = cubitdoc.Source
+	replyReceipt(w, receipt, err)
+}
+
+// cubitKey is the store key of one Cubit host: one document per host, and no
+// key a configured host cannot reach.
+func cubitKey(host string) string { return cubitdoc.Source + "/" + host }
 
 func postTestimony(w http.ResponseWriter, r *http.Request, opts Options, source string) {
 	if opts.Testimony == nil || opts.State == nil {
@@ -192,7 +339,28 @@ func postTestimony(w http.ResponseWriter, r *http.Request, opts Options, source 
 		writeAPI(w, http.StatusBadRequest, reasons.ClockSkew)
 		return
 	}
-	receipt, err := opts.Testimony.Accept(source, body, generated, opts.State, now)
+	storeAndReceipt(w, opts, source, source, body, generated)
+}
+
+// storeAndReceipt accepts a document into the key's slot and answers with the
+// receipt, whose source is the public one even when the store key is per host.
+func storeAndReceipt(w http.ResponseWriter, opts Options, key, source string, body []byte, generated time.Time) {
+	now := opts.now()
+	receipt, err := opts.Testimony.Accept(key, body, generated, opts.State, now)
+	if errors.Is(err, ErrStaleTestimony) {
+		writeAPI(w, http.StatusConflict, "stale_testimony")
+		return
+	}
+	if err != nil {
+		writeAPI(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	receipt.Source = source
+	replyReceipt(w, receipt, nil)
+}
+
+// replyReceipt writes a stored receipt, or the refusal the store returned.
+func replyReceipt(w http.ResponseWriter, receipt Receipt, err error) {
 	if errors.Is(err, ErrStaleTestimony) {
 		writeAPI(w, http.StatusConflict, "stale_testimony")
 		return
@@ -260,6 +428,10 @@ func refusal(err error) string {
 	var augurRefused *augurdoc.UnavailableError
 	if errors.As(err, &augurRefused) {
 		return augurRefused.DetailCode
+	}
+	var cubitRefused *cubitdoc.UnavailableError
+	if errors.As(err, &cubitRefused) {
+		return cubitRefused.DetailCode
 	}
 	return reasons.SourceUnavailable
 }

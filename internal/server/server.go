@@ -43,6 +43,10 @@ type Options struct {
 	Testimony        *TestimonyStore
 	Config           *config.Config
 	State            *State
+	// CubitTokens maps a configured Cubit host slug to the hash of its own
+	// testimony token. The token selects the host; a token that matches no host
+	// is refused before the body is read.
+	CubitTokens map[string][32]byte
 	// SkewBudget is how far a pushed generated_at may lead the server clock.
 	// The testimony route refuses anything later; it is the same budget
 	// freshness uses.

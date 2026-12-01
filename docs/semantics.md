@@ -74,7 +74,7 @@ The table is `internal/exitcode.Table`; a test fails if this page and the code d
 | `GET /healthz` | none; returns `{"status":"ok"}` only |
 | `GET /v0/summary`, `/v0/hosts`, `/v0/hosts/{id}`, `/v0/sources` | read token |
 | `GET` / `POST /v0/signals` | read token for GET; signal token for POST |
-| `POST /v0/testimony/{source}` | testimony token only |
+| `POST /v0/testimony/{source}` | the testimony token for `simplex` or `augur`; the host's own token for `cubit` |
 
 There is no `/v0/query`, no `/v0/queries`, and no route that takes a URL, a selector or PromQL. Every non-200 is a `vigil.error/v0` document, and responses are JSON only.
 
@@ -116,7 +116,7 @@ A `vigil.signal/v0` is ephemeral and arrives only by authenticated `POST /v0/sig
 
 ## 9. Testimony (push)
 
-`POST /v0/testimony/{source}` accepts a witness document with the **testimony token only**. The read token, the signal token, a missing credential and a wrong credential all get the byte-identical G2 401. The path `{source}` must name a configured authority with `via: push`: `simplex` or `augur`. Every other source (`cubit`, `scry`), an unconfigured name, or a `via: file` authority gets **404** `unknown_source` with the same error body.
+`POST /v0/testimony/{source}` accepts a witness document with the **testimony token only** for an authority, and with that host's own token for `cubit`. The read token, the signal token, a missing credential and a wrong credential all get the byte-identical G2 401. The path `{source}` must name a configured `via: push` source: an authority (`simplex`, `augur`) or the `cubit` source. `scry`, an unconfigured name, or a `file` source gets **404** `unknown_source` with the same error body. On the Cubit route the token selects the host: a document whose `host` differs from the token's host is **403** `host_mismatch`, and every other token — the read, signal or testimony token, another host's token, or a wrong token — gets the same 401.
 
 The body is capped at **4 MiB** before decode (`server.MaxTestimonyBytes`); over the cap is **413** `body_cap`. Decode is strict and uses the source's own reader (`simplexdoc.Decode`, `augurdoc.Decode`); an unknown major is **400** `schema_major`, and a malformed body, or one the vendored schema refuses, is **400** `source_unavailable`. Member names match exactly and appear once; a member the contract does not name is ignored, because the documents change additively, so a refusal applies to the members Vigil reads and never to a member it has never heard of. A `generated_at` later than the server clock plus `freshness.skew_budget` is **400** `clock_skew`: a document from the future would take newest-wins and hold the store against every real push until a restart, so it is refused before the store is touched. Refusals leave the in-memory store unchanged.
 
@@ -133,6 +133,7 @@ Tests: `internal/server/testimony_test.go`, `internal/server/testimony_augur_tes
 - `received_at` is Vigil's own clock when it first saw a document with a new pair of `generated_at` and body digest; a file that does not change keeps it and ages. A one-shot read has no memory, so it takes the file's modification time, never later than now.
 - A document is fresh only while both hold: `now - received_at <= eff_valid_for` and `now - generated_at <= eff_valid_for + skew_budget`. `eff_valid_for` is the smaller of the document's `valid_for` and `stale_after`, or `stale_after` when the document has no `valid_for`. Configuration can shorten a producer's promise and never extend it, and a producer clock that runs ahead buys no extra life.
 - `clock_skew` is reported for a source when `received_at` and `generated_at` differ, in either direction, by more than `freshness.skew_budget` (default 10s). It is information: it never makes a stale document fresh and never colours `overall` by itself. It rides in that authority's `verdicts[].reasons`; a source row with state `ok` has no `detail_code`, so the row shows it only as the gap between `observed_at` and `received_at`.
+- Simplex, Augur, Scry and Cubit all arrive this way. A pushed `cubit` source holds one document per configured host, keyed by the host the token selected; the store keeps at most one document per host, newest-wins, and a one-shot `vigil simplex summary` reports every Cubit host `unavailable` with `source_unavailable`. Each pushing host's Cubit config must set `host:` to the Vigil slug (`^[a-z][a-z0-9-]{0,31}$`): a document with no `host`, or one whose host does not start with a letter, is refused as unavailable. Decode checks the members Vigil reads, not every member of the vendored schema: a refusal applies to a host, a root, a workspace or a cache that Vigil uses, and an unread member is ignored.
 - Simplex, Augur and Scry all arrive this way. A configured `sources[]` entry with id `scry` is read from its `path_ref` on every summary, and its row follows the same freshness rules as an authority's; `vigil serve` remembers its sighting the same way. Vigil stays exec-free and holds no cluster credentials.
 - The Simplex writer publishes its document on every exit that carries a verdict or a blind vantage: 0, 1, 2 and 5. It never writes on 3 (configuration error) or 4 (I/O error); with no file there is nothing to read, so Vigil reports that authority `unavailable`. The vendored Simplex fixtures show it: `testdata/simplex/config-error` (exit 3) and `testdata/simplex/io-error` (exit 4) hold an `exit` file and no document; every other case holds both.
 - The writer of record is `simplex serve --out PATH`, which rewrites the file every interval (default 30s, well inside Vigil's 120s `stale_after`). The fallback is a timer that runs `simplex check --json --out PATH`.
@@ -166,7 +167,7 @@ The top-level keys are:
 | `authorities` | required, at least one: `simplex` or `augur`, each with `via` (`file` or `push`, default `file`). A `file` authority requires `path_ref`; a `push` authority forbids it and reads testimony from the in-memory store when `vigil serve` is running (G4). Optional `stale_after` per authority. |
 | `listen` | the bind address (section 6) |
 | `backends` | named backends, each an `id`, a `kind` (`prom` or `grafana`) and an optional `vantage` slug (section 17); duplicate ids are refused |
-| `sources` | informational documents. `scry` is read from `path_ref`. `cubit` is either a file (`via: file`, `path_ref`) or push testimony from 1 to 16 hosts (`via: push`, `hosts[]` of `slug` and `token_file`; `path_ref` is forbidden) |
+| `sources` | informational documents. `scry` is read from `path_ref`. `cubit` is either a file (`via: file`, `path_ref`) or push testimony from 1 to 16 hosts (`via: push`, `hosts[]` of `slug` and `token_file`; `path_ref` is forbidden; an optional `stale_after` in whole seconds, default 900s, bounds the rows, and each host is a Vigil slug of at most 26 characters because a drift witness is `cubit-` plus the host) |
 | `queries` | named queries (section 7) |
 | `freshness` | `stale_after` (default 120s), `skew_budget` (1s to 300s, default 10s) and `declaration_grace_s` (whole seconds, 0 to 86400, default 240); the loader fills each one left out |
 | `tokens` | `read_file`, `signal_file` and `testimony_file` (the testimony write token; required in the schema when any authority uses `via: push`) — token file locations (section 6) |
@@ -386,9 +387,15 @@ Every field here is optional in `vigil.summary/v0`, so a document without them s
 
 | Field | Where | Meaning |
 | --- | --- | --- |
-| `received_at` | each verdict and source | when Vigil first saw the document (section 9), or null when it read none |
+| `received_at` | each verdict and source | when Vigil first saw the document (section 9), or null when it read none; for a Cubit row, the server clock at the push |
 | `valid_for` | each verdict and source | the producer's own value in seconds as published, not `eff_valid_for`; null when the document has none |
 | `declaration` | each verdict and source | the digest the witness document carries, or null when it declares none |
+
+A Cubit row stands for the smaller of its `valid_for` and the source's `stale_after` (default 900 seconds, configured on the pushed source; this is `eff_valid_for`), its `observed_at` is the document's `generated_at`, and its `received_at` is the server clock at the push. Its `declaration` is a drift witness only while the row is `ok`, and each host is its own witness named `cubit-<host>` (the subject grammar is a slug, so a slash is not used), so a drifting host is named and its neighbours are not blamed.
+
+A pushed Cubit host is a Vigil slug of at most 26 characters (`^[a-z][a-z0-9-]{0,25}$`), so `cubit-` plus the host still fits a 32-character summary subject slug.
+
+A Cubit document is bounded at decode: at most 64 roots with unique aliases, at most 1024 labelled workspaces per root, and at most one entry per cache kind. A document over any of these is `unavailable` (`source_unavailable`), so one host token cannot make the block echo about 4 MiB. The address and tailnet drops match a whole workspace label, as the schema's `not` patterns do: a name such as `192.0.2.7/build` is kept, and per-segment matching is future work.
 | `declaration` | top level | Vigil's own configured digest, the reference, or null |
 | `declaration_drift` | top level | the comparison below |
 

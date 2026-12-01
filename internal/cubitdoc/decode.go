@@ -20,6 +20,11 @@ const (
 	Source = "cubit"
 	// MaxBytes is the largest document the testimony route accepts.
 	MaxBytes = 4 << 20
+	// MaxRoots bounds the roots one document may carry, and MaxWorkspaces the
+	// labelled workspaces one root may carry. Both are decode caps, not schema
+	// members: a document over either is refused rather than echoed.
+	MaxRoots      = 64
+	MaxWorkspaces = 1024
 )
 
 var (
@@ -248,13 +253,21 @@ func checkRoots(roots *[]wireRoot) ([]Root, error) {
 	if roots == nil {
 		return nil, errors.New("roots is missing")
 	}
+	if len(*roots) > MaxRoots {
+		return nil, errors.New("too many roots")
+	}
 	out := make([]Root, 0, len(*roots))
+	aliases := make(map[string]bool, len(*roots))
 	for i := range *roots {
 		root, err := (*roots)[i].root()
 		if err != nil {
 			// The index, not the value: a message never echoes a document.
 			return nil, fmt.Errorf("roots[%d]: %w", i, err)
 		}
+		if aliases[root.Alias] {
+			return nil, fmt.Errorf("roots[%d]: duplicate alias", i)
+		}
+		aliases[root.Alias] = true
 		out = append(out, root)
 	}
 	return out, nil
@@ -333,6 +346,9 @@ func checkWorkspaces(items *[]wireWorkspace) ([]Workspace, error) {
 	if items == nil {
 		return nil, errors.New("workspaces is missing")
 	}
+	if len(*items) > MaxWorkspaces {
+		return nil, errors.New("too many workspaces")
+	}
 	out := make([]Workspace, 0, len(*items))
 	for i := range *items {
 		name := (*items)[i].Name
@@ -364,6 +380,7 @@ func checkCaches(items *[]wireCache) ([]Cache, error) {
 		return nil, errors.New("caches is missing")
 	}
 	out := make([]Cache, 0, len(*items))
+	kinds := make(map[string]bool, len(*items))
 	for i := range *items {
 		kind := (*items)[i].Kind
 		if kind == nil {
@@ -372,6 +389,10 @@ func checkCaches(items *[]wireCache) ([]Cache, error) {
 		if !slices.Contains(cacheKinds, *kind) {
 			return nil, fmt.Errorf("caches[%d].kind is not one of the contract's values", i)
 		}
+		if kinds[*kind] {
+			return nil, fmt.Errorf("caches[%d].kind is a duplicate", i)
+		}
+		kinds[*kind] = true
 		bytes, err := whole("caches["+strconv.Itoa(i)+"].bytes", (*items)[i].Bytes)
 		if err != nil {
 			return nil, err

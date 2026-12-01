@@ -24,6 +24,18 @@ func NewState() *State {
 }
 
 // ReceivedAt stores and returns the first sighting time of a document identity.
+// DropSightings forgets every sighting of one store key. A replaced document
+// starts its own history, so the map stays bounded by the configured keys.
+func (s *State) DropSightings(authority string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for key := range s.sightings {
+		if key.authority == authority {
+			delete(s.sightings, key)
+		}
+	}
+}
+
 func (s *State) ReceivedAt(authority string, generated time.Time, body []byte, sighted time.Time) time.Time {
 	sum := sha256.Sum256(body)
 	key := sightKey{authority: authority, generated: generated.UTC(), body: sum}

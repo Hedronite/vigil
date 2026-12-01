@@ -2,6 +2,7 @@ package cubitdoc_test
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -207,23 +208,17 @@ func TestCachesAreSorted(t *testing.T) {
 	}
 }
 
-// TestEqualRootAliasesKeepDocumentOrder: thirteen roots that share an alias keep
-// the order the document gave them, which only a stable sort does.
+// TestEqualRootAliasesKeepDocumentOrder: the projection is stable, so thirteen
+// roots that share an alias keep the order the document gave them. Decode
+// refuses duplicate aliases; this calls Project directly, as a consumer of an
+// already-decoded document would.
 func TestEqualRootAliasesKeepDocumentOrder(t *testing.T) {
-	roots := make([]any, 0, 13)
+	roots := make([]cubitdoc.Root, 0, 13)
 	for i := 0; i < 13; i++ {
-		roots = append(roots, map[string]any{
-			"alias": "same", "mode": "sccache", "bytes": 13 - i,
-			"success": true, "partial": false,
-			"workspaces": []any{}, "caches": []any{},
-		})
+		roots = append(roots, cubitdoc.Root{Alias: "same", Mode: "sccache", Bytes: int64(13 - i), Success: true})
 	}
-	body := fullWith(t, func(doc map[string]any) { doc["roots"] = roots })
-	decoded, err := cubitdoc.Decode(body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	projected := cubitdoc.Project(decoded).Disk.Roots
+	host := cubitdoc.Project(&cubitdoc.Document{Host: "lab", Observed: true, GeneratedAtText: "2026-01-15T12:00:00Z", Roots: roots})
+	projected := host.Disk.Roots
 	if len(projected) != 13 {
 		t.Fatalf("roots = %d", len(projected))
 	}
@@ -234,50 +229,14 @@ func TestEqualRootAliasesKeepDocumentOrder(t *testing.T) {
 	}
 }
 
-// TestQuadShapedNamesAreDropped: the schema refuses a quad-shaped name that is
-// not a real address, and the projection drops the same names so a block always
-// validates.
-func TestQuadShapedNamesAreDropped(t *testing.T) {
+// TestDuplicateRootAliasesAreRefused: one alias names one root.
+func TestDuplicateRootAliasesAreRefused(t *testing.T) {
 	body := fullWith(t, func(doc map[string]any) {
-		rootOf(t, doc, 1)["workspaces"] = []any{
-			map[string]any{"name": "010.1.2.3", "bytes": 9},
-			map[string]any{"name": "999.1.1.1", "bytes": 8},
-			map[string]any{"name": "keep", "bytes": 7},
-		}
+		rootOf(t, doc, 1)["alias"] = rootOf(t, doc, 0)["alias"]
 	})
-	doc, err := cubitdoc.Decode(body)
-	if err != nil {
-		t.Fatal(err)
+	if code := decodeCode(t, body); code != reasons.SourceUnavailable {
+		t.Errorf("detail code %q, want a refusal", code)
 	}
-	host := cubitdoc.Project(doc)
-	top := blockRoot(t, host, "checkout").Top
-	if len(top) != 1 || top[0].Name != "keep" {
-		t.Errorf("top = %+v, want only keep", top)
-	}
-	validateHost(t, host)
-}
-
-// TestProjectDropsEverySchemaRefusedName: the projection repeats the schema's
-// name rules, so a document built past the decoder still cannot carry one. The
-// names are the schema's two not patterns and its label pattern; a valid name
-// beside them is kept.
-func TestProjectDropsEverySchemaRefusedName(t *testing.T) {
-	names := []string{
-		"192.0.2.7", "build" + "." + "ts" + "." + "net", "010.1.2.3", "999.1.1.1", "Bad Name", "keep",
-	}
-	workspaces := make([]cubitdoc.Workspace, 0, len(names))
-	for i, name := range names {
-		workspaces = append(workspaces, cubitdoc.Workspace{Name: name, Bytes: int64(i + 1)})
-	}
-	host := cubitdoc.Project(&cubitdoc.Document{
-		Host: "lab", Observed: true, GeneratedAtText: "2026-01-15T12:00:00Z",
-		Roots: []cubitdoc.Root{{Alias: "p", Mode: "sccache", Workspaces: workspaces}},
-	})
-	top := host.Disk.Roots[0].Top
-	if len(top) != 1 || top[0].Name != "keep" {
-		t.Errorf("top = %+v, want only keep", top)
-	}
-	validateHost(t, host)
 }
 
 // TestMemberRefusals: every member Vigil reads is held to the contract.
@@ -363,4 +322,54 @@ func TestProjectedJSONIsClosed(t *testing.T) {
 			t.Errorf("the block carries %q", key)
 		}
 	}
+}
+
+// TestDecodeCaps: roots, workspaces and cache kinds are bounded, so a host token
+// holder cannot make the block echo megabytes per host.
+func TestDecodeCaps(t *testing.T) {
+	root := func(alias string) map[string]any {
+		return map[string]any{"alias": alias, "mode": "sccache", "bytes": 1, "success": true, "partial": false,
+			"workspaces": []any{}, "caches": []any{}}
+	}
+	roots := func(n int) []any {
+		out := make([]any, 0, n)
+		for i := 0; i < n; i++ {
+			out = append(out, root("r"+strconv.Itoa(i)))
+		}
+		return out
+	}
+	check := func(t *testing.T, roots []any, workspaces []any, caches []any, wantOK bool) {
+		t.Helper()
+		body := fullWith(t, func(doc map[string]any) {
+			doc["roots"] = roots
+			if workspaces != nil {
+				rootOf(t, doc, 0)["workspaces"] = workspaces
+			}
+			if caches != nil {
+				rootOf(t, doc, 0)["caches"] = caches
+			}
+		})
+		_, err := cubitdoc.Decode(body)
+		if wantOK && err != nil {
+			t.Fatalf("refused at the cap: %v", err)
+		}
+		if !wantOK && err == nil {
+			t.Fatal("accepted over the cap")
+		}
+	}
+	check(t, roots(cubitdoc.MaxRoots), nil, nil, true)
+	check(t, roots(cubitdoc.MaxRoots+1), nil, nil, false)
+	check(t, roots(1), manyWorkspaces(cubitdoc.MaxWorkspaces), nil, true)
+	check(t, roots(1), manyWorkspaces(cubitdoc.MaxWorkspaces+1), nil, false)
+	check(t, roots(1), nil, []any{
+		map[string]any{"kind": "git-db", "bytes": 1}, map[string]any{"kind": "git-db", "bytes": 2},
+	}, false)
+}
+
+func manyWorkspaces(n int) []any {
+	out := make([]any, 0, n)
+	for i := 0; i < n; i++ {
+		out = append(out, map[string]any{"name": "w" + strconv.Itoa(i), "bytes": 1})
+	}
+	return out
 }

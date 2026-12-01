@@ -1,0 +1,44 @@
+apiVersion: vigil.config/v0
+authorities:
+  - id: simplex
+    via: push
+sources:
+  - id: cubit
+    via: push
+    hosts:
+      - slug: host0
+        token_file: env:VIGIL_CUBIT_0_TOKEN
+      - slug: host1
+        token_file: env:VIGIL_CUBIT_1_TOKEN
+      - slug: host2
+        token_file: env:VIGIL_CUBIT_2_TOKEN
+      - slug: host3
+        token_file: env:VIGIL_CUBIT_3_TOKEN
+      - slug: host4
+        token_file: env:VIGIL_CUBIT_4_TOKEN
+      - slug: host5
+        token_file: env:VIGIL_CUBIT_5_TOKEN
+      - slug: host6
+        token_file: env:VIGIL_CUBIT_6_TOKEN
+      - slug: host7
+        token_file: env:VIGIL_CUBIT_7_TOKEN
+      - slug: host8
+        token_file: env:VIGIL_CUBIT_8_TOKEN
+      - slug: host9
+        token_file: env:VIGIL_CUBIT_9_TOKEN
+      - slug: host10
+        token_file: env:VIGIL_CUBIT_10_TOKEN
+      - slug: host11
+        token_file: env:VIGIL_CUBIT_11_TOKEN
+      - slug: host12
+        token_file: env:VIGIL_CUBIT_12_TOKEN
+      - slug: host13
+        token_file: env:VIGIL_CUBIT_13_TOKEN
+      - slug: host14
+        token_file: env:VIGIL_CUBIT_14_TOKEN
+      - slug: host15
+        token_file: env:VIGIL_CUBIT_15_TOKEN
+      - slug: host16
+        token_file: env:VIGIL_CUBIT_16_TOKEN
+tokens:
+  testimony_file: env:VIGIL_TESTIMONY_TOKEN_FILE
