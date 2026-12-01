@@ -6,3 +6,5 @@ sources:
   - id: scry
     via: push
     path_ref: env:VIGIL_SCRY_PATH
+tokens:
+  testimony_file: env:VIGIL_TESTIMONY_TOKEN_FILE

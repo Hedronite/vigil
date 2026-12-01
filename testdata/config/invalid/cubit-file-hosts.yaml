@@ -8,3 +8,5 @@ sources:
     hosts:
       - slug: lab
         token_file: env:VIGIL_CUBIT_LAB_TOKEN
+tokens:
+  testimony_file: env:VIGIL_TESTIMONY_TOKEN_FILE

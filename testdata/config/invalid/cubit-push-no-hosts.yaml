@@ -6,3 +6,5 @@ sources:
   - id: cubit
     via: push
     hosts: []
+tokens:
+  testimony_file: env:VIGIL_TESTIMONY_TOKEN_FILE

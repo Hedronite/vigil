@@ -40,3 +40,5 @@ sources:
         token_file: env:VIGIL_CUBIT_15_TOKEN
       - slug: host16
         token_file: env:VIGIL_CUBIT_16_TOKEN
+tokens:
+  testimony_file: env:VIGIL_TESTIMONY_TOKEN_FILE

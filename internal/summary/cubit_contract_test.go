@@ -66,7 +66,10 @@ func TestTwentySixCharacterHostDriftValidates(t *testing.T) {
 		Severity: "GREEN", Reasons: []string{}, GeneratedAt: now.Add(-time.Minute), ReceivedAt: now.Add(-time.Minute),
 		Declaration: &digestA,
 	}}
-	rows := []summary.Source{{ID: "cubit", Kind: "cubit", Host: host, State: reasons.StateOK, Declaration: &digestB}}
+	rows := []summary.Source{
+		{ID: "cubit", Kind: "cubit", Host: host, State: reasons.StateOK, Declaration: &digestB},
+		{ID: "cubit", Kind: "cubit", Host: "edge", State: reasons.StateOK},
+	}
 	doc := summary.Combine(summary.Input{Authorities: []summary.Authority{authority}, Sources: rows, Declaration: &digestA, SkewBudget: 10 * time.Second}, now)
 	if doc.DeclarationDrift == nil {
 		t.Fatal("no drift block")
@@ -95,5 +98,8 @@ func TestTwentySixCharacterHostDriftValidates(t *testing.T) {
 	}
 	if !named {
 		t.Error("the drifting host is not named")
+	}
+	if len(doc.DeclarationDrift.Undeclared) != 1 || doc.DeclarationDrift.Undeclared[0] != "cubit-edge" {
+		t.Errorf("undeclared = %v, want cubit-edge", doc.DeclarationDrift.Undeclared)
 	}
 }
