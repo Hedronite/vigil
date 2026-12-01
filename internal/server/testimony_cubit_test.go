@@ -2,6 +2,7 @@ package server
 
 import (
 	"bytes"
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -215,7 +216,7 @@ func TestCubitHandlerNeedsStoreAndState(t *testing.T) {
 		"no state": {Testimony: NewTestimonyStore(), Config: cubitPushOpts(t).Config},
 	} {
 		t.Run(name, func(t *testing.T) {
-			req := httptest.NewRequest(http.MethodPost, "/v0/testimony/cubit", bytes.NewReader(nil))
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/v0/testimony/cubit", bytes.NewReader(nil))
 			rec := httptest.NewRecorder()
 			postCubitTestimony(rec, req, opts)
 			if rec.Code != http.StatusInternalServerError {

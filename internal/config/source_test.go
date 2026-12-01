@@ -1,6 +1,7 @@
 package config_test
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -85,8 +86,12 @@ func TestCubitPushMessages(t *testing.T) {
 			if err == nil {
 				t.Fatal("loaded, want a refusal")
 			}
-			if !strings.Contains(err.Error(), tc.field) {
-				t.Errorf("error %q does not name %s", err, tc.field)
+			var refused *config.Error
+			if !errors.As(err, &refused) {
+				t.Fatalf("%T, want *config.Error", err)
+			}
+			if refused.Field != tc.field {
+				t.Errorf("field %q, want %q", refused.Field, tc.field)
 			}
 		})
 	}
