@@ -181,6 +181,8 @@ func TestSchemasCompile(t *testing.T) {
 				want = "https://github.com/Hedronite/augur/"
 			case "scry.status.v0.schema.json":
 				want = "https://github.com/Hedronite/scry/"
+			case "cubit.scan.v0.schema.json":
+				want = "https://github.com/Hedronite/cubit/"
 			}
 			if !strings.HasPrefix(id, want) {
 				t.Errorf("$id %q does not start with %q", id, want)

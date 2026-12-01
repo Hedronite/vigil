@@ -28,6 +28,9 @@ func declared(id, severity, digest string) summary.Authority {
 
 func witness(id, state, digest string) summary.Source {
 	s := summary.Source{ID: id, Kind: id, State: state}
+	if id == "cubit" {
+		s.Host = "lab" // a Cubit row names its host, as the schema requires
+	}
 	if digest != "" {
 		s.Declaration = ptr(digest)
 	}

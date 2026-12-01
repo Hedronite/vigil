@@ -40,7 +40,7 @@ These never change `overall`, the chip colour, or the exit code, and their statu
 | Source | What it adds | Fixture |
 | --- | --- | --- |
 | Scry | One `sources[]` row and the `scry{}` block from the cluster's status file: counts and reasons only, no node names, no server details. A row is `ok` while the document is current, `stale` past `eff_valid_for` (`source_stale`) or when it leads the clock beyond `skew_budget` (`clock_skew`), and `unavailable` when the file is missing or refused (`source_unavailable`, or `schema_major` on an unknown major) or when a current document observed nothing. Scry is not an authority: it never enters `verdicts[]`, never triggers the missing-authority cap, and never changes `overall`, `hosts[]` or the exit code. | `scry-green`, `scry-red`, `scry-stale`, `scry-unobserved`, `scry-unobserved-fresh` |
-| Cubit | `cubit{}` is informational disk data. | (reserved block) |
+| Cubit | `cubit{}` is informational disk data, pushed by each configured host: `cubit{hosts:[...]}` with one entry per host, sorted by slug. An observed host carries `generated_at` and `disk.roots[]` (alias, mode, bytes, success, partial, at most five workspaces by name and bytes, and cache areas); an accepted document with `observed: false` gives `{host, observed: false, generated_at}`, and a host with no testimony gives `{host, observed: false}`. Data only: no severity, no paths, no caps, no `valid_for` and no `declaration`, and it never colours `overall`. | `testdata/cubit/<case>` |
 | Grafana | A source. Down means `sources[]` shows it down and nothing else moves. | `grafana-down` |
 | Prometheus | Named queries and targets for the CLI. Not an input to `overall`. | n/a |
 | Signals | Ephemeral records from authenticated callers. | `signal-present` |
@@ -145,11 +145,13 @@ Every document carries an `apiVersion`: `vigil.summary/v0`, `vigil.signal/v0`, `
 
 From V3 onward, `vigil.summary/v0` is **stable**: only additive changes within v0 are permitted, recorded here and in the summary schema description. `vigil.sources/v0` references `$defs/source` in the summary schema rather than copying it (section 3). A consumer that compiles `vigil.sources/v0` must register the summary schema as well as the sources schema, because the row shape is resolved through that `$ref`.
 
+The one change V5b makes to `vigil.summary/v0` is `cubit{}`: the open placeholder becomes a `$ref` to a closed `$defs/cubit`, `$defs/source` gains an optional `host` (required when `kind` is `cubit`), and `$defs/scry`'s "Reserved sketch" sentence is replaced by the sentence it meant. Nothing else in the file changes. Scry and Augur each vendor these bytes; G5 re-vendors this result into both after it merges, changing nothing else there. The shape is the projection of Cubit's `cubit.scan/v0`, whose schema is vendored at `schema/cubit.scan.v0.schema.json` with the seven oracle pairs under `testdata/cubit/`.
+
 The `augur` property is the one narrowing v0 announced, and it is now frozen: at V5a it became a `$ref` to `augur.vigil-block/v0`, vendored byte for byte as `schema/augur.vigil-block.v0.schema.json` (section 20). `scry{}` is frozen as it stands in the same schema, unchanged since `bb9e3a9`: V5c reads a Scry file into a property that was already closed, so the summary schema keeps its bytes and scry and augur keep their pinned copies. Its description still reads "Reserved sketch" and is corrected at V6, because editing even that would force both re-vendors. The block is data only. It carries no status, it never changes `overall`, `hosts[]` or an exit code, and because it is optional every document without it stays byte-identical. A consumer that compiles `vigil.summary/v0` must register the vendored block schema too, for the same reason as the sources schema; the two vendored Augur schemas keep the `$id` of the repository they come from, and neither is fetched.
 
 - Vigil reading an authority document on an unknown major treats that authority as `unavailable`: severity null, reason `authority_unavailable`, `detail_code` `schema_major`. The caps in section 1 then apply. Fixture: `schema-major-mismatch`.
 - A consumer of `vigil.summary` (Facet, an agent) refuses a summary on an unknown major instead of guessing at its fields.
-- The Vigil schemas under `schema/` are the contract: `vigil.summary`, `vigil.signal`, `vigil.receipt`, `vigil.error`, `vigil.config`, `vigil.overlay`, `vigil.sources`, `vigil.targets`, `vigil.query`, `vigil.health` and `vigil.validate`, each at `v0`. `simplex.probe.v0.schema.json`, `augur.verdict.v0.schema.json`, `augur.vigil-block.v0.schema.json` and `scry.status.v0.schema.json` beside them are vendored copies of Simplex's, Augur's and Scry's own contracts, not Vigil documents: `scripts/check-vendor.sh` holds each to its `SOURCE` and to the bytes at the pinned upstream commit. A conformance test validates every fixture against them, and the binary never runs the schema validator.
+- The Vigil schemas under `schema/` are the contract: `vigil.summary`, `vigil.signal`, `vigil.receipt`, `vigil.error`, `vigil.config`, `vigil.overlay`, `vigil.sources`, `vigil.targets`, `vigil.query`, `vigil.health` and `vigil.validate`, each at `v0`. `simplex.probe.v0.schema.json`, `augur.verdict.v0.schema.json`, `augur.vigil-block.v0.schema.json` `scry.status.v0.schema.json` and `cubit.scan.v0.schema.json` beside them are vendored copies of Simplex's, Augur's, Scry's and Cubit's own contracts, not Vigil documents: `scripts/check-vendor.sh` holds each to its `SOURCE` and to the bytes at the pinned upstream commit. A conformance test validates every fixture against them, and the binary never runs the schema validator.
 - Two pairs are held together by the schemas. A health document or a source row with state `ok` has no `detail_code` (absent or null), and an `unavailable` one names a code; a `stale` row names `source_stale` or `clock_skew` (section 10), because a row is stale for its age or for a clock that leads. Every slug in a Vigil document starts with a letter, as in config and on the command line. Tests: `internal/schematest` `TestHealthStateDetailCoupling`, `TestSourceStateDetailCoupling`, `TestVerdictStateSeverityCoupling` and `TestDocumentSlugsStartWithALetter`.
 
 ## 12. Configuration
@@ -164,7 +166,7 @@ The top-level keys are:
 | `authorities` | required, at least one: `simplex` or `augur`, each with `via` (`file` or `push`, default `file`). A `file` authority requires `path_ref`; a `push` authority forbids it and reads testimony from the in-memory store when `vigil serve` is running (G4). Optional `stale_after` per authority. |
 | `listen` | the bind address (section 6) |
 | `backends` | named backends, each an `id`, a `kind` (`prom` or `grafana`) and an optional `vantage` slug (section 17); duplicate ids are refused |
-| `sources` | informational documents: `scry` or `cubit`, each with a `path_ref` |
+| `sources` | informational documents. `scry` is read from `path_ref`. `cubit` is either a file (`via: file`, `path_ref`) or push testimony from 1 to 16 hosts (`via: push`, `hosts[]` of `slug` and `token_file`; `path_ref` is forbidden) |
 | `queries` | named queries (section 7) |
 | `freshness` | `stale_after` (default 120s), `skew_budget` (1s to 300s, default 10s) and `declaration_grace_s` (whole seconds, 0 to 86400, default 240); the loader fills each one left out |
 | `tokens` | `read_file`, `signal_file` and `testimony_file` (the testimony write token; required in the schema when any authority uses `via: push`) — token file locations (section 6) |
@@ -361,6 +363,22 @@ The blocks are the oracle: where Scry's page and a block disagree, the block win
 | `yellow-one-alert` | YELLOW | the plain one-alert case |
 
 The goldens are the oracle: where Augur's prose and a golden disagree, the golden wins, and a change to the mapping updates both.
+
+### Vendored Cubit cases
+
+`testdata/cubit/<case>/` holds `scan.json` and `block.json`: byte-for-byte copies of Cubit's `testdata/vigil/<case>/` pair at the commit `testdata/cubit/SOURCE` records, where Cubit's own oracle test checks the pair with a reference projection. `schema/cubit.scan.v0.schema.json` is the vendored Cubit scan schema, and `scripts/check-vendor.sh` compares every file with the upstream commit and pins the exact set, as it does for Scry. `internal/schematest` validates each `scan.json` as `cubit.scan/v0`, each `block.json` as a `$defs/cubit` host item, and refuses a summary whose `cubit{}` carries an extra member or more than five `top` entries.
+
+| Case | What the pair pins |
+| --- | --- |
+| `full` | two roots on one host: a workspace root with its workspaces and a cache root with every cache area |
+| `partial` | a partial root: `success: true` with `partial: true`, sizes as lower bounds |
+| `failed-root` | a root that failed and was never measured: `bytes: 0` and no members, beside a healthy root |
+| `unobserved` | `observed: false`: the entry carries the flag and `generated_at`, and no `disk` |
+| `top-cut` | seven workspaces: `top` holds five, biggest first, with a tie cut by name |
+| `workspace-dropped` | an address-shaped label and a tailnet-shaped label: both in the document, neither in the block |
+| `caches` | two cache roots: `caches` sorted by kind and `top` empty |
+
+A Cubit block is the projection of that document, one host entry per configured host; where Cubit's page and a pair disagree, the pair wins.
 
 ## 21. Freshness and declaration fields in the summary
 

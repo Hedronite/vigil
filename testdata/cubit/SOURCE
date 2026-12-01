@@ -1,0 +1,19 @@
+repo: Hedronite/cubit
+commit: 2693ee049a5e417c35472853943f80e3dd194a87
+note: byte-for-byte copies of the Cubit scan schema and the seven golden pairs, fetched from the commit above.
+files:
+  - schema/cubit.scan.v0.schema.json 492757d83a659d477e6bd96d2de45ddb2124a60848d490e0e9bd5ef9b5fb1b22 schemas/cubit.scan.v0.schema.json
+  - testdata/cubit/caches/scan.json 7d814516d892f4cc3298e1b2dfe869ed3074e9fcd8af5106c158e351e54bfc41 testdata/vigil/caches/scan.json
+  - testdata/cubit/caches/block.json 7d788ebbd2e13b7999f02138b46f3b6d1ec1336628546f45a6256fc1e2642b90 testdata/vigil/caches/block.json
+  - testdata/cubit/failed-root/scan.json 8355b1635d0f8c6604842d88fa66a1619610bbd93508252c108b04903057b591 testdata/vigil/failed-root/scan.json
+  - testdata/cubit/failed-root/block.json a286f721cbcb30a8540a523e3c040de7b4b6fed739d694da7c123a22e8179124 testdata/vigil/failed-root/block.json
+  - testdata/cubit/full/scan.json 50d5dcc3d9136ea521165ea0f41b9e29345cd2e88e64c284a9c57a931fa853a6 testdata/vigil/full/scan.json
+  - testdata/cubit/full/block.json eb7272a50df6d215bac553d1925aa73004965ad7ed59e5a0d3b4d36d7d1a8794 testdata/vigil/full/block.json
+  - testdata/cubit/partial/scan.json 33aafcbe124d4267afa0f43e82f0640356f2f164dba07e0acc0f4e239bcd01c0 testdata/vigil/partial/scan.json
+  - testdata/cubit/partial/block.json becd2af24dc68b07bbbd8a424da338289374fee3f362125b288942d6cc8250fc testdata/vigil/partial/block.json
+  - testdata/cubit/top-cut/scan.json a3c4419d6f7b5a8bff52e4c54a92e5ed4b89f457a253f83ce5cded99a55701bb testdata/vigil/top-cut/scan.json
+  - testdata/cubit/top-cut/block.json bc14529ae343b5a825c6b1ff987c51f5f884b2500ada5b6e6f5bfa81ddd657d8 testdata/vigil/top-cut/block.json
+  - testdata/cubit/unobserved/scan.json b2bda83c55b792bf14a75e727da329b6dfe5501f0d8fd606ec44ae7c1e3a1a39 testdata/vigil/unobserved/scan.json
+  - testdata/cubit/unobserved/block.json 4374d7bf08aa689baa3864e81c51c76bc30e33606d7cb3d5e590ea3630511a78 testdata/vigil/unobserved/block.json
+  - testdata/cubit/workspace-dropped/scan.json b30755aec6c1d54d3acb8c6c76d56ac351d346c998338917f25f706c97a90d0a testdata/vigil/workspace-dropped/scan.json
+  - testdata/cubit/workspace-dropped/block.json 91692d2788220f557fd3e2d202ff4ff04529e13b0787be5c952830798b97af05 testdata/vigil/workspace-dropped/block.json
