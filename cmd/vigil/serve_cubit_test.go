@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -185,6 +186,11 @@ func TestServeSummaryCarriesCubitRows(t *testing.T) {
 	if len(doc.Sources) != 3 || doc.Sources[0].ID != "simplex" || doc.Sources[1].Host != "edge" || doc.Sources[2].Host != "lab" {
 		t.Fatalf("sources = %+v", doc.Sources)
 	}
+	for _, row := range doc.Sources[1:] {
+		if row.ObservedAt != nil || row.ReceivedAt != nil {
+			t.Errorf("a never-pushed host has a time: %+v", row)
+		}
+	}
 	var block struct {
 		Hosts []struct {
 			Host string `json:"host"`
@@ -327,5 +333,80 @@ func TestServeCubitUsesSourceStaleAfter(t *testing.T) {
 	}
 	if row := rowFor(""); row.State != "ok" {
 		t.Errorf("default 900s: row = %+v", row)
+	}
+}
+
+// TestCubitNoTestimonyMatchesTheOneShot: with no testimony, serve and the
+// one-shot command produce the same bytes, zero times included.
+func TestCubitNoTestimonyMatchesTheOneShot(t *testing.T) {
+	// No grace window: a one-shot run has no memory of a declaration change, so
+	// the comparison pins the Cubit rows and block, not that difference.
+	grace := config.Seconds(0)
+	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+	cfg := &config.Config{
+		Freshness:   &config.Freshness{StaleAfter: "120s", SkewBudget: "10s", DeclarationGraceS: &grace},
+		Authorities: []config.Authority{{ID: "simplex", Via: "push"}},
+		Sources: []config.Source{{ID: "cubit", Via: "push", Hosts: []config.SourceHost{
+			{Slug: "lab", TokenFile: "env:LAB"}, {Slug: "edge", TokenFile: "env:EDGE"},
+		}}},
+	}
+	one, err := buildSummary(context.Background(), cfg, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	served, err := serveSummary(context.Background(), cfg, server.NewState(), server.NewTestimonyStore(), now, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := json.Marshal(one)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := json.Marshal(served)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(a, b) {
+		var da, db summary.Document
+		if json.Unmarshal(a, &da) != nil || json.Unmarshal(b, &db) != nil {
+			t.Fatalf("serve differs and neither side decodes")
+		}
+		t.Fatalf("serve differs from the one-shot: sources %v/%v cubit %s/%s drift %v/%v overall %v/%v",
+			da.Sources, db.Sources, da.Cubit, db.Cubit, da.DeclarationDrift, db.DeclarationDrift, da.Overall, db.Overall)
+	}
+}
+
+// TestCubitMixedHosts: one pushed host carries its times, the other stays null.
+func TestCubitMixedHosts(t *testing.T) {
+	grace := config.Seconds(240)
+	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+	cfg := &config.Config{
+		Freshness:   &config.Freshness{StaleAfter: "120s", SkewBudget: "10s", DeclarationGraceS: &grace},
+		Authorities: []config.Authority{{ID: "simplex", Via: "push"}},
+		Sources: []config.Source{{ID: "cubit", Via: "push", Hosts: []config.SourceHost{
+			{Slug: "lab", TokenFile: "env:LAB"}, {Slug: "edge", TokenFile: "env:EDGE"},
+		}}},
+	}
+	st := server.NewState()
+	store := server.NewTestimonyStore()
+	doc := &cubitdoc.Document{Host: "lab", Observed: true, GeneratedAt: now.Add(-time.Minute), GeneratedAtText: "2026-01-15T11:59:00Z", Roots: []cubitdoc.Root{}}
+	if _, err := store.AcceptCubit("lab", []byte("body"), doc, st, now); err != nil {
+		t.Fatal(err)
+	}
+	got, err := serveSummary(context.Background(), cfg, st, store, now, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, row := range got.Sources {
+		switch row.Host {
+		case "lab":
+			if row.ObservedAt == nil || row.ReceivedAt == nil {
+				t.Errorf("pushed host lacks times: %+v", row)
+			}
+		case "edge":
+			if row.ObservedAt != nil || row.ReceivedAt != nil {
+				t.Errorf("unpushed host has a time: %+v", row)
+			}
+		}
 	}
 }

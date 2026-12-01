@@ -115,7 +115,9 @@ func cubitRowsServe(s *config.Source, st *server.State, testimony *server.Testim
 		if err := interrupted(err); err != nil {
 			return nil, nil, err
 		}
-		row, entry := summary.FromCubitEntry(host.Slug, false, time.Time{}, nil, nil, cubitdoc.Unobserved(host.Slug), err, received, staleAfter, skew, now)
+		// Nothing stored is the same no-testimony shape the one-shot uses: no
+		// observed_at and no received_at, never a zero time.
+		row, entry := summary.FromCubit(host.Slug, nil, time.Time{}, err, staleAfter, skew, now)
 		if stored != nil {
 			row, entry = summary.FromCubitEntry(host.Slug, stored.Observed, stored.Generated, stored.ValidFor, stored.Declaration, stored.Entry, nil, received, staleAfter, skew, now)
 		}
