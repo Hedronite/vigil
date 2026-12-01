@@ -310,3 +310,34 @@ func TestCubitRowWithoutAHostIsNotAWitness(t *testing.T) {
 		}
 	}
 }
+
+// TestCubitValidForShortensTheLifetime: eff_valid_for is the smaller of the
+// document's valid_for and the source's stale_after.
+func TestCubitValidForShortensTheLifetime(t *testing.T) {
+	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+	validFor := 600
+	for name, age := range map[string]time.Duration{"inside valid_for": 599 * time.Second, "past valid_for": 601 * time.Second} {
+		t.Run(name, func(t *testing.T) {
+			generated := now.Add(-age)
+			doc := &cubitdoc.Document{Host: "lab", Observed: true, GeneratedAt: generated, GeneratedAtText: stamp(generated), ValidFor: &validFor, Roots: []cubitdoc.Root{}}
+			row, _ := FromCubit("lab", doc, generated, nil, CubitStaleAfter, 10*time.Second, now)
+			want := reasons.StateOK
+			if age > 600*time.Second {
+				want = reasons.StateStale
+			}
+			if row.State != want {
+				t.Fatalf("state %q, want %q (%+v)", row.State, want, row)
+			}
+		})
+	}
+}
+
+// TestCubitReceivedAtIsClampedToNow: a sighting cannot be later than the clock,
+// so a caller told a future instant records now.
+func TestCubitReceivedAtIsClampedToNow(t *testing.T) {
+	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+	row, _ := FromCubitEntry("lab", true, now.Add(-time.Minute), nil, nil, cubitdoc.Unobserved("lab"), nil, now.Add(time.Hour), CubitStaleAfter, 10*time.Second, now)
+	if row.ReceivedAt == nil || *row.ReceivedAt != stamp(now) {
+		t.Fatalf("received_at = %v, want %s", row.ReceivedAt, stamp(now))
+	}
+}

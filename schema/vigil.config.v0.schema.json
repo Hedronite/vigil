@@ -282,6 +282,11 @@
         "path_ref": {
           "$ref": "#/$defs/locator"
         },
+        "stale_after": {
+          "description": "How long a pushed Cubit source's document stands, in whole seconds, defaulting to 900s. A document's valid_for can only shorten it.",
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,3}s$"
+        },
         "hosts": {
           "description": "The Cubit build hosts, 1 to 16. Each holds its own token; a document whose host differs from the token's host is refused.",
           "type": "array",

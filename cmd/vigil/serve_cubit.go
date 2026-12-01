@@ -106,7 +106,7 @@ func cubitRowsOneShot(s *config.Source, now time.Time) ([]summary.Source, []cubi
 // the block from the same accepted documents. The store already holds the
 // projection, so nothing is re-decoded; a body it cannot present is reported as
 // unavailable by FromCubitEntry, never as a failure of the whole summary.
-func cubitRowsServe(s *config.Source, st *server.State, testimony *server.TestimonyStore, skew time.Duration, now time.Time) ([]summary.Source, []cubitdoc.Host, error) {
+func cubitRowsServe(s *config.Source, st *server.State, testimony *server.TestimonyStore, staleAfter, skew time.Duration, now time.Time) ([]summary.Source, []cubitdoc.Host, error) {
 	hosts := cubitPushHosts(s)
 	rows := make([]summary.Source, 0, len(hosts))
 	entries := make([]cubitdoc.Host, 0, len(hosts))
@@ -115,9 +115,9 @@ func cubitRowsServe(s *config.Source, st *server.State, testimony *server.Testim
 		if err := interrupted(err); err != nil {
 			return nil, nil, err
 		}
-		row, entry := summary.FromCubitEntry(host.Slug, false, time.Time{}, nil, nil, cubitdoc.Unobserved(host.Slug), err, received, summary.CubitStaleAfter, skew, now)
+		row, entry := summary.FromCubitEntry(host.Slug, false, time.Time{}, nil, nil, cubitdoc.Unobserved(host.Slug), err, received, staleAfter, skew, now)
 		if stored != nil {
-			row, entry = summary.FromCubitEntry(host.Slug, stored.Observed, stored.Generated, stored.ValidFor, stored.Declaration, stored.Entry, nil, received, summary.CubitStaleAfter, skew, now)
+			row, entry = summary.FromCubitEntry(host.Slug, stored.Observed, stored.Generated, stored.ValidFor, stored.Declaration, stored.Entry, nil, received, staleAfter, skew, now)
 		}
 		rows = append(rows, row)
 		entries = append(entries, entry)

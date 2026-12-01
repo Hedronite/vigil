@@ -39,11 +39,20 @@ func serveSummary(ctx context.Context, cfg *config.Config, st *server.State, tes
 			in.Augur = block
 		}
 	}
+	if err := appendServeSources(ctx, cfg, &in, st, testimony, skew, now); err != nil {
+		return nil, err
+	}
+	return summary.Combine(in, now), nil
+}
+
+// appendServeSources adds what each configured informational source contributes
+// while serving: Cubit rows and block from the testimony store, or the Scry row.
+func appendServeSources(ctx context.Context, cfg *config.Config, in *summary.Input, st *server.State, testimony *server.TestimonyStore, skew time.Duration, now time.Time) error {
 	for _, configured := range cfg.Sources {
 		if configured.ID == cubitdoc.Source && configured.ViaEffective() == "push" {
-			rows, hosts, err := cubitRowsServe(&configured, st, testimony, skew, now)
+			rows, hosts, err := cubitRowsServe(&configured, st, testimony, time.Duration(configured.StaleAfterSeconds())*time.Second, skew, now)
 			if err != nil {
-				return nil, err
+				return err
 			}
 			in.Sources = append(in.Sources, rows...)
 			in.Cubit = summary.CubitBlock(hosts)
@@ -56,14 +65,14 @@ func serveSummary(ctx context.Context, cfg *config.Config, st *server.State, tes
 		}
 		row, block, err := scrySourceServe(ctx, cfg.Freshness, configured, st, skew, now)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		in.Sources = append(in.Sources, row)
 		if block != nil {
 			in.Scry = block
 		}
 	}
-	return summary.Combine(in, now), nil
+	return nil
 }
 
 // scrySourceServe reads an informational source's file with serve memory: the

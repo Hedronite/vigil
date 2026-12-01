@@ -118,6 +118,15 @@ func buildSummary(ctx context.Context, cfg *config.Config, now time.Time) (*summ
 			in.Augur = block
 		}
 	}
+	if err := appendOneShotSources(ctx, cfg, &in, skew, now); err != nil {
+		return nil, err
+	}
+	return summary.Combine(in, now), nil
+}
+
+// appendOneShotSources adds what each configured informational source
+// contributes to a one-shot summary: Cubit rows and block, or the Scry row.
+func appendOneShotSources(ctx context.Context, cfg *config.Config, in *summary.Input, skew time.Duration, now time.Time) error {
 	for _, configured := range cfg.Sources {
 		if configured.ID == cubitdoc.Source && configured.ViaEffective() == "push" {
 			rows, hosts := cubitRowsOneShot(&configured, now)
@@ -131,14 +140,14 @@ func buildSummary(ctx context.Context, cfg *config.Config, now time.Time) (*summ
 		}
 		row, block, err := readSource(ctx, cfg.Freshness, configured, skew, now)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		in.Sources = append(in.Sources, row)
 		if block != nil {
 			in.Scry = block
 		}
 	}
-	return summary.Combine(in, now), nil
+	return nil
 }
 
 // readSource is what one configured Scry source contributes: its row and its

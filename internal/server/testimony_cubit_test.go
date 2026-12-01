@@ -77,6 +77,8 @@ func TestCubitTokenClassesEveryRoute(t *testing.T) {
 	}
 	if rec := postCubitHTTP(t, opts, "lab-token", doc); rec.Code != http.StatusAccepted {
 		t.Fatalf("the host's own token: %d %s", rec.Code, rec.Body.String())
+	} else if !bytes.Contains(rec.Body.Bytes(), []byte(`"source":"cubit"`)) {
+		t.Errorf("receipt does not name cubit: %s", rec.Body.String())
 	}
 }
 

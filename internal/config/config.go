@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/Hedronite/vigil/internal/exitcode"
@@ -113,10 +114,27 @@ func (a Authority) ViaEffective() string {
 
 // Source is an informational document that never colours the summary.
 type Source struct {
-	ID      string       `yaml:"id"`
-	Via     string       `yaml:"via"`
-	PathRef string       `yaml:"path_ref"`
-	Hosts   []SourceHost `yaml:"hosts"`
+	ID         string       `yaml:"id"`
+	Via        string       `yaml:"via"`
+	PathRef    string       `yaml:"path_ref"`
+	StaleAfter string       `yaml:"stale_after"`
+	Hosts      []SourceHost `yaml:"hosts"`
+}
+
+// DefaultSourceStaleAfter is how long a pushed Cubit source's document stands
+// when the config does not shorten it.
+const DefaultSourceStaleAfter = "900s"
+
+// StaleAfterSeconds is the source's stale_after in whole seconds, defaulted.
+func (s Source) StaleAfterSeconds() int {
+	if s.StaleAfter == "" {
+		return 900
+	}
+	seconds, err := strconv.Atoi(strings.TrimSuffix(s.StaleAfter, "s"))
+	if err != nil {
+		return 900
+	}
+	return seconds
 }
 
 // SourceHost is one Cubit build host: its public slug and the file holding its
@@ -345,10 +363,16 @@ func (c *Config) checkSource(field string, s Source) error {
 		if len(s.Hosts) > 0 {
 			return usageErr(c.file, field+".hosts", "scry takes no hosts")
 		}
+		if s.StaleAfter != "" {
+			return usageErr(c.file, field+".stale_after", "scry takes no stale_after")
+		}
 		return checkLocator(c.file, field+".path_ref", s.PathRef)
 	}
 	if s.ViaEffective() == "push" {
 		return c.checkCubitPush(field, s)
+	}
+	if s.StaleAfter != "" {
+		return usageErr(c.file, field+".stale_after", "only a pushed source takes stale_after")
 	}
 	if s.Via != "" && s.Via != "file" {
 		return usageErr(c.file, field+".via", "want file or push, got %q", s.Via)
@@ -364,6 +388,9 @@ func (c *Config) checkSource(field string, s Source) error {
 func (c *Config) checkCubitPush(field string, s Source) error {
 	if s.PathRef != "" {
 		return usageErr(c.file, field+".path_ref", "a pushed source forbids path_ref")
+	}
+	if s.StaleAfter != "" && !durationPattern.MatchString(s.StaleAfter) {
+		return usageErr(c.file, field+".stale_after", "%q is not a duration in seconds", s.StaleAfter)
 	}
 	if len(s.Hosts) < 1 || len(s.Hosts) > 16 {
 		return usageErr(c.file, field+".hosts", "want 1 to 16 hosts, got %d", len(s.Hosts))

@@ -5,6 +5,7 @@ authorities:
 sources:
   - id: cubit
     via: push
+    stale_after: 300s
     hosts:
       - slug: edge
         token_file: env:VIGIL_CUBIT_EDGE_TOKEN

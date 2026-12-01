@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Hedronite/vigil/internal/config"
+	"github.com/Hedronite/vigil/internal/cubitdoc"
 	"github.com/Hedronite/vigil/internal/exitcode"
 	"github.com/Hedronite/vigil/internal/server"
 	"github.com/Hedronite/vigil/internal/summary"
@@ -287,5 +288,44 @@ func TestServeSummaryPoisonedCubitEntryIsData(t *testing.T) {
 	}
 	if !found {
 		t.Error("the poisoned host has no row")
+	}
+}
+
+// TestServeCubitUsesSourceStaleAfter: the source's stale_after, not a fixed
+// constant, is what ages a Cubit row.
+func TestServeCubitUsesSourceStaleAfter(t *testing.T) {
+	grace := config.Seconds(240)
+	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+	doc := &cubitdoc.Document{Host: "lab", Observed: true, GeneratedAt: now.Add(-120 * time.Second), GeneratedAtText: "2026-01-15T11:58:00Z", Roots: []cubitdoc.Root{}}
+	rowFor := func(staleAfter string) summary.Source {
+		cfg := &config.Config{
+			Freshness:   &config.Freshness{StaleAfter: "120s", SkewBudget: "10s", DeclarationGraceS: &grace},
+			Authorities: []config.Authority{{ID: "simplex", Via: "push"}},
+			Sources: []config.Source{{ID: "cubit", Via: "push", StaleAfter: staleAfter, Hosts: []config.SourceHost{
+				{Slug: "lab", TokenFile: "env:LAB"},
+			}}},
+		}
+		st := server.NewState()
+		store := server.NewTestimonyStore()
+		if _, err := store.AcceptCubit("lab", []byte("body"), doc, st, now); err != nil {
+			t.Fatal(err)
+		}
+		got, err := serveSummary(context.Background(), cfg, st, store, now, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, row := range got.Sources {
+			if row.ID == "cubit" {
+				return row
+			}
+		}
+		t.Fatal("no cubit row")
+		return summary.Source{}
+	}
+	if row := rowFor("60s"); row.State != "stale" || row.DetailCode == nil || *row.DetailCode != "source_stale" {
+		t.Errorf("60s: row = %+v", row)
+	}
+	if row := rowFor(""); row.State != "ok" {
+		t.Errorf("default 900s: row = %+v", row)
 	}
 }

@@ -96,3 +96,37 @@ func TestCubitPushMessages(t *testing.T) {
 		})
 	}
 }
+
+// TestCubitStaleAfter: a pushed source takes a duration in seconds, defaults to
+// 900, and no other source takes it.
+func TestCubitStaleAfter(t *testing.T) {
+	valid := cubitBase + "sources:\n  - id: cubit\n    via: push\n    stale_after: 60s\n    hosts:\n      - slug: lab\n        token_file: env:TT\n"
+	cfg, err := writeConfig(t, valid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Sources[0].StaleAfterSeconds(); got != 60 {
+		t.Errorf("stale_after = %d, want 60", got)
+	}
+	defaulted := cubitBase + "sources:\n  - id: cubit\n    via: push\n    hosts:\n      - slug: lab\n        token_file: env:TT\n"
+	cfg, err = writeConfig(t, defaulted)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Sources[0].StaleAfterSeconds(); got != 900 {
+		t.Errorf("default stale_after = %d, want 900", got)
+	}
+	refused := map[string]string{
+		"zero": cubitBase + "sources:\n  - id: cubit\n    via: push\n    stale_after: 0s\n    hosts:\n      - slug: lab\n        token_file: env:TT\n",
+		"no s": cubitBase + "sources:\n  - id: cubit\n    via: push\n    stale_after: 60\n    hosts:\n      - slug: lab\n        token_file: env:TT\n",
+		"scry": cubitBase + "sources:\n  - id: scry\n    stale_after: 60s\n    path_ref: env:XX\n",
+		"file": cubitBase + "sources:\n  - id: cubit\n    stale_after: 60s\n    path_ref: env:XX\n",
+	}
+	for name, body := range refused {
+		t.Run(name, func(t *testing.T) {
+			if _, err := writeConfig(t, body); err == nil {
+				t.Fatal("loaded, want a refusal")
+			}
+		})
+	}
+}
