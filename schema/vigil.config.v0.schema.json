@@ -301,7 +301,8 @@
             ],
             "properties": {
               "slug": {
-                "$ref": "#/$defs/slug"
+                "$ref": "#/$defs/slug",
+                "maxLength": 26
               },
               "token_file": {
                 "$ref": "#/$defs/locator"

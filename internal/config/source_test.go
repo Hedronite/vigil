@@ -130,3 +130,18 @@ func TestCubitStaleAfter(t *testing.T) {
 		})
 	}
 }
+
+// TestCubitPushHostSlugLength: "cubit-" plus the host must fit a summary
+// subject slug, so the host is capped at 26 characters.
+func TestCubitPushHostSlugLength(t *testing.T) {
+	host := func(n int) string { return "a" + strings.Repeat("b", n-1) }
+	body := func(n int) string {
+		return cubitBase + "sources:\n  - id: cubit\n    via: push\n    hosts:\n      - slug: " + host(n) + "\n        token_file: env:TT\n"
+	}
+	if _, err := writeConfig(t, body(26)); err != nil {
+		t.Fatalf("26 characters refused: %v", err)
+	}
+	if _, err := writeConfig(t, body(27)); err == nil {
+		t.Fatal("27 characters accepted")
+	}
+}

@@ -167,7 +167,7 @@ The top-level keys are:
 | `authorities` | required, at least one: `simplex` or `augur`, each with `via` (`file` or `push`, default `file`). A `file` authority requires `path_ref`; a `push` authority forbids it and reads testimony from the in-memory store when `vigil serve` is running (G4). Optional `stale_after` per authority. |
 | `listen` | the bind address (section 6) |
 | `backends` | named backends, each an `id`, a `kind` (`prom` or `grafana`) and an optional `vantage` slug (section 17); duplicate ids are refused |
-| `sources` | informational documents. `scry` is read from `path_ref`. `cubit` is either a file (`via: file`, `path_ref`) or push testimony from 1 to 16 hosts (`via: push`, `hosts[]` of `slug` and `token_file`; `path_ref` is forbidden) |
+| `sources` | informational documents. `scry` is read from `path_ref`. `cubit` is either a file (`via: file`, `path_ref`) or push testimony from 1 to 16 hosts (`via: push`, `hosts[]` of `slug` and `token_file`; `path_ref` is forbidden; an optional `stale_after` in whole seconds, default 900s, bounds the rows, and each host is a Vigil slug of at most 26 characters because a drift witness is `cubit-` plus the host) |
 | `queries` | named queries (section 7) |
 | `freshness` | `stale_after` (default 120s), `skew_budget` (1s to 300s, default 10s) and `declaration_grace_s` (whole seconds, 0 to 86400, default 240); the loader fills each one left out |
 | `tokens` | `read_file`, `signal_file` and `testimony_file` (the testimony write token; required in the schema when any authority uses `via: push`) — token file locations (section 6) |
@@ -391,7 +391,9 @@ Every field here is optional in `vigil.summary/v0`, so a document without them s
 | `valid_for` | each verdict and source | the producer's own value in seconds as published, not `eff_valid_for`; null when the document has none |
 | `declaration` | each verdict and source | the digest the witness document carries, or null when it declares none |
 
-A Cubit row stands for the smaller of its `valid_for` and 900 seconds (`eff_valid_for`), its `observed_at` is the document's `generated_at`, and its `received_at` is the server clock at the push. Its `declaration` is a drift witness only while the row is `ok`, and each host is its own witness named `cubit-<host>` (the subject grammar is a slug, so a slash is not used), so a drifting host is named and its neighbours are not blamed.
+A Cubit row stands for the smaller of its `valid_for` and the source's `stale_after` (default 900 seconds, configured on the pushed source; this is `eff_valid_for`), its `observed_at` is the document's `generated_at`, and its `received_at` is the server clock at the push. Its `declaration` is a drift witness only while the row is `ok`, and each host is its own witness named `cubit-<host>` (the subject grammar is a slug, so a slash is not used), so a drifting host is named and its neighbours are not blamed.
+
+A pushed Cubit host is a Vigil slug of at most 26 characters (`^[a-z][a-z0-9-]{0,25}$`), so `cubit-` plus the host still fits a 32-character summary subject slug.
 
 A Cubit document is bounded at decode: at most 64 roots with unique aliases, at most 1024 labelled workspaces per root, and at most one entry per cache kind. A document over any of these is `unavailable` (`source_unavailable`), so one host token cannot make the block echo about 4 MiB. The address and tailnet drops match a whole workspace label, as the schema's `not` patterns do: a name such as `192.0.2.7/build` is kept, and per-segment matching is future work.
 | `declaration` | top level | Vigil's own configured digest, the reference, or null |

@@ -212,7 +212,10 @@ type OverlayHost struct {
 }
 
 var (
-	slugPattern        = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+	slugPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+	// pushHostPattern bounds a pushed Cubit host: "cubit-" plus the host must
+	// still be a summary subject slug, so the host is at most 26 characters.
+	pushHostPattern    = regexp.MustCompile(`^[a-z][a-z0-9-]{0,25}$`)
 	declarationPattern = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
 	durationPattern    = regexp.MustCompile(`^[1-9][0-9]{0,3}s$`)
 	// skewPattern is 1s to 300s.
@@ -398,8 +401,8 @@ func (c *Config) checkCubitPush(field string, s Source) error {
 	seen := map[string]bool{}
 	for j, h := range s.Hosts {
 		hostField := fmt.Sprintf("%s.hosts[%d]", field, j)
-		if !slugPattern.MatchString(h.Slug) {
-			return usageErr(c.file, hostField+".slug", "%q is not a slug", h.Slug)
+		if !pushHostPattern.MatchString(h.Slug) {
+			return usageErr(c.file, hostField+".slug", "%q is not a slug of at most 26 characters (a drift witness is cubit- plus the host)", h.Slug)
 		}
 		if seen[h.Slug] {
 			return usageErr(c.file, hostField+".slug", "duplicate host %q", h.Slug)

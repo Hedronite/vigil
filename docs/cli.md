@@ -283,7 +283,7 @@ failure exits **5** before any route opens, with one `vigil.error/v0` line on
 stderr and nothing on stdout. One secret may not open two doors: the read, the
 signal and the testimony tokens must each be a different file, and a shared one
 is `token_shared`. Each Cubit host's token must also differ from every other
-host's token and from those three.
+host's token and from those three, and each pushed Cubit host slug is at most 26 characters (a drift witness is `cubit-` plus the host).
 
 Routes on `vigil serve`:
 
