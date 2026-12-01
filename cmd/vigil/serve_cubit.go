@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"sort"
@@ -11,6 +10,7 @@ import (
 	"github.com/Hedronite/vigil/internal/cubitdoc"
 	"github.com/Hedronite/vigil/internal/exitcode"
 	"github.com/Hedronite/vigil/internal/server"
+	"github.com/Hedronite/vigil/internal/simplexdoc"
 	"github.com/Hedronite/vigil/internal/summary"
 )
 
@@ -41,7 +41,10 @@ func loadCubitTokenHashes(cfg *config.Config) (map[string][32]byte, error) {
 	}
 	out := make(map[string][32]byte, len(s.Hosts))
 	for _, host := range s.Hosts {
-		path, err := server.ReadTokenPath(host.TokenFile)
+		// The host's own locator, resolved directly: the read-token environment
+		// override is for the read token, and using it here would make every host
+		// hash to the read token.
+		path, err := simplexdoc.ResolvePath(host.TokenFile)
 		if err != nil {
 			return nil, cubitTokenStartup(err)
 		}
@@ -99,18 +102,23 @@ func cubitRowsOneShot(s *config.Source, now time.Time) ([]summary.Source, []cubi
 	return rows, entries
 }
 
-// cubitRowsServe is what a serving run reports: one row per configured host,
-// read from the testimony store, and the block from the same documents.
-func cubitRowsServe(ctx context.Context, s *config.Source, st *server.State, testimony *server.TestimonyStore, skew time.Duration, now time.Time) ([]summary.Source, []cubitdoc.Host, error) {
+// cubitRowsServe is what a serving run reports: one row per configured host and
+// the block from the same accepted documents. The store already holds the
+// projection, so nothing is re-decoded; a body it cannot present is reported as
+// unavailable by FromCubitEntry, never as a failure of the whole summary.
+func cubitRowsServe(s *config.Source, st *server.State, testimony *server.TestimonyStore, skew time.Duration, now time.Time) ([]summary.Source, []cubitdoc.Host, error) {
 	hosts := cubitPushHosts(s)
 	rows := make([]summary.Source, 0, len(hosts))
 	entries := make([]cubitdoc.Host, 0, len(hosts))
 	for _, host := range hosts {
-		doc, received, err := testimony.CubitObservation(host.Slug, st, now)
+		stored, received, err := testimony.CubitObservation(host.Slug, st, now)
 		if err := interrupted(err); err != nil {
 			return nil, nil, err
 		}
-		row, entry := summary.FromCubit(host.Slug, doc, received, err, summary.CubitStaleAfter, skew, now)
+		row, entry := summary.FromCubitEntry(host.Slug, false, time.Time{}, nil, nil, cubitdoc.Unobserved(host.Slug), err, received, summary.CubitStaleAfter, skew, now)
+		if stored != nil {
+			row, entry = summary.FromCubitEntry(host.Slug, stored.Observed, stored.Generated, stored.ValidFor, stored.Declaration, stored.Entry, nil, received, summary.CubitStaleAfter, skew, now)
+		}
 		rows = append(rows, row)
 		entries = append(entries, entry)
 	}

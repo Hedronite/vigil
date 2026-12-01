@@ -41,7 +41,7 @@ func serveSummary(ctx context.Context, cfg *config.Config, st *server.State, tes
 	}
 	for _, configured := range cfg.Sources {
 		if configured.ID == cubitdoc.Source && configured.ViaEffective() == "push" {
-			rows, hosts, err := cubitRowsServe(ctx, &configured, st, testimony, skew, now)
+			rows, hosts, err := cubitRowsServe(&configured, st, testimony, skew, now)
 			if err != nil {
 				return nil, err
 			}

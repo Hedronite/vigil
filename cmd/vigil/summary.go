@@ -197,7 +197,8 @@ func interrupted(err error) error {
 	var simplexRefused *simplexdoc.UnavailableError
 	var augurRefused *augurdoc.UnavailableError
 	var scryRefused *scrydoc.UnavailableError
-	if errors.As(err, &simplexRefused) || errors.As(err, &augurRefused) || errors.As(err, &scryRefused) {
+	var cubitRefused *cubitdoc.UnavailableError
+	if errors.As(err, &simplexRefused) || errors.As(err, &augurRefused) || errors.As(err, &scryRefused) || errors.As(err, &cubitRefused) {
 		return nil
 	}
 	return exitcode.Newf(exitcode.Unavailable, "interrupted", "the command was interrupted before a verdict")

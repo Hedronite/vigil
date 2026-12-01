@@ -255,3 +255,58 @@ func TestCubitStaleBoundaries(t *testing.T) {
 		})
 	}
 }
+
+// TestCubitWitnessNamesItsHost: each Cubit row is its own drift witness, so a
+// drifting host is named and the other host is not blamed.
+func TestCubitWitnessNamesItsHost(t *testing.T) {
+	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+	digestA, digestB := "sha256:"+strings.Repeat("a", 64), "sha256:"+strings.Repeat("b", 64)
+	authority := Authority{ID: "simplex", StaleAfter: 120 * time.Second, Document: &AuthorityDocument{
+		Severity: "GREEN", Reasons: []string{}, GeneratedAt: now.Add(-time.Minute), ReceivedAt: now.Add(-time.Minute),
+		Declaration: &digestA,
+	}}
+	rows := []Source{
+		{ID: "cubit", Kind: "cubit", Host: "lab", State: reasons.StateOK, Declaration: &digestB},
+		{ID: "cubit", Kind: "cubit", Host: "edge", State: reasons.StateOK, Declaration: &digestA},
+	}
+	doc := Combine(Input{Authorities: []Authority{authority}, Sources: rows, Declaration: &digestA, SkewBudget: 10 * time.Second}, now)
+	if doc.DeclarationDrift == nil {
+		t.Fatal("no drift block")
+	}
+	subjects := map[string][]string{}
+	for _, group := range doc.DeclarationDrift.ByDeclaration {
+		subjects[group.Declaration] = group.Subjects
+	}
+	if got := subjects[digestB]; len(got) != 1 || got[0] != "cubit-lab" {
+		t.Errorf("drifting subjects = %v, want cubit-lab", got)
+	}
+	if got := subjects[digestA]; len(got) != 2 || got[0] != "cubit-edge" || got[1] != "simplex" {
+		t.Errorf("agreeing subjects = %v, want cubit-edge and simplex", got)
+	}
+}
+
+// TestCubitRowWithoutAHostIsNotAWitness: a row that cannot name its host is not
+// a drift witness, and a malformed witness id never appears.
+func TestCubitRowWithoutAHostIsNotAWitness(t *testing.T) {
+	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+	digestA, digestB := "sha256:"+strings.Repeat("a", 64), "sha256:"+strings.Repeat("b", 64)
+	authority := Authority{ID: "simplex", StaleAfter: 120 * time.Second, Document: &AuthorityDocument{
+		Severity: "GREEN", Reasons: []string{}, GeneratedAt: now.Add(-time.Minute), ReceivedAt: now.Add(-time.Minute),
+		Declaration: &digestA,
+	}}
+	rows := []Source{{ID: "cubit", Kind: "cubit", State: reasons.StateOK, Declaration: &digestB}}
+	doc := Combine(Input{Authorities: []Authority{authority}, Sources: rows, Declaration: &digestA, SkewBudget: 10 * time.Second}, now)
+	if doc.DeclarationDrift == nil {
+		t.Fatal("no drift block")
+	}
+	if len(doc.DeclarationDrift.Undeclared) != 0 || doc.DeclarationDrift.Drifted {
+		t.Fatalf("an unnamed row became drift: %+v", doc.DeclarationDrift)
+	}
+	for _, group := range doc.DeclarationDrift.ByDeclaration {
+		for _, subject := range group.Subjects {
+			if subject == "" || subject == "cubit-" {
+				t.Fatalf("a malformed subject %q", subject)
+			}
+		}
+	}
+}

@@ -42,49 +42,56 @@ func CubitBlock(hosts []cubitdoc.Host) json.RawMessage {
 // unavailable with source_unavailable and the entry says only that the host was
 // not observed. A document that observed nothing keeps its flag and its time.
 func FromCubit(host string, doc *cubitdoc.Document, received time.Time, readErr error, staleAfter, skewBudget time.Duration, now time.Time) (Source, cubitdoc.Host) {
-	row := Source{ID: cubitdoc.Source, Kind: cubitdoc.Source, Host: host}
-	var refused *cubitdoc.UnavailableError
-	switch {
-	case errors.As(readErr, &refused):
-		row.State, row.DetailCode = reasons.StateUnavailable, new(refused.DetailCode)
-	case readErr != nil || doc == nil:
-		row.State, row.DetailCode = reasons.StateUnavailable, new(reasons.SourceUnavailable)
-	default:
-		return cubitRow(row, doc, received, staleAfter, skewBudget, now)
+	if readErr != nil || doc == nil {
+		return cubitRefused(host, readErr)
 	}
-	return row, cubitdoc.Unobserved(host)
+	return FromCubitEntry(host, doc.Observed, doc.GeneratedAt, doc.ValidFor, doc.Declaration, cubitdoc.Project(doc), nil, received, staleAfter, skewBudget, now)
 }
 
-// cubitRow is the row and the entry for a document that was read.
-func cubitRow(row Source, doc *cubitdoc.Document, received time.Time, staleAfter, skewBudget time.Duration, now time.Time) (Source, cubitdoc.Host) {
-	// A sighting cannot be later than now, whatever the caller was told.
+// FromCubitEntry is FromCubit for a document the store already projected: the
+// row fields and the host entry are the accepted ones, not a re-decode.
+func FromCubitEntry(host string, observed bool, generated time.Time, validFor *int, declaration *string, entry cubitdoc.Host, readErr error, received time.Time, staleAfter, skewBudget time.Duration, now time.Time) (Source, cubitdoc.Host) {
+	if readErr != nil {
+		return cubitRefused(host, readErr)
+	}
+	row := Source{ID: cubitdoc.Source, Kind: cubitdoc.Source, Host: host}
 	if received.After(now) {
 		received = now
 	}
-	observed, sighted := stamp(doc.GeneratedAt), stamp(received)
-	row.ObservedAt, row.ReceivedAt = &observed, &sighted
-	row.ValidFor, row.Declaration = doc.ValidFor, doc.Declaration
-	entry := cubitdoc.Project(doc)
-	if !doc.Observed {
+	observedText, sighted := stamp(generated), stamp(received)
+	row.ObservedAt, row.ReceivedAt = &observedText, &sighted
+	row.ValidFor, row.Declaration = validFor, declaration
+	if !observed {
 		row.State, row.DetailCode = reasons.StateUnavailable, new(reasons.SourceUnavailable)
 		return row, entry
 	}
-	row.State, row.LastOK = reasons.StateOK, &observed
-	if stale, why := cubitStale(doc, received, staleAfter, skewBudget, now); stale {
+	row.State, row.LastOK = reasons.StateOK, &observedText
+	if stale, why := cubitStale(generated, validFor, received, staleAfter, skewBudget, now); stale {
 		row.State, row.DetailCode = reasons.StateStale, new(why)
 	}
 	return row, entry
 }
 
+// cubitRefused is the row and the no-testimony entry for a host with no usable
+// document.
+func cubitRefused(host string, readErr error) (Source, cubitdoc.Host) {
+	row := Source{ID: cubitdoc.Source, Kind: cubitdoc.Source, Host: host, State: reasons.StateUnavailable, DetailCode: new(reasons.SourceUnavailable)}
+	var refused *cubitdoc.UnavailableError
+	if errors.As(readErr, &refused) {
+		row.DetailCode = new(refused.DetailCode)
+	}
+	return row, cubitdoc.Unobserved(host)
+}
+
 // cubitStale says whether the row reads stale and on what ground: a document
 // that leads the clock by more than the skew budget is stale on that, and one
 // that is merely old is stale on its age.
-func cubitStale(doc *cubitdoc.Document, received time.Time, staleAfter, skewBudget time.Duration, now time.Time) (bool, string) {
-	if doc.GeneratedAt.After(received.Add(skewBudget)) {
+func cubitStale(generated time.Time, validFor *int, received time.Time, staleAfter, skewBudget time.Duration, now time.Time) (bool, string) {
+	if generated.After(received.Add(skewBudget)) {
 		return true, reasons.ClockSkew
 	}
-	life := lifetime(doc.ValidFor, staleAfter)
-	if now.Sub(received) > life || now.Sub(doc.GeneratedAt) > life+skewBudget {
+	life := lifetime(validFor, staleAfter)
+	if now.Sub(received) > life || now.Sub(generated) > life+skewBudget {
 		return true, reasons.SourceStale
 	}
 	return false, ""

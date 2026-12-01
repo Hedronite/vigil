@@ -201,3 +201,91 @@ func TestServeSummaryCarriesCubitRows(t *testing.T) {
 		t.Fatalf("a file source contributed: sources %+v block %s", doc.Sources, doc.Cubit)
 	}
 }
+
+// TestCubitTokensIgnoreReadTokenOverride: the read, signal and testimony
+// environment overrides apply to their own tokens only. Host tokens resolve
+// their own locators, and distinctness still refuses a real duplicate.
+func TestCubitTokensIgnoreReadTokenOverride(t *testing.T) {
+	dir := t.TempDir()
+	write := func(name, secret string) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(secret), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	readPath := write("read.token", "read-secret")
+	sigPath := write("signal.token", "signal-secret")
+	witnessPath := write("testimony.token", "witness-secret")
+	labPath := write("lab.token", "lab-secret")
+	edgePath := write("edge.token", "edge-secret")
+	t.Setenv("VIGIL_READ_TOKEN_FILE", readPath)
+	t.Setenv("VIGIL_SIGNAL_TOKEN_FILE", sigPath)
+	t.Setenv("VIGIL_TESTIMONY_TOKEN_FILE", witnessPath)
+	cfg := &config.Config{Sources: []config.Source{{ID: "cubit", Via: "push", Hosts: []config.SourceHost{
+		{Slug: "lab", TokenFile: labPath}, {Slug: "edge", TokenFile: edgePath},
+	}}}}
+	hashes, err := loadCubitTokenHashes(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if hashes["lab"] != hashOf("lab-secret") || hashes["edge"] != hashOf("edge-secret") {
+		t.Fatal("a host token resolved through the read-token override")
+	}
+	if err := distinctCubitTokens(hashOf("read-secret"), hashOf("signal-secret"), hashOf("witness-secret"), hashes); err != nil {
+		t.Fatalf("distinct host tokens refused: %v", err)
+	}
+	// A real duplicate: the edge file holds the read token now.
+	if err := os.WriteFile(edgePath, []byte("read-secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	hashes, err = loadCubitTokenHashes(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := distinctCubitTokens(hashOf("read-secret"), hashOf("signal-secret"), hashOf("witness-secret"), hashes); err == nil {
+		t.Fatal("a duplicate token was accepted")
+	} else if exitOf(t, err) != exitcode.Startup {
+		t.Fatalf("exit %d, want startup", exitOf(t, err))
+	}
+}
+
+// TestServeSummaryPoisonedCubitEntryIsData: a stored body without a projection
+// that cannot decode is an unavailable row, not a failed summary.
+func TestServeSummaryPoisonedCubitEntryIsData(t *testing.T) {
+	grace := config.Seconds(240)
+	now := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+	freshness := &config.Freshness{StaleAfter: "120s", SkewBudget: "10s", DeclarationGraceS: &grace}
+	plainCfg := &config.Config{Freshness: freshness, Authorities: []config.Authority{{ID: "simplex", Via: "push"}}}
+	base, err := serveSummary(context.Background(), plainCfg, server.NewState(), server.NewTestimonyStore(), now, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := server.NewState()
+	store := server.NewTestimonyStore()
+	if _, err := store.Accept("cubit/lab", []byte("{"), now, st, now); err != nil {
+		t.Fatal(err)
+	}
+	cfg := &config.Config{Freshness: freshness, Authorities: plainCfg.Authorities, Sources: []config.Source{{
+		ID: "cubit", Via: "push", Hosts: []config.SourceHost{{Slug: "lab", TokenFile: "env:LAB"}},
+	}}}
+	doc, err := serveSummary(context.Background(), cfg, st, store, now, now)
+	if err != nil {
+		t.Fatalf("an undecodable stored body failed the summary: %v", err)
+	}
+	if !reflect.DeepEqual(doc.Overall, base.Overall) || summary.ExitCode(doc) != summary.ExitCode(base) {
+		t.Fatalf("poisoned entry moved the document: %v/%v", doc.Overall, base.Overall)
+	}
+	found := false
+	for _, row := range doc.Sources {
+		if row.ID == "cubit" && row.Host == "lab" {
+			found = true
+			if row.State != "unavailable" || row.DetailCode == nil || *row.DetailCode != "source_unavailable" {
+				t.Errorf("row = %+v", row)
+			}
+		}
+	}
+	if !found {
+		t.Error("the poisoned host has no row")
+	}
+}

@@ -238,3 +238,23 @@ func TestCubitObservationEmptyAndUndecodable(t *testing.T) {
 		t.Fatal("an undecodable store entry returned no error")
 	}
 }
+
+// TestCubitSightingsStayBounded: replacing a host's document drops that key's
+// older sightings, so a thousand increasing pushes leave a bounded map.
+func TestCubitSightingsStayBounded(t *testing.T) {
+	opts := cubitPushOpts(t)
+	base := cubitDoc(t, "full")
+	start := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+	for i := 0; i < 1000; i++ {
+		generated := start.Add(time.Duration(i) * time.Second)
+		now := generated.Add(30 * time.Second)
+		opts.Now = func() time.Time { return now }
+		body := bytes.ReplaceAll(base, []byte("2026-01-15T12:00:00Z"), []byte(generated.Format("2006-01-02T15:04:05Z")))
+		if rec := postCubitHTTP(t, opts, "lab-token", body); rec.Code != http.StatusAccepted {
+			t.Fatalf("push %d: %d %s", i, rec.Code, rec.Body.String())
+		}
+		if n := len(opts.State.sightings); n > 2 {
+			t.Fatalf("after %d pushes the sighting map holds %d entries", i+1, n)
+		}
+	}
+}

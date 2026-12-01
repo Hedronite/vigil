@@ -118,7 +118,7 @@ func TestDeclarationDrift(t *testing.T) {
 			name: "subjects are sorted and grouped", reference: digestA,
 			authority: []summary.Authority{declared("simplex", green, digestA), declared("augur", green, digestA)},
 			rows:      []summary.Source{witness("scry", "ok", ""), witness("cubit", "ok", "")},
-			overall:   green, lists: `["cubit","scry"]|[{"declaration":"A","subjects":["augur","simplex"]}]`,
+			overall:   green, lists: `["cubit-lab","scry"]|[{"declaration":"A","subjects":["augur","simplex"]}]`,
 		},
 		{
 			name: "a stale witness is not compared", reference: digestA, authority: []summary.Authority{declared("simplex", green, digestA), staleB},
@@ -130,7 +130,7 @@ func TestDeclarationDrift(t *testing.T) {
 			authority: []summary.Authority{declared("simplex", green, digestA)},
 			rows:      []summary.Source{witness("scry", "ok", digestB), witness("cubit", "ok", digestB)},
 			overall:   green, drifted: true,
-			lists: `[]|[{"declaration":"A","subjects":["simplex"]},{"declaration":"B","subjects":["cubit","scry"]}]`,
+			lists: `[]|[{"declaration":"A","subjects":["simplex"]},{"declaration":"B","subjects":["cubit-lab","scry"]}]`,
 		},
 		{
 			name: "a witness handed in twice is listed once", reference: digestA,
@@ -140,7 +140,7 @@ func TestDeclarationDrift(t *testing.T) {
 				witness("cubit", "ok", ""), witness("cubit", "ok", ""),
 			},
 			overall: green, drifted: true,
-			lists: `["cubit"]|[{"declaration":"A","subjects":["simplex"]},{"declaration":"B","subjects":["scry"]}]`,
+			lists: `["cubit-lab"]|[{"declaration":"A","subjects":["simplex"]},{"declaration":"B","subjects":["scry"]}]`,
 		},
 		{
 			name: "backends are not witnesses", reference: digestA, authority: []summary.Authority{declared("simplex", green, digestA)},
