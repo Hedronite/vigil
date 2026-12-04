@@ -21,6 +21,11 @@ var registry = struct {
 // and Request.MaxBody) still apply to each call, so callers with different
 // deadlines or caps share a backend without sharing a configuration.
 //
+// The key is the id alone, so two addresses under one id in one process would
+// share the first. The CLI and a serve run load one config, where an id names
+// one backend; a caller that needs two addresses under one id has to key them
+// apart first.
+//
 // A configuration that fails to build is an error and is not remembered, so a
 // later call with a good one succeeds. ForBackend is safe for concurrent use.
 func ForBackend(id string, cfg Config) (*Client, error) {

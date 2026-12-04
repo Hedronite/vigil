@@ -237,6 +237,7 @@ func TestValidArgumentsReachTheHandler(t *testing.T) {
 		{[]string{"grafana", "health"}, "grafana-health"},
 		{[]string{"sources"}, "sources"},
 		{[]string{"validate"}, "validate"},
+		{[]string{"summary"}, "simplex-summary"},
 		{[]string{"simplex", "summary"}, "simplex-summary"},
 		{[]string{"prom", "query", "up_total"}, "prom-query"},
 	} {
@@ -251,7 +252,7 @@ func TestValidArgumentsReachTheHandler(t *testing.T) {
 func TestStubsAreNotVerdicts(t *testing.T) {
 	for _, args := range [][]string{
 		{"prom", "targets"}, {"prom", "query", "up_total"}, {"grafana", "health"}, {"sources"}, {"validate"},
-		{"simplex", "summary"},
+		{"summary"}, {"simplex", "summary"},
 	} {
 		code, out, errs := call(t, defaultHandlers(), args...)
 		if code != exitcode.Internal || out != "" {
@@ -367,7 +368,7 @@ func TestCommandSetIsExactlyThePublished(t *testing.T) {
 	want := map[string]bool{
 		"version": true, "prom targets": true, "prom query": true,
 		"grafana health": true, "sources": true, "validate": true, "serve": true, "help": true,
-		"simplex summary": true,
+		"summary": true, "simplex summary": true,
 	}
 	for _, g := range got {
 		if !want[g] {

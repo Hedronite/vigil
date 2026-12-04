@@ -42,9 +42,13 @@ type TestimonyStore struct {
 type storedTestimony struct {
 	generated time.Time
 	body      []byte
+	// sum is the body's SHA-256, taken at accept and used for the sighting.
+	sum [32]byte
 	// cubit is the projection and row fields stored at accept, so a summary
 	// never re-decodes a Cubit body.
 	cubit *CubitStored
+	// projection is the same for an authority document.
+	projection projection
 }
 
 // CubitStored is one host's accepted document, already projected: the row
@@ -78,7 +82,7 @@ func newReceipt(source string, generated, received time.Time) Receipt {
 // Accept stores testimony when it is newer than or equal with the same body.
 // generated is the document's own generated_at, the key the store orders by.
 func (s *TestimonyStore) Accept(source string, body []byte, generated time.Time, st *State, now time.Time) (Receipt, error) {
-	return s.accept(source, body, generated, st, now, nil)
+	return s.accept(source, storedTestimony{body: body}, generated, st, now)
 }
 
 // AcceptCubit stores one host's document with its projection already taken, so
@@ -91,34 +95,25 @@ func (s *TestimonyStore) AcceptCubit(host string, body []byte, doc *cubitdoc.Doc
 		Declaration: doc.Declaration,
 		Entry:       cubitdoc.Project(doc),
 	}
-	return s.accept(cubitKey(host), body, doc.GeneratedAt, st, now, stored)
+	return s.accept(cubitKey(host), storedTestimony{body: body, cubit: stored}, doc.GeneratedAt, st, now)
 }
 
-func (s *TestimonyStore) accept(source string, body []byte, generated time.Time, st *State, now time.Time, cubit *CubitStored) (Receipt, error) {
-	incoming := generated.UTC()
+// accept stores next, which carries the body and its projections, when its
+// document is newer than the stored one or the same bytes again.
+func (s *TestimonyStore) accept(source string, next storedTestimony, generated time.Time, st *State, now time.Time) (Receipt, error) {
+	next.generated, next.sum = generated.UTC(), sha256.Sum256(next.body)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cur, ok := s.entries[source]
-	if !ok {
-		received := st.ReceivedAt(source, incoming, body, now)
-		s.entries[source] = storedTestimony{generated: incoming, body: bytes.Clone(body), cubit: cubit}
-		return newReceipt(source, incoming, received), nil
-	}
-	curGen := cur.generated.UTC()
 	switch {
-	case incoming.After(curGen):
-		received := st.ReceivedAt(source, incoming, body, now)
-		s.entries[source] = storedTestimony{generated: incoming, body: bytes.Clone(body), cubit: cubit}
-		return newReceipt(source, incoming, received), nil
-	case incoming.Before(curGen):
-		return Receipt{}, ErrStaleTestimony
-	default:
-		if bytes.Equal(cur.body, body) {
-			received := st.ReceivedAt(source, incoming, body, now)
-			return newReceipt(source, incoming, received), nil
-		}
+	case !ok || next.generated.After(cur.generated.UTC()):
+		next.body = bytes.Clone(next.body)
+		s.entries[source] = next
+	case next.generated.Before(cur.generated.UTC()) || !bytes.Equal(cur.body, next.body):
 		return Receipt{}, ErrStaleTestimony
 	}
+	received := st.ReceivedSum(source, next.generated, next.sum, now)
+	return newReceipt(source, next.generated, received), nil
 }
 
 // latest returns the entry stored under a key and when it was first sighted.
@@ -131,11 +126,11 @@ func (s *TestimonyStore) latest(key string, st *State, now time.Time) (storedTes
 	if !ok {
 		return storedTestimony{}, time.Time{}, false
 	}
-	return ent, st.ReceivedAt(key, ent.generated, ent.body, now), true
+	return ent, st.ReceivedSum(key, ent.generated, ent.sum, now), true
 }
 
-// AugurObservation returns the stored Augur observation for summary, or nil
-// when empty.
+// AugurObservation decodes the stored verdict whole, or returns nil when
+// empty. A summary reads Authority instead, which decodes nothing.
 func (s *TestimonyStore) AugurObservation(source string, st *State, now time.Time) (*augurdoc.Observation, error) {
 	ent, received, ok := s.latest(source, st, now)
 	if !ok {
@@ -168,15 +163,19 @@ func (s *TestimonyStore) CubitObservation(host string, st *State, now time.Time)
 	return stored, received, nil
 }
 
-// Observation returns the stored simplex observation for summary, or nil when empty.
+// Observation returns the stored Simplex document and its sighting, or nil when
+// empty.
 func (s *TestimonyStore) Observation(source string, st *State, now time.Time) (*simplexdoc.Observation, error) {
 	ent, received, ok := s.latest(source, st, now)
 	if !ok {
 		return nil, nil
 	}
-	doc, err := simplexdoc.Decode(ent.body)
-	if err != nil {
-		return nil, err
+	doc := ent.projection.simplex
+	if doc == nil {
+		var err error
+		if doc, err = simplexdoc.Decode(ent.body); err != nil {
+			return nil, err
+		}
 	}
 	return &simplexdoc.Observation{Document: doc, ReceivedAt: received}, nil
 }
@@ -345,9 +344,9 @@ func postTestimony(w http.ResponseWriter, r *http.Request, opts Options, source 
 	if !ok {
 		return
 	}
-	generated, code, status := DecodeTestimonyBody(source, body)
-	if code != "" {
-		writeAPI(w, status, code)
+	generated, held, err := readTestimony(source, body)
+	if err != nil {
+		writeAPI(w, http.StatusBadRequest, refusal(err))
 		return
 	}
 	now := opts.now()
@@ -358,14 +357,13 @@ func postTestimony(w http.ResponseWriter, r *http.Request, opts Options, source 
 		writeAPI(w, http.StatusBadRequest, reasons.ClockSkew)
 		return
 	}
-	storeAndReceipt(w, opts, source, source, body, generated)
+	storeAndReceipt(w, opts, source, storedTestimony{body: body, projection: held}, generated)
 }
 
-// storeAndReceipt accepts a document into the key's slot and answers with the
-// receipt, whose source is the public one even when the store key is per host.
-func storeAndReceipt(w http.ResponseWriter, opts Options, key, source string, body []byte, generated time.Time) {
-	now := opts.now()
-	receipt, err := opts.Testimony.Accept(key, body, generated, opts.State, now)
+// storeAndReceipt accepts an authority document into its source's slot and
+// answers with the receipt.
+func storeAndReceipt(w http.ResponseWriter, opts Options, source string, next storedTestimony, generated time.Time) {
+	receipt, err := opts.Testimony.accept(source, next, generated, opts.State, opts.now())
 	if errors.Is(err, ErrStaleTestimony) {
 		writeAPI(w, http.StatusConflict, "stale_testimony")
 		return
@@ -420,21 +418,14 @@ func readTestimonyBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 // DecodeTestimonyBody reads a testimony POST body with its source's reader and
 // returns the generated_at the store orders by, or the refusal code and status.
 func DecodeTestimonyBody(source string, body []byte) (time.Time, string, int) {
-	switch source {
-	case simplexdoc.Source:
-		doc, err := simplexdoc.Decode(body)
-		if err != nil {
-			return time.Time{}, refusal(err), http.StatusBadRequest
-		}
-		return doc.GeneratedAt, "", 0
-	case augurdoc.Source:
-		doc, err := augurdoc.Decode(body)
-		if err != nil {
-			return time.Time{}, refusal(err), http.StatusBadRequest
-		}
-		return doc.GeneratedAt, "", 0
+	if !isAuthoritySource(source) {
+		return time.Time{}, "unknown_source", http.StatusNotFound
 	}
-	return time.Time{}, "unknown_source", http.StatusNotFound
+	generated, _, err := readTestimony(source, body)
+	if err != nil {
+		return time.Time{}, refusal(err), http.StatusBadRequest
+	}
+	return generated, "", 0
 }
 
 // refusal is the code a reader's error reports: its own detail code, or

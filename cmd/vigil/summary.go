@@ -40,19 +40,29 @@ func verdictOf(doc *summary.Document) error {
 	return exitcode.New(exitcode.Internal, "internal")
 }
 
-// simplexCommand is the simplex group and its summary.
-func simplexCommand(runSummary func(*cobra.Command, []string) error) *cobra.Command {
-	simplex := group("simplex", "Combine what Simplex published")
-	simplex.AddCommand(&cobra.Command{
+// summaryCommand is `summary`, under whichever parent it is added to.
+func summaryCommand(runSummary func(*cobra.Command, []string) error) *cobra.Command {
+	return &cobra.Command{
 		Use:   "summary",
-		Short: "Print vigil.summary/v0 from the authority documents",
-		Long: "Print vigil.summary/v0 for the configured authorities. Simplex's probe\n" +
-			"document and Augur's verdict are read from their path_ref; any other\n" +
-			"authority is unavailable. It reads files only. The exit code is the\n" +
-			"verdict: 0 GREEN, 1 YELLOW, 2 RED, and 4 when no authority could be read.",
+		Short: "Print vigil.summary/v0 from what the mesh published",
+		Long: "Print vigil.summary/v0 for the configured authorities and informational\n" +
+			"sources. Simplex's probe document and Augur's verdict combine into overall.\n" +
+			"Scry's status file and each Cubit host add source rows and data blocks that\n" +
+			"never colour it. This command reads files only, so a pushed authority or\n" +
+			"Cubit host is unavailable here. The exit code is the verdict: 0 GREEN,\n" +
+			"1 YELLOW, 2 RED, and 4 when no authority could be read.",
 		Args: cobra.NoArgs,
 		RunE: runSummary,
-	})
+	}
+}
+
+// simplexCommand keeps `vigil simplex summary`, the command's name before it
+// combined more than Simplex, working through v0. It runs the same handler, so
+// it answers byte for byte as `vigil summary` does, and it is not listed.
+func simplexCommand(runSummary func(*cobra.Command, []string) error) *cobra.Command {
+	simplex := group("simplex", "Alias of vigil summary, kept through v0")
+	simplex.Hidden = true
+	simplex.AddCommand(summaryCommand(runSummary))
 	return simplex
 }
 

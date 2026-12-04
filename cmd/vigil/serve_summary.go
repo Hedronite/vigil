@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -81,9 +82,20 @@ func appendServeSources(ctx context.Context, cfg *config.Config, in *summary.Inp
 	return nil
 }
 
+// scryFile is simplexFile for the Scry source.
+type scryFile struct {
+	document *scrydoc.Document
+	refused  error
+}
+
+func projectScryFile(body []byte) scryFile {
+	doc, err := scrydoc.Decode(body)
+	return scryFile{document: doc, refused: err}
+}
+
 // scrySourceServe reads an informational source's file with serve memory: the
-// sighting is remembered per generated_at and body digest, as for a file
-// authority.
+// file is decoded again only when it changes, and the sighting is remembered
+// per generated_at and body digest, as for a file authority.
 func scrySourceServe(ctx context.Context, f *config.Freshness, configured config.Source, st *server.State, skew time.Duration, now time.Time) (summary.Source, json.RawMessage, error) {
 	staleAfter, err := duration(f.StaleAfter)
 	if err != nil {
@@ -94,21 +106,18 @@ func scrySourceServe(ctx context.Context, f *config.Freshness, configured config
 		row, block := summary.FromScry(nil, err, staleAfter, skew, now)
 		return row, block, nil
 	}
-	body, modified, err := scrydoc.ReadFile(ctx, path)
+	file, err := server.Cached(st, configured.ID, path,
+		func() ([]byte, time.Time, error) { return scrydoc.ReadFile(ctx, path) }, projectScryFile)
 	if err := interrupted(err); err != nil {
 		return summary.Source{}, nil, err
 	}
-	if err != nil {
+	if err = cmp.Or(err, file.Value.refused); err != nil {
 		row, block := summary.FromScry(nil, err, staleAfter, skew, now)
 		return row, block, nil
 	}
-	doc, err := scrydoc.Decode(body)
-	if err != nil {
-		row, block := summary.FromScry(nil, err, staleAfter, skew, now)
-		return row, block, nil
-	}
-	received := st.ReceivedAt(configured.ID, doc.GeneratedAt, body, scrydoc.ReceivedAt(modified, now))
-	row, block := summary.FromScry(&scrydoc.Observation{Document: doc, ReceivedAt: received}, nil, staleAfter, skew, now)
+	document := file.Value.document
+	received := st.ReceivedSum(configured.ID, document.GeneratedAt, file.Sum, scrydoc.ReceivedAt(file.Modified, now))
+	row, block := summary.FromScry(&scrydoc.Observation{Document: document, ReceivedAt: received}, nil, staleAfter, skew, now)
 	return row, block, nil
 }
 
@@ -126,8 +135,24 @@ func readAuthorityServe(ctx context.Context, f *config.Freshness, configured con
 	return summary.Authority{ID: configured.ID, DetailCode: reasons.SourceUnavailable}, nil, nil
 }
 
-// augurAuthorityServe reads Augur's file with serve memory: the sighting is
-// remembered per generated_at and body digest, exactly as for Simplex.
+// augurFile is what serve makes of the bytes of Augur's file: the projection,
+// or why the document was refused. A refusal is an answer worth keeping.
+type augurFile struct {
+	projection *server.AugurProjection
+	refused    error
+}
+
+func projectAugurFile(body []byte) augurFile {
+	doc, err := augurdoc.Decode(body)
+	if err != nil {
+		return augurFile{refused: err}
+	}
+	return augurFile{projection: server.ProjectAugur(doc)}
+}
+
+// augurAuthorityServe reads Augur's file with serve memory: the file is decoded
+// again only when it changes, and the sighting is remembered per generated_at
+// and body digest, exactly as for Simplex.
 func augurAuthorityServe(ctx context.Context, f *config.Freshness, configured config.Authority, st *server.State, now time.Time) (summary.Authority, json.RawMessage, error) {
 	staleAfter, err := authorityStaleAfter(f, configured)
 	if err != nil {
@@ -138,28 +163,26 @@ func augurAuthorityServe(ctx context.Context, f *config.Freshness, configured co
 		authority, _ := summary.FromAugur(nil, err, staleAfter)
 		return authority, nil, nil
 	}
-	body, modified, err := augurdoc.ReadFile(ctx, path)
+	file, err := server.Cached(st, configured.ID, path,
+		func() ([]byte, time.Time, error) { return augurdoc.ReadFile(ctx, path) }, projectAugurFile)
 	if err := interrupted(err); err != nil {
 		return summary.Authority{}, nil, err
 	}
-	if err != nil {
+	if err = cmp.Or(err, file.Value.refused); err != nil {
 		authority, _ := summary.FromAugur(nil, err, staleAfter)
 		return authority, nil, nil
 	}
-	doc, err := augurdoc.Decode(body)
-	if err != nil {
-		authority, _ := summary.FromAugur(nil, err, staleAfter)
-		return authority, nil, nil
-	}
-	received := st.ReceivedAt(configured.ID, doc.GeneratedAt, body, augurdoc.ReceivedAt(modified, now))
-	authority, block := summary.FromAugur(&augurdoc.Observation{Document: doc, ReceivedAt: received}, nil, staleAfter)
+	projection := file.Value.projection
+	received := st.ReceivedSum(configured.ID, projection.Generated, file.Sum, augurdoc.ReceivedAt(file.Modified, now))
+	authority, block := projection.At(received, staleAfter)
 	return authority, block, nil
 }
 
 // pushAuthorityServe reads a via: push authority from the testimony store: the
-// newest document that authority's route accepted, aged by the usual rules. A
-// source with no testimony yet is unavailable, never left out.
-func pushAuthorityServe(ctx context.Context, f *config.Freshness, configured config.Authority, st *server.State, testimony *server.TestimonyStore, now time.Time) (summary.Authority, json.RawMessage, error) {
+// newest document that authority's route accepted, as projected then, aged by
+// the usual rules. A source with no testimony yet is unavailable, never left
+// out.
+func pushAuthorityServe(_ context.Context, f *config.Freshness, configured config.Authority, st *server.State, testimony *server.TestimonyStore, now time.Time) (summary.Authority, json.RawMessage, error) {
 	staleAfter, err := authorityStaleAfter(f, configured)
 	if err != nil {
 		return summary.Authority{}, nil, err
@@ -167,23 +190,20 @@ func pushAuthorityServe(ctx context.Context, f *config.Freshness, configured con
 	if testimony == nil {
 		return summary.Authority{ID: configured.ID, DetailCode: reasons.SourceUnavailable}, nil, nil
 	}
-	switch configured.ID {
-	case simplexdoc.Source:
-		seen, err := testimony.Observation(configured.ID, st, now)
-		if err != nil {
-			return summary.FromSimplex(nil, err, staleAfter), nil, nil
-		}
-		return summary.FromSimplex(seen, nil, staleAfter), nil, nil
-	case augurdoc.Source:
-		seen, err := testimony.AugurObservation(configured.ID, st, now)
-		if err != nil {
-			authority, _ := summary.FromAugur(nil, err, staleAfter)
-			return authority, nil, nil
-		}
-		authority, block := summary.FromAugur(seen, nil, staleAfter)
-		return authority, block, nil
-	}
-	return summary.Authority{ID: configured.ID, DetailCode: reasons.SourceUnavailable}, nil, nil
+	authority, block := testimony.Authority(configured.ID, st, staleAfter, now)
+	return authority, block, nil
+}
+
+// simplexFile is augurFile for Simplex, whose decoded document is its
+// projection.
+type simplexFile struct {
+	document *simplexdoc.Document
+	refused  error
+}
+
+func projectSimplexFile(body []byte) simplexFile {
+	doc, err := simplexdoc.Decode(body)
+	return simplexFile{document: doc, refused: err}
 }
 
 func simplexAuthorityServe(ctx context.Context, f *config.Freshness, configured config.Authority, st *server.State, now time.Time) (summary.Authority, error) {
@@ -199,20 +219,18 @@ func simplexAuthorityServe(ctx context.Context, f *config.Freshness, configured 
 	if err != nil {
 		return summary.FromSimplex(nil, err, staleAfter), nil
 	}
-	body, modified, err := simplexdoc.ReadFile(ctx, path)
+	file, err := server.Cached(st, configured.ID, path,
+		func() ([]byte, time.Time, error) { return simplexdoc.ReadFile(ctx, path) }, projectSimplexFile)
 	var refused *simplexdoc.UnavailableError
 	if err != nil && !errors.As(err, &refused) {
 		return summary.Authority{}, exitcode.Newf(exitcode.Unavailable, "interrupted", "the command was interrupted before a verdict")
 	}
-	if err != nil {
+	if err = cmp.Or(err, file.Value.refused); err != nil {
 		return summary.FromSimplex(nil, err, staleAfter), nil
 	}
-	doc, err := simplexdoc.Decode(body)
-	if err != nil {
-		return summary.FromSimplex(nil, err, staleAfter), nil
-	}
-	received := st.ReceivedAt(configured.ID, doc.GeneratedAt, body, simplexdoc.ReceivedAt(modified, now))
-	seen := &simplexdoc.Observation{Document: doc, ReceivedAt: received}
+	document := file.Value.document
+	received := st.ReceivedSum(configured.ID, document.GeneratedAt, file.Sum, simplexdoc.ReceivedAt(file.Modified, now))
+	seen := &simplexdoc.Observation{Document: document, ReceivedAt: received}
 	return summary.FromSimplex(seen, nil, staleAfter), nil
 }
 

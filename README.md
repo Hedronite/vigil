@@ -1,242 +1,271 @@
-# Vigil (Go HTTP ops surface)
+# Vigil
 
-Vigil is a Go CLI over named ops backends (Prometheus, Grafana) and the verdict
-documents its authorities publish. It turns the health of a mesh into one
-document, `vigil.summary/v0`, that a person, an agent or Facet can read without
-knowing where anything lives. Today it builds that document from Simplex and
-Augur on the command line. V3 also serves it over HTTP on a loopback listener (`vigil serve`).
+Vigil is one small Go binary that answers "is the mesh healthy, and who says
+so?" in one document, `vigil.summary/v0`. It reads what other tools have
+already published, combines their verdicts, and shows it on the command line or
+over a loopback HTTP listener, to a person, an agent or Facet.
 
-What Vigil does today (V1, V2, V3 and V5a):
+**What Vigil is**
 
-- Queries named **backends** (Prometheus, Grafana) through names in its
-  config (`prom targets`, `prom query`, `grafana health`, `sources`). No
-  command takes a URL, a selector or PromQL.
-- Validates `vigil.config/v0` and `vigil.overlay/v0` files strictly without
-  probing (`validate`).
-- Combines the verdict documents its authorities publish into one `overall`
-  severity in `vigil.summary/v0` (`simplex summary`). Vigil re-derives
-  nothing: an authority owns its rules, Vigil owns the combination.
-- Reads **Augur** as a second authority: its verdict contributes an entry, a
-  source row and the `augur{}` block. The block is data; it never changes
-  `overall` or `hosts[]`, which stays Simplex's.
-- Reads **Scry** as an informational source: one `sources[]` row and the
-  `scry{}` block, counts and reasons only. It never enters `verdicts[]` and
-  never changes `overall`, `hosts[]` or the exit code.
-- Serves the summary on a loopback listener (`vigil serve`) with read routes,
-  authenticated **signals** (`POST /v0/signals`) and **testimony push** for
-  Simplex and Augur (`POST /v0/testimony/{source}` with the testimony token)
-  and for Cubit (`POST /v0/testimony/cubit`, each host with its own token).
-  Signals are information, never a verdict.
+- A combiner of verdicts. Simplex and Augur each publish their own; Vigil takes
+  the worst of them and keeps who said what.
+- A reader of data. Scry's cluster status and each host's Cubit disk scan ride
+  along as information that colours nothing.
+- A query surface over **named** Prometheus and Grafana backends.
 
-V5a and V5c are shipped: Augur's contract is vendored and frozen into
-`augur{}`, the testimony route accepts Augur's verdict, and Scry's status
-document fills one source row and the frozen `scry{}` block. `vigil simplex
-summary` and `serve` read all three. What is not shipped is the live bind on
-the production host, which needs its own go-ahead. V5b is shipped as well: Cubit
-pushes `cubit.scan/v0`, each configured host fills one `sources[]` row and one
-`cubit{}` entry, and the block colours nothing.
+**What Vigil is not**
 
-What Vigil does not do: it is not a prober (it never dials a host), it offers
-no free-form PromQL, it has no web UI (Grafana stays the deep-metrics UI,
-Facet is the chrome), and it never computes severity from raw data.
+- Not a prober: it never dials a host.
+- Not a rules engine: it computes no severity from raw data.
+- Not a query proxy: no command or route takes a URL, a selector or PromQL.
+- Not a dashboard: it has no web UI.
+- Not a runner: it never executes another program and holds no cluster
+  credentials.
 
-The shape. The named backend queries, both authority readers, the Scry source
-and the listener exist; the Cubit block arrives later:
+## The shape
 
 ```
-Simplex ──verdict document (file or push)──▶         ──vigil.summary/v0 (pull, read token)──▶ Facet
-Augur   ──verdict document (file or push)──▶  Vigil  ◀──vigil.signal/v0 (POST, write token)─────
-Scry    ──status document (file)───────────▶         ──scry{} (data only, never a verdict)──▶
-prom (lab) · grafana (lab) ──named queries─▶         Cubit ──▶ informational block (later)
+ AUTHORITIES (colour overall)
+ Simplex ── probe document ── file or push ──▶┌───────┐
+ Augur   ── verdict ───────── file or push ──▶│       │── vigil.summary/v0 ──▶ you, an agent, Facet
+                                              │ Vigil │   CLI, or GET with the read token
+ DATA (never colours)                         │       │
+ Scry    ── status document ─ file ──────────▶│       │◀── vigil.signal/v0 ─── POST, signal token
+ Cubit   ── scan document ─── push per host ─▶└───────┘
+                                                  │
+                      named queries ──▶ Prometheus, Grafana
 ```
 
-## Reading a summary
+## Install
 
-`vigil simplex summary` emits `vigil.summary/v0`: a single JSON object with an
-`apiVersion`. Consumers refuse an unknown major version; fields are additive
-within `v0`. On a running listener, `GET /v0/summary` returns the same bytes as
-`vigil simplex summary --json`.
+Releases begin at `v0.1.0`. Each release on the
+[releases page](https://github.com/Hedronite/vigil/releases) has an archive for
+`linux/amd64`, `linux/arm64` and `darwin/arm64`, a `SHA256SUMS` file and a
+build provenance attestation for each archive.
 
-- `overall` is the worst severity among the readable verdicts in
-  `verdicts[]`, after three caps and nothing else. Stale cap: a stale verdict
-  counts as at least YELLOW. Missing-authority cap: while any configured
-  authority is unavailable, `overall` is at least YELLOW. Drift cap:
-  while an authority is on another watch declaration past the grace window,
-  `overall` is at least YELLOW. If no authority is readable, `overall` is null.
-  A reader renders null as unavailable — null is never GREEN.
-- `verdicts[]` says which authority said what: one entry per configured
-  authority with its own `state` (`ok`, `stale`, `unavailable`), the severity
-  as published, the reasons — Vigil's own codes (`source_stale`,
-  `source_unavailable`, `schema_major`, `clock_skew`,
-  `authority_unavailable`, `declaration_drift`) plus any authority-level reasons the authority
-  publishes, passed through unchanged — and `observed_at`. Simplex publishes
-  no authority-level reasons, so today the verdict reasons are Vigil's codes
-  only; Simplex's per-host reasons live in `hosts[].reasons`. This is how
-  a reader tells "Simplex says" from "Augur says" — read the `source` field,
-  never guess from prose.
-- `vantage` (`id`, `status` `ok|blind|unchecked`) is carried from Simplex and
-  is omitted when Simplex is unavailable. A blind vantage is a verdict
-  (`overall` RED, exit 2), not an unavailable source.
-- `hosts[]` is the per-host matrix, carried from Simplex only. A clean host
-  may carry an empty `reasons[]`.
-- `sources[]` is where status lives and the only place it lives: authorities,
-  backends and informational sources each carry `state`, `observed_at`,
-  `last_ok` and a machine `detail_code`.
-- `augur{}`, `cubit{}` and `scry{}` blocks are data only. They never colour
-  `overall` and never move the Facet chip.
+```console
+$ VERSION=0.1.0 OS=linux ARCH=amd64        # or: linux arm64, darwin arm64
+$ BASE=https://github.com/Hedronite/vigil/releases/download/v$VERSION
+$ curl -fsSLO $BASE/vigil_${VERSION}_${OS}_${ARCH}.tar.gz
+$ curl -fsSLO $BASE/SHA256SUMS
 
-Two presentation rules hold everywhere (CLI table, Facet, agents):
+# 1. the checksum
+$ grep " vigil_${VERSION}_${OS}_${ARCH}.tar.gz\$" SHA256SUMS | sha256sum -c -       # Linux
+$ grep " vigil_${VERSION}_${OS}_${ARCH}.tar.gz\$" SHA256SUMS | shasum -a 256 -c -   # macOS
 
-- Stale is shown with its age and never as current. Unavailable is shown as
-  unavailable. Neither ever shows the last GREEN as current.
-- Watchdog-only is GREEN, and a source being down never paints a host.
+# 2. the build provenance (needs the GitHub CLI): proves this repository's
+#    release workflow built the archive. Off a terminal it prints nothing, so
+#    read the exit code.
+$ gh attestation verify vigil_${VERSION}_${OS}_${ARCH}.tar.gz --repo Hedronite/vigil; echo $?
+
+$ tar xzf vigil_${VERSION}_${OS}_${ARCH}.tar.gz
+$ ./vigil_${VERSION}_${OS}_${ARCH}/vigil version
+vigil v0.1.0 (commit 1a2b3c4d5e6f, go1.27.4)
+```
+
+The archive holds `vigil`, `LICENSE` and `README.md`. Vigil is a static binary
+with no runtime dependencies.
+
+To build from source instead, with the Go release `go.mod` names:
+
+```console
+$ git clone https://github.com/Hedronite/vigil && cd vigil
+$ CGO_ENABLED=0 go build -trimpath ./cmd/vigil
+$ ./vigil version
+```
+
+## Quickstart
+
+One authority from a file. Save this as `config.yaml`:
+
+```yaml
+apiVersion: vigil.config/v0
+authorities:
+  - id: simplex
+    path_ref: env:VIGIL_SIMPLEX_DOC
+tokens:
+  read_file: env:VIGIL_READ_TOKEN_FILE
+  signal_file: env:VIGIL_SIGNAL_TOKEN_FILE
+```
+
+Point it at the document Simplex writes
+(`simplex check --config simplex.yaml --json --out probe.json`) and ask:
+
+```console
+$ export VIGIL_SIMPLEX_DOC=$PWD/probe.json
+$ vigil validate --config config.yaml
+ok
+$ vigil summary --config config.yaml          # a table; the exit code is the verdict
+$ vigil summary --config config.yaml --json   # the document alone
+```
+
+To serve it on loopback, make the two tokens the listener needs. A token file
+holds one secret, is readable by its owner only, and is never named on a
+command line by its content:
+
+```console
+$ mkdir -m 0700 tokens
+$ (umask 077; openssl rand -hex 32 | tr -d '\n' > tokens/read)
+$ (umask 077; openssl rand -hex 32 | tr -d '\n' > tokens/signal)
+$ export VIGIL_READ_TOKEN_FILE=$PWD/tokens/read VIGIL_SIGNAL_TOKEN_FILE=$PWD/tokens/signal
+$ vigil serve --config config.yaml &
+$ curl -s -H @<(printf 'Authorization: Bearer %s' "$(cat tokens/read)") http://127.0.0.1:10082/v0/summary
+```
+
+The `-H @file` form keeps the token out of the process list. For a service
+manager, see [docs/deploy.md](docs/deploy.md).
 
 ## Commands
 
-| Command | Pack | What it does |
-| --- | --- | --- |
-| `vigil version` | V0 | version, commit, Go runtime |
-| `vigil prom targets` | V1 | scrape targets of the named prom backend |
-| `vigil prom query <name>` | V1 | run a named query from config; host slug is the only variable |
-| `vigil grafana health` | V1 | health of the named grafana backend; never gates `overall` |
-| `vigil sources` | V1 | one row per configured backend with its reachability |
-| `vigil validate` | V1 | validate config and optional overlay without probing |
-| `vigil simplex summary` | V2 | one summary from the Simplex document; the exit code is the verdict |
-| `vigil serve` | V3 (planned, not yet shipped) | loopback HTTP listener for the summary document |
+| Command | What it does |
+| --- | --- |
+| `vigil summary` | one `vigil.summary/v0` from the published documents; the exit code is the verdict |
+| `vigil serve` | the summary and its parts over HTTP, plus signals and testimony push |
+| `vigil validate` | check a config and an optional overlay without contacting anything |
+| `vigil sources` | one row per configured **backend** with its reachability |
+| `vigil prom targets` | scrape targets of the named Prometheus backend |
+| `vigil prom query <name>` | run a named query from the config |
+| `vigil grafana health` | health of the named Grafana backend |
+| `vigil version` | version, commit, Go runtime |
 
-## Flags
+`vigil simplex summary` still works and answers exactly as `vigil summary`
+does; it is kept through `v0.x`.
 
-| Flag | Commands | Meaning |
-| --- | --- | --- |
-| `--config PATH` | all | path to the vigil.config/v0 file |
-| `--overlay PATH` | all | path to the vigil.overlay/v0 file (backend addresses) |
-| `--json` | all | print the document alone on stdout |
-| `--now RFC 3339` | all | pin the clock; used by tests and deterministic renders |
-| `--host SLUG` | `prom query` | host slug for the `{{.host}}` placeholder |
-
-`--help` text is taken from the binary; see [docs/cli.md](docs/cli.md).
-
-## Output contract
-
-Every command renders the same document two ways: the human table (default)
-and the document alone with `--json`. `--json` is one line and byte-stable —
-the same document always produces the same bytes. A failure prints one
-`vigil.error/v0` JSON line on stderr and nothing on stdout. A verdict is not a
-failure: `simplex summary` prints its document when it exits 1, 2 or 4. A table never
-prints a field the document lacks; a value the document carries as null or
-absent renders as a dash, except a null `overall`, which reads `unavailable`.
+Every command takes `--config`, `--overlay`, `--json` and `--now`. Details are
+in [docs/cli.md](docs/cli.md).
 
 ## Exit codes
 
-Codes 0 to 2 are reserved for verdicts: the document was built and its
-severity is the code. `simplex summary` exits with its verdict; the other
-commands exit 0 when they succeed. Codes 3 and up carry no verdict. No error path ever
-exits 0, 1 or 2. Only that split is shared across the family; this table is
-Vigil's own.
+Codes 0 to 2 are verdicts: the document was built and its severity is the code.
+No error ever exits 0, 1 or 2.
 
 | Code | Meaning |
 | --- | --- |
-| 0 | verdict GREEN |
-| 1 | verdict YELLOW (a stale source is at least this) |
-| 2 | verdict RED |
+| 0 | `summary`: GREEN. Other commands: success |
+| 1 | `summary`: YELLOW (a stale or missing authority is at least this) |
+| 2 | `summary`: RED |
 | 3 | usage or configuration error |
-| 4 | source unavailable or backend unreachable |
-| 5 | auth, startup or bind failure |
-| 6 | internal error (panic recovered) |
+| 4 | `summary`: no authority could be read (the document is still printed). Others: backend unreachable |
+| 5 | startup: a token file, the listen address or the bind |
+| 6 | internal error, or the output could not be written |
 
-For the V1 commands, the mapping per command:
+## Reasons and codes
 
-| Command | 0 | 3 | 4 |
-| --- | --- | --- | --- |
-| `prom targets` | answered | usage or config | unreachable, HTTP error, body cap, timeout |
-| `prom query` | answered | usage, config, or a rejected query (`query_rejected`, `missing_host`, `unexpected_host`) | unreachable, `series_cap`, `query_warnings`, timeout, body cap |
-| `grafana health` | healthy (`database: ok`) | usage or config | unhealthy or unreachable (`not_health`, `http_status`, timeout) |
-| `sources` | rendered — row states are data | usage or config | never |
-| `validate` | the files are valid | missing `--config`, invalid config or overlay | never |
+Authorities own their reason strings and Vigil passes them through. Vigil's own
+reasons on a verdict, and detail codes on a source row:
 
-`simplex summary` exits 0, 1 or 2 with the document's `overall`, and 4 when
-`overall` is null, printing the document in each case; usage or config is 3.
+| Code | Meaning |
+| --- | --- |
+| `source_stale` | the document is older than it may be |
+| `source_unavailable` | no usable document: missing, unreadable, refused or never pushed |
+| `schema_major` | the document is on a major version this build does not read |
+| `clock_skew` | the document's clock and Vigil's differ beyond the skew budget |
+| `authority_unavailable` | a configured authority could not be read; `overall` is at least YELLOW |
+| `declaration_drift` | an authority runs another watch declaration past the grace window |
 
-Two query rules sit on exit 3: the config's `{{.host}}` placeholder needs
-`--host` (`missing_host`), and `--host` is refused when the expr has no
-placeholder (`unexpected_host`) — neither fans out to the backend. An empty
-query result is exit 0 with `series: []`, not an error. A wildcard `listen`
-in the config is exit 5 for every command.
+A failed command prints one `vigil.error/v0` line on stderr and nothing on
+stdout. A refused request to the listener gets the same document:
 
-## Backend command rules (V1)
+| Code | HTTP | Meaning |
+| --- | --- | --- |
+| `unauthorized` | 401 | no valid token for this route; the same bytes for every cause |
+| `host_mismatch` | 403 | a Cubit token pushed another host's document |
+| `unknown_source` | 404 | a push-token holder named a source that takes no push |
+| `not_found` | 404 | no such path or host |
+| `method_not_allowed` | 405 | wrong method |
+| `stale_testimony` | 409 | the store already holds a newer document |
+| `body_cap` | 413 | the body is over the cap (4 MiB for testimony, 4 KiB for a signal) |
+| `invalid_signal`, `schema_major`, `source_unavailable`, `clock_skew` | 400 | the body was refused |
+| `rate_limited` | 429 | too many signals from one address |
+| `internal` | 500 | a fault in Vigil |
 
-- `prom targets` publishes only what may be published: the mapped host slug,
-  the job, the health word and the last scrape. An instance the overlay
-  cannot map prints as `unmapped`; a job without a publishable shape prints
-  as `redacted`. A scrape URL, a last error or discovered labels never reach
-  the output.
-- `prom query` runs exactly one named query from the config. The host slug is
-  the only template variable and `--host` must be a slug the overlay's
-  `hosts[]` defines; the expr receives the first instance label listed for it.
-  The request asks for one series more than the cap, so more results fail
-  with `series_cap` instead of a truncated answer; any backend warning fails
-  with `query_warnings` instead of a partial answer. Every result carries the
-  backend and the vantage that answered, and Vigil never fails over silently.
-- `grafana health` is healthy only on a 200 whose body says the database is
-  ok; a login page or any other non-health body is `not_health`. It is a
-  source, never a verdict: when it is unhealthy the command exits 4 with no
-  stdout and nothing else moves.
-- `sources` renders rows; a down backend is a row state, never a command
-  failure.
+At startup, exit 5 names what is wrong: `missing_read_token`,
+`missing_signal_token`, `missing_testimony_token`, `missing_cubit_token`,
+`token_unusable`, `cubit_token_unusable`, `token_shared`, `wildcard_listen`,
+`non_loopback_listen` or `bind_failed`.
 
-## Security model
+## Reading a summary
 
-The HTTP listener and token checks below apply to the planned V3 `vigil serve`
-listener (not yet shipped); the current CLI already enforces wildcard
-`listen` rejection, path-only locators and address-free overlay binding.
+- `overall` is the worst severity among the readable verdicts, after three
+  caps: a stale verdict counts as at least YELLOW; while a configured authority
+  is unavailable it is at least YELLOW; while an authority has drifted past the
+  grace window it is at least YELLOW. With no readable authority it is null,
+  and null is never GREEN.
+- `verdicts[]` says which authority said what: its `state`, the severity as
+  published, its reasons and `observed_at`.
+- `vantage` and `hosts[]` come from Simplex only.
+- `sources[]` is where status lives: one row per authority, Scry source and
+  Cubit host.
+- `augur{}`, `scry{}` and `cubit{}` are data.
 
-- The listener will bind `127.0.0.1:10082` by default. A wildcard address is
-  rejected in every spelling; a non-loopback bind needs `--allow-nonloopback`
-  and one explicit address. A bracketed IPv6 `listen` value must be quoted in
-  YAML: `listen: "[::1]:10082"`.
-- A read token (`VIGIL_READ_TOKEN_FILE`) is required on every `/v0/*` route on
-  any bind, so a proxy in front of loopback cannot bypass it. A separate
-  write token (`VIGIL_SIGNAL_TOKEN_FILE`) guards `POST /v0/signals`. Both fail
-  closed: a missing token file, or one with permissions looser than 0600,
-  is a startup failure (exit 5), never an open route.
-- Secrets are referenced by environment variable or file path, never given on
-  the command line. No field accepts a URL; backend addresses live only in an
-  off-repo overlay. Plain HTTP over the tailnet; no TLS in v0.
+A stale answer is shown with its age and never as current. Unavailable is shown
+as unavailable. Neither ever shows the last GREEN.
+
+### What never colours
+
+These change neither `overall`, `verdicts[]`, `hosts[]` nor the exit code,
+whatever they say:
+
+- Scry's status, including a RED cluster.
+- Cubit's disk data. It carries no severity at all.
+- The `augur{}` block. Augur's verdict counts once, in `verdicts[]`.
+- Grafana and Prometheus health.
+- Signals, however many arrive.
+
+## Testimony push and token files
+
+A producer on another host can post its document to a running listener instead
+of writing a file Vigil reads. Configure the authority or source with
+`via: push`.
+
+| Producer | Route | Token |
+| --- | --- | --- |
+| Simplex, Augur | `POST /v0/testimony/simplex`, `/v0/testimony/augur` | the testimony token (`tokens.testimony_file`) |
+| Cubit | `POST /v0/testimony/cubit` | that host's own token (`sources[].hosts[].token_file`) |
+| Scry | none; read from a file | none |
+
+Every token is a different secret: read, signal, testimony and one for each
+Cubit host. A listener refuses to start when two are the same. A token file must
+be a regular file (not a symlink), mode `0600` or tighter, owned by the user
+that reads it, and at most 4 KiB. The route checks the token before it looks at
+the source name, so a caller without one learns nothing about what is
+configured. Testimony is kept in memory: after a restart each source reads
+`unavailable` until it pushes again.
 
 ## Configuration
 
-`example.config.yaml` is a valid starting point: slugs only, token paths by
-environment reference, and an optional `vantage` label on the prom backend.
-Backend addresses live in an overlay (`example.overlay.yaml` is the tracked
-example; a real overlay is never committed); the overlay's `hosts[]` maps the
-instance labels a backend reports onto the slugs it prints. Both examples validate
-against the JSON Schemas under `schema/`.
+`example.config.yaml` is a valid starting point. Slugs only; tokens and
+documents are named by environment variable or absolute path. Backend addresses
+live in a separate overlay (`example.overlay.yaml` shows the shape; a real one
+is never committed). Both are strict: an unknown key is an error.
 
-`overall` is the worst severity among the readable verdicts in `verdicts[]`,
-after three caps and nothing else; with one authority and no cap in play,
-`overall` is that authority's published severity, and a stale GREEN gives
-YELLOW. Adding a configured authority keeps `overall` or makes it
-worse, never better. Vigil adds no second opinion of its own.
+## Security
+
+- The default bind is `127.0.0.1:10082`. Wildcard binds are refused in every
+  spelling. A non-loopback bind needs `--allow-nonloopback` and one explicit
+  address.
+- Every `/v0/*` route needs a token on every bind. Transport is plain HTTP:
+  expose it only on a network that encrypts the link. Vigil adds no TLS.
+- Secrets come from files, never from arguments. Output carries host slugs:
+  no addresses and no paths.
+
+Report a vulnerability privately: [SECURITY.md](SECURITY.md).
 
 ## Documents
 
-| Document | File | Role |
-| --- | --- | --- |
-| `vigil.summary/v0` | `schema/vigil.summary.v0.schema.json` | the combined verdict (`simplex summary`) |
-| `vigil.sources/v0` | `schema/vigil.sources.v0.schema.json` | one row per configured backend |
-| `vigil.targets/v0` | `schema/vigil.targets.v0.schema.json` | the prom backend's scrape targets |
-| `vigil.query/v0` | `schema/vigil.query.v0.schema.json` | one named query's answer |
-| `vigil.health/v0` | `schema/vigil.health.v0.schema.json` | the grafana backend's health |
-| `vigil.validate/v0` | `schema/vigil.validate.v0.schema.json` | `validate --json` on valid files |
-| `vigil.signal/v0` | `schema/vigil.signal.v0.schema.json` | ephemeral, authenticated POST only (V3, planned — not yet shipped) |
-| `vigil.error/v0` | `schema/vigil.error.v0.schema.json` | every non-200 response |
-| `vigil.config/v0` | `schema/vigil.config.v0.schema.json` | YAML config, strict decode |
-| `vigil.overlay/v0` | `schema/vigil.overlay.v0.schema.json` | off-repo addresses and host mapping |
+Schemas are under [`schema/`](schema): `vigil.summary`, `vigil.signal`,
+`vigil.receipt`, `vigil.error`, `vigil.config`, `vigil.overlay`,
+`vigil.sources`, `vigil.targets`, `vigil.query`, `vigil.health` and
+`vigil.validate`, each at `v0`. Within `v0` a document changes only by
+addition; a reader refuses a major version it does not know.
 
-See [docs/cli.md](docs/cli.md) for the command surface and
-[docs/semantics.md](docs/semantics.md) for the field meanings and verdict
-rules. Contributing: [CONTRIBUTING.md](CONTRIBUTING.md); security policy:
-[SECURITY.md](SECURITY.md).
+## Further reading
+
+- [docs/cli.md](docs/cli.md): every command and table
+- [docs/semantics.md](docs/semantics.md): what each field means and the verdict rules
+- [docs/deploy.md](docs/deploy.md): running it as a service
+- [docs/performance.md](docs/performance.md): measurements and budgets
+- [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## License
 
