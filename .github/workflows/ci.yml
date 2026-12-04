@@ -109,3 +109,63 @@ jobs:
       - name: Vendor check self-test (planted mismatches must fail)
         shell: bash
         run: bash scripts/check-vendor.sh --selftest
+
+  # The release is reproducible: two clean builds of the commit under review, in
+  # separate directories, give identical archives and checksums. A pull request
+  # run checks out the merge ref by default, which is a different commit from
+  # the one reviewed and would give other binaries, so the head commit is
+  # checked out by name.
+  reproducible:
+    name: reproducible
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the commit itself
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Two clean builds in two directories hash the same
+        shell: bash
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/second" HEAD
+          bash hack/release.sh v0.0.0-ci
+          (cd "$RUNNER_TEMP/second" && bash hack/release.sh v0.0.0-ci)
+          diff -u dist/SHA256SUMS "$RUNNER_TEMP/second/dist/SHA256SUMS"
+          cat dist/SHA256SUMS
+
+      - name: The binary reports its tag and commit and carries no build path
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$(dist/vigil_0.0.0-ci_linux_amd64 version)"
+          echo "$out"
+          [[ "$out" == "vigil v0.0.0-ci (commit $(git rev-parse HEAD | cut -c1-12), $(awk '$1=="toolchain"{print $2}' go.mod))" ]]
+          for bin in dist/vigil_0.0.0-ci_linux_amd64 dist/vigil_0.0.0-ci_linux_arm64 dist/vigil_0.0.0-ci_darwin_arm64; do
+            for path in "$PWD" "$HOME" "$RUNNER_TEMP"; do
+              if grep -a -q -F "$path" "$bin"; then
+                echo "$bin carries a build path" >&2
+                exit 1
+              fi
+            done
+          done
+
+      - name: The changelog has notes for the next release
+        shell: bash
+        run: bash hack/release-notes.sh v0.1.0
+
+      - name: Publish the sums, for a second machine to compare
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: SHA256SUMS
+          path: dist/SHA256SUMS
+          if-no-files-found: error
