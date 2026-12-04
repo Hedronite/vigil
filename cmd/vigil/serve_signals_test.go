@@ -46,10 +46,10 @@ func TestServeSignalTokenUnusable(t *testing.T) {
 	dir := t.TempDir()
 	readPath := filepath.Join(dir, "read.token")
 	sigPath := filepath.Join(dir, "signal.token")
-	if err := os.WriteFile(readPath, []byte("r"), 0o600); err != nil {
+	if err := os.WriteFile(readPath, []byte(floored("read")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(sigPath, []byte("s"), 0o644); err != nil {
+	if err := os.WriteFile(sigPath, []byte(floored("signal")), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("VIGIL_READ_TOKEN_FILE", readPath)
@@ -72,7 +72,7 @@ tokens:
 
 func TestServeSignalTokenBadLocator(t *testing.T) {
 	publish(t, vendoredDoc(t, "green"), generated)
-	readPath := writeText(t, "read.token", "r")
+	readPath := writeText(t, "read.token", floored("read"))
 	t.Setenv("VIGIL_READ_TOKEN_FILE", readPath)
 	t.Setenv("VIGIL_SIGNAL_TOKEN_FILE", "")
 	cfg := `apiVersion: vigil.config/v0
@@ -96,7 +96,7 @@ func TestServeSignalTokenMissingFile(t *testing.T) {
 	dir := t.TempDir()
 	readPath := filepath.Join(dir, "read.token")
 	t.Setenv("VIGIL_READ_TOKEN_FILE", readPath)
-	if err := os.WriteFile(readPath, []byte("r"), 0o600); err != nil {
+	if err := os.WriteFile(readPath, []byte(floored("read")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("VIGIL_SIGNAL_TOKEN_FILE", filepath.Join(dir, "absent.token"))
@@ -121,7 +121,7 @@ func TestServeSignalTokenEmpty(t *testing.T) {
 	dir := t.TempDir()
 	readPath := filepath.Join(dir, "read.token")
 	sigPath := filepath.Join(dir, "signal.token")
-	if err := os.WriteFile(readPath, []byte("r"), 0o600); err != nil {
+	if err := os.WriteFile(readPath, []byte(floored("read")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(sigPath, []byte("  \n"), 0o600); err != nil {
@@ -147,7 +147,7 @@ tokens:
 
 func TestServeMissingSignalTokenConfig(t *testing.T) {
 	publish(t, vendoredDoc(t, "green"), generated)
-	readPath := writeText(t, "read.token", "r")
+	readPath := writeText(t, "read.token", floored("read"))
 	t.Setenv("VIGIL_READ_TOKEN_FILE", readPath)
 	cfg := `apiVersion: vigil.config/v0
 listen: "127.0.0.1:10082"

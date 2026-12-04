@@ -18,8 +18,13 @@ const (
 	testimonyTokenEnv = "VIGIL_TESTIMONY_TOKEN_FILE"
 )
 
-// maxTokenBytes is the largest token file that is read.
-const maxTokenBytes = 4 << 10
+// A token file is read up to maxTokenBytes, and the secret in it, once the
+// space around it is trimmed, is at least minTokenBytes: 32 bytes is what
+// `openssl rand -hex 16` writes, and shorter can be guessed.
+const (
+	minTokenBytes = 32
+	maxTokenBytes = 4 << 10
+)
 
 var (
 	// ErrTokenMissing means no read token path was configured.
@@ -28,6 +33,8 @@ var (
 	ErrTokenMode = errors.New("token file permissions are too loose")
 	// ErrTokenEmpty means the token file has no secret.
 	ErrTokenEmpty = errors.New("token file is empty")
+	// ErrTokenShort means the secret is under minTokenBytes.
+	ErrTokenShort = errors.New("token is shorter than 32 bytes")
 	// ErrTokenSymlink means the token path is a symbolic link.
 	ErrTokenSymlink = errors.New("token file is a symlink")
 	// ErrTokenNotRegular means the token path is not a regular file.
@@ -110,10 +117,21 @@ func LoadReadTokenHash(path string) ([32]byte, error) {
 		return zero, err
 	}
 	raw = bytesTrimSpace(raw)
-	if len(raw) == 0 {
-		return zero, &TokenFileError{Path: path, Err: ErrTokenEmpty}
+	if err := checkTokenLength(len(raw)); err != nil {
+		return zero, &TokenFileError{Path: path, Err: err}
 	}
 	return sha256.Sum256(raw), nil
+}
+
+// checkTokenLength tells an empty token file from a short secret.
+func checkTokenLength(n int) error {
+	if n == 0 {
+		return ErrTokenEmpty
+	}
+	if n < minTokenBytes {
+		return ErrTokenShort
+	}
+	return nil
 }
 
 // readTokenFile opens the path once and checks and reads that descriptor, so

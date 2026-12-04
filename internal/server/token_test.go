@@ -3,6 +3,7 @@ package server
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -31,7 +32,7 @@ func TestLoadSignalTokenHash(t *testing.T) {
 	if err != ErrTokenMissing {
 		t.Fatalf("missing = %v", err)
 	}
-	okPath := tokenFile(t, "secret", 0o600)
+	okPath := tokenFile(t, strings.Repeat("a", 32), 0o600)
 	t.Setenv(signalTokenEnv, okPath)
 	if _, err := LoadSignalTokenHash("ignored"); err != nil {
 		t.Fatalf("load = %v", err)
@@ -62,7 +63,7 @@ func TestLoadTestimonyTokenHash(t *testing.T) {
 	if err != ErrTokenMissing {
 		t.Fatalf("missing = %v", err)
 	}
-	okPath := tokenFile(t, "secret", 0o600)
+	okPath := tokenFile(t, strings.Repeat("a", 32), 0o600)
 	t.Setenv(testimonyTokenEnv, okPath)
 	if _, err := LoadTestimonyTokenHash("ignored"); err != nil {
 		t.Fatalf("load = %v", err)

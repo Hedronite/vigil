@@ -62,11 +62,11 @@ func TestDistinctCubitTokens(t *testing.T) {
 func TestLoadCubitTokenHashes(t *testing.T) {
 	dir := t.TempDir()
 	good := filepath.Join(dir, "lab.token")
-	if err := os.WriteFile(good, []byte("lab-secret"), 0o600); err != nil {
+	if err := os.WriteFile(good, []byte(floored("lab-secret")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	loose := filepath.Join(dir, "edge.token")
-	if err := os.WriteFile(loose, []byte("edge-secret"), 0o600); err != nil {
+	if err := os.WriteFile(loose, []byte(floored("edge-secret")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Chmod(loose, 0o644); err != nil {
@@ -91,7 +91,7 @@ func TestLoadCubitTokenHashes(t *testing.T) {
 	if err != nil || len(hashes) != 1 {
 		t.Fatalf("hashes %v err %v", hashes, err)
 	}
-	if hashes["lab"] != hashOf("lab-secret") {
+	if hashes["lab"] != hashOf(floored("lab-secret")) {
 		t.Error("the hash is not of the file's token")
 	}
 }
@@ -221,11 +221,11 @@ func TestCubitTokensIgnoreReadTokenOverride(t *testing.T) {
 		}
 		return path
 	}
-	readPath := write("read.token", "read-secret")
-	sigPath := write("signal.token", "signal-secret")
-	witnessPath := write("testimony.token", "witness-secret")
-	labPath := write("lab.token", "lab-secret")
-	edgePath := write("edge.token", "edge-secret")
+	readPath := write("read.token", floored("read-secret"))
+	sigPath := write("signal.token", floored("signal-secret"))
+	witnessPath := write("testimony.token", floored("witness-secret"))
+	labPath := write("lab.token", floored("lab-secret"))
+	edgePath := write("edge.token", floored("edge-secret"))
 	t.Setenv("VIGIL_READ_TOKEN_FILE", readPath)
 	t.Setenv("VIGIL_SIGNAL_TOKEN_FILE", sigPath)
 	t.Setenv("VIGIL_TESTIMONY_TOKEN_FILE", witnessPath)
@@ -236,21 +236,21 @@ func TestCubitTokensIgnoreReadTokenOverride(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if hashes["lab"] != hashOf("lab-secret") || hashes["edge"] != hashOf("edge-secret") {
+	if hashes["lab"] != hashOf(floored("lab-secret")) || hashes["edge"] != hashOf(floored("edge-secret")) {
 		t.Fatal("a host token resolved through the read-token override")
 	}
-	if err := distinctCubitTokens(hashOf("read-secret"), hashOf("signal-secret"), hashOf("witness-secret"), hashes); err != nil {
+	if err := distinctCubitTokens(hashOf(floored("read-secret")), hashOf(floored("signal-secret")), hashOf(floored("witness-secret")), hashes); err != nil {
 		t.Fatalf("distinct host tokens refused: %v", err)
 	}
 	// A real duplicate: the edge file holds the read token now.
-	if err := os.WriteFile(edgePath, []byte("read-secret"), 0o600); err != nil {
+	if err := os.WriteFile(edgePath, []byte(floored("read-secret")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	hashes, err = loadCubitTokenHashes(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := distinctCubitTokens(hashOf("read-secret"), hashOf("signal-secret"), hashOf("witness-secret"), hashes); err == nil {
+	if err := distinctCubitTokens(hashOf(floored("read-secret")), hashOf(floored("signal-secret")), hashOf(floored("witness-secret")), hashes); err == nil {
 		t.Fatal("a duplicate token was accepted")
 	} else if exitOf(t, err) != exitcode.Startup {
 		t.Fatalf("exit %d, want startup", exitOf(t, err))

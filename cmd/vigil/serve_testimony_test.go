@@ -24,9 +24,9 @@ func pushServeFixture(t *testing.T) (configPath, readSecret, testimonySecret, ad
 	t.Helper()
 	addr = loopbackListen(t)
 	dir := t.TempDir()
-	readSecret = "facet-read-token"
-	signalSecret := "facet-signal-token"
-	testimonySecret = "facet-testimony-token"
+	readSecret = floored("facet-read-token")
+	signalSecret := floored("facet-signal-token")
+	testimonySecret = floored("facet-testimony-token")
 	for name, secret := range map[string]string{
 		"read.token": readSecret, "signal.token": signalSecret, "testimony.token": testimonySecret,
 	} {
