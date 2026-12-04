@@ -53,10 +53,13 @@ func atTheCap() map[string]struct {
 		"empty hosts":      {probeBody(fill(size, same(`{}`)), ""), false},
 		"null hosts":       {probeBody(fill(size, same(`null`)), ""), false},
 		"repeated reasons": {probeBody(minimalHost("lab", fill(size, same(`"held"`))), ""), false},
-		"many hosts":       {probeBody(fill(size, func(i int) string { return minimalHost(id(i), "") }), ""), true},
-		"many reasons":     {probeBody(minimalHost("lab", fill(size, func(i int) string { return `"` + id(i) + `"` })), ""), true},
-		"unknown members":  {probeBody(one, `,"x":{`+fill(size, func(i int) string { return `"` + id(i) + `":0` })+`}`), true},
-		"unknown list":     {probeBody(one, `,"checks":[`+fill(size, same(`{}`))+`]`), true},
+		// The shortest elements make the longest lists.
+		"empty reasons":     {probeBody(minimalHost("lab", fill(size, same(`""`))), ""), false},
+		"one letter reason": {probeBody(minimalHost("lab", fill(size, same(`"a"`))), ""), false},
+		"many hosts":        {probeBody(fill(size, func(i int) string { return minimalHost(id(i), "") }), ""), true},
+		"many reasons":      {probeBody(minimalHost("lab", fill(size, func(i int) string { return `"` + id(i) + `"` })), ""), true},
+		"unknown members":   {probeBody(one, `,"x":{`+fill(size, func(i int) string { return `"` + id(i) + `":0` })+`}`), true},
+		"unknown list":      {probeBody(one, `,"checks":[`+fill(size, same(`{}`))+`]`), true},
 	}
 }
 

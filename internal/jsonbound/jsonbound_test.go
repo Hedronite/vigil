@@ -116,15 +116,23 @@ func TestEach(t *testing.T) {
 	}
 }
 
+// strict is a list that takes anything but "no".
+type strict []string
+
+func (l *strict) UnmarshalJSONFrom(dec *jsontext.Decoder) (err error) {
+	*l, err = jsonbound.Strings(dec, func(s string) bool { return s != "no" })
+	return err
+}
+
 func TestStrings(t *testing.T) {
 	var doc struct {
-		A jsonbound.Strings `json:"a"`
+		A strict `json:"a"`
 	}
 	read := func(body string) error {
-		doc.A = jsonbound.Strings{"stale"}
+		doc.A = strict{"stale"}
 		return json.Unmarshal([]byte(body), &doc)
 	}
-	if err := read(`{"a":["x","y\n",null]}`); err != nil || !slices.Equal(doc.A, jsonbound.Strings{"x", "y\n", ""}) {
+	if err := read(`{"a":["x","y\n",null]}`); err != nil || !slices.Equal(doc.A, strict{"x", "y\n", ""}) {
 		t.Fatalf("%q %v", doc.A, err)
 	}
 	if err := read(`{"a":[]}`); err != nil || doc.A == nil || len(doc.A) != 0 {
@@ -140,12 +148,28 @@ func TestStrings(t *testing.T) {
 	}
 }
 
+// TestStringsStopsAtTheFirstRefusal: the element after the refused one is not
+// a string, so reading on would report that instead.
+func TestStringsStopsAtTheFirstRefusal(t *testing.T) {
+	for body, want := range map[string]error{
+		`["x","no",1]`:     jsonbound.ErrRefusedString,
+		`["x","y","x",1]`:  jsonbound.ErrRepeatedString,
+		`[null,null,1]`:    jsonbound.ErrRepeatedString,
+		`["x","\u0078",1]`: jsonbound.ErrRepeatedString,
+	} {
+		var got strict
+		if err := json.Unmarshal([]byte(body), &got); !errors.Is(err, want) || got != nil {
+			t.Errorf("%s: %q %v, want %v", body, got, err, want)
+		}
+	}
+}
+
 // TestListsKeepOrderAndSizeAcrossPieces: a list longer than a piece comes back
 // whole, in order and without slack, and an element refused in a later piece
 // still refuses the list.
 func TestListsKeepOrderAndSizeAcrossPieces(t *testing.T) {
 	for _, size := range []int{1, 4, 5, 4095, 4096, 4097, 20000} {
-		want := make(jsonbound.Strings, size)
+		want := make(strict, size)
 		for i := range want {
 			want[i] = strconv.Itoa(i)
 		}
@@ -153,7 +177,7 @@ func TestListsKeepOrderAndSizeAcrossPieces(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		var got jsonbound.Strings
+		var got strict
 		if err := json.Unmarshal(body, &got); err != nil || !slices.Equal(got, want) {
 			t.Fatalf("%d strings: %d back, %v", size, len(got), err)
 		}
@@ -166,8 +190,12 @@ func TestListsKeepOrderAndSizeAcrossPieces(t *testing.T) {
 			t.Fatalf("%d numbers: %d back, %v", size, len(doubled), err)
 		}
 	}
-	long := "[" + strings.Repeat(`"x",`, 20000) + "1]"
-	var got jsonbound.Strings
+	many := make([]string, 20000)
+	for i := range many {
+		many[i] = strconv.Itoa(i)
+	}
+	long := `["` + strings.Join(many, `","`) + `",1]`
+	var got strict
 	if err := json.Unmarshal([]byte(long), &got); err == nil {
 		t.Fatal("a number among the strings was accepted")
 	}

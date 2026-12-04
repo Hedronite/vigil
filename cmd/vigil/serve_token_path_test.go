@@ -9,7 +9,11 @@ import (
 	"github.com/Hedronite/vigil/internal/exitcode"
 )
 
-const plantedToken = "planted-token-value"
+const plantedToken = "planted.token.value.padded.past.32.bytes"
+
+// floored pads a fixture secret past the 32 byte floor. The padding is joined
+// on here so that no scanner takes a fixture for a real secret.
+func floored(secret string) string { return secret + " padded past the 32 byte floor" }
 
 // serveTokenFiles writes one good token file per class and returns their paths.
 func serveTokenFiles(t *testing.T) map[string]string {
@@ -115,5 +119,32 @@ func TestACubitSlugIsNotAFormatString(t *testing.T) {
 	ee, ok := exitcode.As(err)
 	if !ok || ee.Message != "the Cubit token for host a%sb must differ from the read token" {
 		t.Fatalf("%+v", ee)
+	}
+}
+
+// TestServeRefusesAShortToken: every token class under 32 bytes, however it is
+// padded, is refused at start by path and never by content.
+func TestServeRefusesAShortToken(t *testing.T) {
+	const short = "planted-token-of-31-bytes-aaaaa"
+	if len(short) != 31 {
+		t.Fatal("the planted token must be one byte short")
+	}
+	for class, wantCode := range map[string]string{
+		"read": "token_unusable", "signal": "token_unusable",
+		"testimony": "token_unusable", "cubit": "cubit_token_unusable",
+	} {
+		t.Run(class, func(t *testing.T) {
+			paths := serveTokenFiles(t)
+			if err := os.WriteFile(paths[class], []byte("   "+short+"\n\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			code, errs := serveWithTokens(t, paths)
+			if code != exitcode.Startup || !strings.Contains(errs, `"`+wantCode+`"`) {
+				t.Fatalf("exit=%d stderr=%q, want %d and %s", code, errs, exitcode.Startup, wantCode)
+			}
+			if !strings.Contains(errs, paths[class]) || !strings.Contains(errs, "32 bytes") || strings.Contains(errs, short) {
+				t.Fatalf("stderr %q must name %s and the length, never the content", errs, paths[class])
+			}
+		})
 	}
 }

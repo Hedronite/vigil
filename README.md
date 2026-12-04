@@ -52,6 +52,10 @@ $ curl -fsSLO $BASE/SHA256SUMS
 # 1. the checksum
 $ grep " vigil_${VERSION}_${OS}_${ARCH}.tar.gz\$" SHA256SUMS | sha256sum -c -       # Linux
 $ grep " vigil_${VERSION}_${OS}_${ARCH}.tar.gz\$" SHA256SUMS | shasum -a 256 -c -   # macOS
+#    or check every file you downloaded. SHA256SUMS also lists the bare binaries,
+#    which are not published, so say to skip what is not there:
+$ sha256sum -c --ignore-missing SHA256SUMS                                           # Linux
+$ shasum -a 256 -c --ignore-missing SHA256SUMS                                       # macOS
 
 # 2. the build provenance (needs the GitHub CLI): proves this repository's
 #    release workflow built the archive. Off a terminal it prints nothing, so
@@ -100,8 +104,8 @@ $ vigil summary --config config.yaml --json   # the document alone
 ```
 
 To serve it on loopback, make the two tokens the listener needs. A token file
-holds one secret, is readable by its owner only, and is never named on a
-command line by its content:
+holds one secret of at least 32 bytes, is readable by its owner only, and is
+never named on a command line by its content:
 
 ```console
 $ mkdir -m 0700 tokens
@@ -227,7 +231,7 @@ of writing a file Vigil reads. Configure the authority or source with
 Every token is a different secret: read, signal, testimony and one for each
 Cubit host. A listener refuses to start when two are the same. A token file must
 be a regular file (not a symlink), mode `0600` or tighter, owned by the user
-that reads it, and at most 4 KiB. The route checks the token before it looks at
+that reads it, at most 4 KiB and holding a secret of at least 32 bytes. The route checks the token before it looks at
 the source name, so a caller without one learns nothing about what is
 configured. Testimony is kept in memory: after a restart each source reads
 `unavailable` until it pushes again.

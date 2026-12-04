@@ -29,7 +29,7 @@ The first release.
   non-loopback bind needs a flag.
 - Read, signal, testimony and per-host Cubit tokens, each distinct. A token file
   is opened once and must be a regular file, mode `0600` or tighter, owned by
-  the process user.
+  the process user, holding at least 32 bytes.
 - `POST /v0/testimony/{source}` authenticates before it looks at the source
   name; documents are held newest-wins and projected once.
 - `POST /v0/signals` for short-lived notes that change no verdict.
@@ -44,11 +44,22 @@ The first release.
 
 - Versioned schemas for every document, with the producers' contracts vendored
   and checked against their sources.
-- Every reader is bounded: a 4 MiB body allocates at most 64 MiB while it is
-  decoded. Lists the summary echoes have caps.
+- Every reader is bounded: a 4 MiB body allocates at most 64 MiB in total while
+  it is decoded, accepted or refused (the worst shape measured takes 57 MiB).
+  Lists the summary echoes have caps. At most two pushes are decoded at once.
 
 ### Release
 
 - Reproducible archives for `linux/amd64`, `linux/arm64` and `darwin/arm64`,
   with `SHA256SUMS` and build provenance.
 - A README, a deploy guide, a CLI page and measured performance budgets.
+
+Check a download against `SHA256SUMS`, which also lists the bare binaries that
+are not published, either for every file you have or for one archive:
+
+```console
+$ sha256sum -c --ignore-missing SHA256SUMS                                  # Linux
+$ shasum -a 256 -c --ignore-missing SHA256SUMS                              # macOS
+$ grep " vigil_0.1.0_linux_amd64.tar.gz\$" SHA256SUMS | sha256sum -c -      # Linux
+$ grep " vigil_0.1.0_darwin_arm64.tar.gz\$" SHA256SUMS | shasum -a 256 -c - # macOS
+```

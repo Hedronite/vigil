@@ -20,8 +20,8 @@ func serveFixture(t *testing.T) (configPath, readSecret, signalSecret string) {
 	t.Helper()
 	addr := loopbackListen(t)
 	dir := t.TempDir()
-	readSecret = "facet-read-token"
-	signalSecret = "facet-signal-token"
+	readSecret = floored("facet-read-token")
+	signalSecret = floored("facet-signal-token")
 	readPath := filepath.Join(dir, "read.token")
 	sigPath := filepath.Join(dir, "signal.token")
 	if err := os.WriteFile(readPath, []byte(readSecret), 0o600); err != nil {
@@ -142,13 +142,13 @@ func serveAugurFixture(t *testing.T) (configPath, readSecret string) {
 	t.Helper()
 	addr := loopbackListen(t)
 	dir := t.TempDir()
-	readSecret = "facet-read-token"
+	readSecret = floored("facet-read-token")
 	readPath := filepath.Join(dir, "read.token")
 	sigPath := filepath.Join(dir, "signal.token")
 	if err := os.WriteFile(readPath, []byte(readSecret), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(sigPath, []byte("facet-signal-token"), 0o600); err != nil {
+	if err := os.WriteFile(sigPath, []byte(floored("facet-signal-token")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("VIGIL_READ_TOKEN_FILE", readPath)
@@ -204,13 +204,13 @@ func serveScryFixture(t *testing.T) (configPath, readSecret string) {
 	t.Helper()
 	addr := loopbackListen(t)
 	dir := t.TempDir()
-	readSecret = "facet-read-token"
+	readSecret = floored("facet-read-token")
 	readPath := filepath.Join(dir, "read.token")
 	sigPath := filepath.Join(dir, "signal.token")
 	if err := os.WriteFile(readPath, []byte(readSecret), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(sigPath, []byte("facet-signal-token"), 0o600); err != nil {
+	if err := os.WriteFile(sigPath, []byte(floored("facet-signal-token")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("VIGIL_READ_TOKEN_FILE", readPath)
@@ -262,10 +262,10 @@ func TestServeStartupWildcardListen(t *testing.T) {
 	dir := t.TempDir()
 	readPath := filepath.Join(dir, "read.token")
 	sigPath := filepath.Join(dir, "signal.token")
-	if err := os.WriteFile(readPath, []byte("secret"), 0o600); err != nil {
+	if err := os.WriteFile(readPath, []byte(floored("read")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(sigPath, []byte("sig"), 0o600); err != nil {
+	if err := os.WriteFile(sigPath, []byte(floored("signal")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("VIGIL_READ_TOKEN_FILE", readPath)
@@ -387,10 +387,10 @@ func TestServeNonLoopbackNeedsFlag(t *testing.T) {
 	dir := t.TempDir()
 	readPath := filepath.Join(dir, "read.token")
 	sigPath := filepath.Join(dir, "signal.token")
-	if err := os.WriteFile(readPath, []byte("secret"), 0o600); err != nil {
+	if err := os.WriteFile(readPath, []byte(floored("read")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(sigPath, []byte("sig"), 0o600); err != nil {
+	if err := os.WriteFile(sigPath, []byte(floored("signal")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("VIGIL_READ_TOKEN_FILE", readPath)

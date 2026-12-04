@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-const planted = "planted-secret-value"
+const planted = "planted-secret-value-of-32-bytes-and-more"
 
 // refusedToken loads a path that must be refused and, when want is given,
 // holds the refusal to its reason.
@@ -98,6 +98,18 @@ func TestTheTokenCapIsExact(t *testing.T) {
 
 func TestAnEmptyTokenIsRefused(t *testing.T) {
 	refusedToken(t, tokenFile(t, " \n", 0o600), ErrTokenEmpty)
+}
+
+// TestATokenUnder32BytesIsRefused: the length is that of the trimmed secret,
+// and 32 bytes is enough.
+func TestATokenUnder32BytesIsRefused(t *testing.T) {
+	for _, secret := range []string{"a", strings.Repeat("a", 31), "  " + strings.Repeat("a", 31) + "  \n"} {
+		refusedToken(t, tokenFile(t, secret, 0o600), ErrTokenShort)
+	}
+	at := strings.Repeat("a", 32)
+	if got, err := LoadReadTokenHash(tokenFile(t, at+"\n", 0o600)); err != nil || got != tokenHash(t, at) {
+		t.Fatalf("32 bytes: %v", err)
+	}
 }
 
 // TestAMissingTokenKeepsItsCause: errors.Is still sees why the open failed.

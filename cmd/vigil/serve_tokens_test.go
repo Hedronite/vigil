@@ -14,7 +14,7 @@ import (
 func TestLoadServeTokenHashesRejectsMissingSignal(t *testing.T) {
 	dir := t.TempDir()
 	readPath := filepath.Join(dir, "read.token")
-	if err := os.WriteFile(readPath, []byte("r"), 0o600); err != nil {
+	if err := os.WriteFile(readPath, []byte(floored("read")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("VIGIL_READ_TOKEN_FILE", readPath)
@@ -31,10 +31,10 @@ func TestLoadServeTokenHashesRejectsUnusableSignal(t *testing.T) {
 	dir := t.TempDir()
 	readPath := filepath.Join(dir, "read.token")
 	sigPath := filepath.Join(dir, "signal.token")
-	if err := os.WriteFile(readPath, []byte("r"), 0o600); err != nil {
+	if err := os.WriteFile(readPath, []byte(floored("read")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(sigPath, []byte("s"), 0o644); err != nil {
+	if err := os.WriteFile(sigPath, []byte(floored("signal")), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("VIGIL_READ_TOKEN_FILE", readPath)
@@ -54,7 +54,7 @@ func TestLoadServeTokenHashesRejectsUnusableSignal(t *testing.T) {
 func TestLoadServeTokenHashesRequiresNonemptySignalFile(t *testing.T) {
 	dir := t.TempDir()
 	readPath := filepath.Join(dir, "read.token")
-	if err := os.WriteFile(readPath, []byte("r"), 0o600); err != nil {
+	if err := os.WriteFile(readPath, []byte(floored("read")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("VIGIL_READ_TOKEN_FILE", readPath)
@@ -107,7 +107,7 @@ func TestLoadTestimonyTokenHashRejectsMissingWhenPush(t *testing.T) {
 func TestLoadTestimonyTokenHashLoadsWhenPush(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "testimony.token")
-	if err := os.WriteFile(path, []byte("witness"), 0o600); err != nil {
+	if err := os.WriteFile(path, []byte(floored("witness")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("VIGIL_TESTIMONY_TOKEN_FILE", path)
@@ -129,10 +129,10 @@ func TestLoadServeTokenHashesLoadsGoodTokens(t *testing.T) {
 	dir := t.TempDir()
 	readPath := filepath.Join(dir, "read.token")
 	sigPath := filepath.Join(dir, "signal.token")
-	if err := os.WriteFile(readPath, []byte("read-secret"), 0o600); err != nil {
+	if err := os.WriteFile(readPath, []byte(floored("read-secret")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(sigPath, []byte("sig-secret"), 0o600); err != nil {
+	if err := os.WriteFile(sigPath, []byte(floored("sig-secret")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	t.Setenv("VIGIL_READ_TOKEN_FILE", readPath)
@@ -194,10 +194,10 @@ func TestServeStartupSharedTokens(t *testing.T) {
 	dir := t.TempDir()
 	shared := filepath.Join(dir, "shared.token")
 	other := filepath.Join(dir, "other.token")
-	if err := os.WriteFile(shared, []byte("one-secret"), 0o600); err != nil {
+	if err := os.WriteFile(shared, []byte(floored("one-secret")), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(other, []byte("another-secret"), 0o600); err != nil {
+	if err := os.WriteFile(other, []byte(floored("another-secret")), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	publish(t, vendoredDoc(t, "green"), generated)

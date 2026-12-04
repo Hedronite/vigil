@@ -183,29 +183,80 @@ func end(dec *jsontext.Decoder) error {
 	return nil
 }
 
-// Strings is a list of strings read without growing a slice. A null list is
-// nil and an empty one is not.
-type Strings []string
+var (
+	// ErrRefusedString means a string the contract does not admit.
+	ErrRefusedString = errors.New("a string is not admitted")
+	// ErrRepeatedString means a string the list already holds.
+	ErrRepeatedString = errors.New("a string is repeated")
+)
 
-// UnmarshalJSONFrom implements json.UnmarshalerFrom.
-func (s *Strings) UnmarshalJSONFrom(dec *jsontext.Decoder) error {
+// Strings reads one list of distinct strings an element at a time, and stops at
+// the first element valid refuses or the list already holds, so nothing is
+// kept that the contract will not take. A null list is nil and an empty one is
+// not. An error never carries an element's value.
+func Strings(dec *jsontext.Decoder, valid func(string) bool) ([]string, error) {
 	if dec.PeekKind() == jsontext.KindNull {
-		*s = nil
-		return dec.SkipValue()
+		return nil, dec.SkipValue()
 	}
 	if err := begin(dec); err != nil {
+		return nil, err
+	}
+	seed := maphash.MakeSeed()
+	out := newDistinct(func(s string) uint64 { return maphash.String(seed, s) })
+	for dec.PeekKind() != jsontext.KindEndArray {
+		if err := admit(dec, valid, out); err != nil {
+			return nil, fmt.Errorf("an element: %w", err)
+		}
+	}
+	return out.held.join(), end(dec)
+}
+
+// admit reads the next string and keeps it, unless it is refused.
+func admit(dec *jsontext.Decoder, valid func(string) bool, out *distinct) error {
+	value, err := element(dec)
+	if err != nil {
 		return err
 	}
-	var out list[string]
-	for dec.PeekKind() != jsontext.KindEndArray {
-		value, err := element(dec)
-		if err != nil {
-			return fmt.Errorf("an element: %w", err)
-		}
-		out.add(value)
+	if !valid(value) {
+		return ErrRefusedString
 	}
-	*s = out.join()
-	return end(dec)
+	if !out.add(value) {
+		return ErrRepeatedString
+	}
+	return nil
+}
+
+// distinct collects strings that must not repeat. Beside the list it keeps a
+// seeded hash of each, half the size of a set of the strings, and looks through
+// the list only when two hashes meet.
+type distinct struct {
+	hash func(string) uint64
+	seen map[uint64]struct{}
+	held list[string]
+}
+
+func newDistinct(hash func(string) uint64) *distinct {
+	return &distinct{hash: hash, seen: map[uint64]struct{}{}}
+}
+
+// add keeps value unless the list already holds it.
+func (d *distinct) add(value string) bool {
+	key := d.hash(value)
+	if _, met := d.seen[key]; met && d.holds(value) {
+		return false
+	}
+	d.seen[key] = struct{}{}
+	d.held.add(value)
+	return true
+}
+
+func (d *distinct) holds(value string) bool {
+	for _, piece := range d.held.full {
+		if slices.Contains(piece, value) {
+			return true
+		}
+	}
+	return slices.Contains(d.held.last, value)
 }
 
 // element reads one string. A null element is the empty string, as the decoder

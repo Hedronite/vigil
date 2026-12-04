@@ -42,10 +42,10 @@ func serveAugurPushFixture(t *testing.T, now time.Time) (configPath, readSecret,
 	t.Helper()
 	addr := loopbackListen(t)
 	dir := t.TempDir()
-	readSecret, testimonySecret = "facet-read-token", "facet-testimony-token"
+	readSecret, testimonySecret = floored("facet-read-token"), floored("facet-testimony-token")
 	for name, secret := range map[string]string{
 		"read.token":      readSecret,
-		"signal.token":    "facet-signal-token",
+		"signal.token":    floored("facet-signal-token"),
 		"testimony.token": testimonySecret,
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(secret), 0o600); err != nil {

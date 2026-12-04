@@ -300,7 +300,8 @@ is `token_shared`. Each Cubit host's token must also differ from every other
 host's token and from those three, and each pushed Cubit host slug is at most 26 characters (a drift witness is `cubit-` plus the host).
 
 A token file must be a regular file, not a symlink, mode `0600` or tighter,
-owned by the user Vigil runs as, at most 4 KiB and not empty. It is opened once
+owned by the user Vigil runs as, at most 4 KiB and holding a secret of at least
+32 bytes. It is opened once
 and read from that descriptor. The refusal of a file that exists names its path
 and the reason, never its content.
 
