@@ -17,9 +17,9 @@ counts do not depend on load.
 | Budget | Result |
 | --- | --- |
 | one-shot `vigil summary` on the full fixture set under 200 ms | **met on later runs; missed once on the first run of a new binary** (finding 2) |
-| `GET /v0/summary` p99 under 50 ms with a full store, vendored documents | met: 0.8 to 2.3 ms |
-| `GET /v0/summary` p99 under 50 ms with a full store, every document at its cap | **missed: 194 ms** (finding 1) |
-| no goroutine growth after 10,000 requests | met: 23 before and after |
+| `GET /v0/summary` p99 under 50 ms with a full store, vendored documents | met: 0.7 to 2.6 ms |
+| `GET /v0/summary` p99 under 50 ms with a full store, every document at its cap | **missed: 162 to 194 ms** (finding 1) |
+| no goroutine growth after 10,000 requests | met: 24 before and after |
 | a body at the 4 MiB cap allocates at most 64 MiB while decoded | met: worst 47.5 MiB |
 
 ## One-shot summary
@@ -34,24 +34,24 @@ each).
 | later runs (185 per measurement): p50 | 6.1 to 12.2 ms |
 | later runs: p99 | 12.9 to 21.3 ms |
 | later runs: worst | 23.4 ms |
-| first run of a newly built binary | 173 to 175 ms, and 216 ms once |
+| first run of a newly built binary | 173 to 196 ms, and 216 ms once |
 
 ## `GET /v0/summary` over loopback
 
 `vigil serve` with every slot filled: Simplex and Augur pushed, a Scry file and
 sixteen pushed Cubit hosts. Requests are sequential on one kept-alive
-connection.
+connection, which is still open when the goroutines are counted.
 
 | | vendored documents | every pushed document at its cap |
 | --- | --- | --- |
 | pushed | 23 KB in 18 documents | 59 MB in 18 documents |
 | summary size | 17 KB | 6.3 MB |
 | requests | 10,000 | 1,000 |
-| p50 | 0.14 to 0.37 ms | 128 ms |
-| p99 | 0.76 to 2.3 ms | 194 ms |
-| worst | 15 ms | 227 ms |
-| resident set, steady | 22 MiB | 321 MiB |
-| goroutines, after 10 requests and after the load | 23, 23 | 23, 23 |
+| p50 | 0.14 to 0.40 ms | 124 to 128 ms |
+| p99 | 0.66 to 2.6 ms | 162 to 194 ms |
+| worst | 15 ms | 188 to 227 ms |
+| resident set, steady | 21 to 22 MiB | 321 to 324 MiB |
+| goroutines, after 10 requests and after the load | 24, 24 | 24, 24 |
 
 ## Readers at the cap
 
@@ -59,10 +59,10 @@ A valid document near 4 MiB, decoded once (`BenchmarkReaderAtTheCap`):
 
 | Reader | Time | Allocated | Allocations |
 | --- | --- | --- | --- |
-| Simplex | 70 to 79 ms | 25 MiB | 181,000 |
-| Augur | 56 to 58 ms | 15 MiB | 296,000 |
-| Scry | 38 to 45 ms | 4 MiB | under 50 |
-| Cubit | 62 to 69 ms | 13 MiB | 517,000 |
+| Simplex | 51 to 79 ms | 25 MiB | 181,000 |
+| Augur | 41 to 58 ms | 15 MiB | 296,000 |
+| Scry | 29 to 45 ms | 4 MiB | under 50 |
+| Cubit | 51 to 69 ms | 13 MiB | 517,000 |
 
 The worst shape each reader was given, refused ones included
 (`BenchmarkDecodeAtTheCap` in each reader's package):
@@ -80,8 +80,8 @@ The worst shape each reader was given, refused ones included
 
 | Cubit scans | Time | Allocated | Summary |
 | --- | --- | --- | --- |
-| the vendored full scan | 48 to 51 µs | 26 KiB | 16 KB |
-| 64 roots of 1024 workspaces | 0.63 to 0.74 ms | 400 KiB | 361 KB |
+| the vendored full scan | 24 to 51 µs | 26 KiB | 16 KB |
+| 64 roots of 1024 workspaces | 0.40 to 0.74 ms | 400 KiB | 361 KB |
 
 ## Binary size
 
@@ -97,13 +97,14 @@ The worst shape each reader was given, refused ones included
 
 1. **A listener holding documents at their cap misses the read budget.**
    `serve` keeps each pushed Simplex and Augur body and decodes it again for
-   every request. At the cap those two decodes take 126 to 137 ms together,
-   which is the whole of the 128 ms median. A Cubit document is projected once when it is accepted and costs
-   nothing to read. Keeping the decoded Simplex and Augur observation at accept
-   would remove the cost. With documents of ordinary size the budget is met by
-   more than twenty times.
+   every request. At the cap those two decodes take 92 to 137 ms together,
+   most of the 124 to 128 ms median; the rest is chiefly writing a 6.3 MB
+   summary. A Cubit document is projected once when it is accepted and costs
+   nothing to decode on a read. Keeping the decoded Simplex and Augur
+   observation at accept would remove the larger part. With documents of
+   ordinary size the budget is met by more than fifteen times.
 2. **The first start of a new binary can exceed the one-shot budget** on this
-   machine class: 216 ms once, 173 to 175 ms in the repeats, against 23 ms at
+   machine class: 216 ms once, 173 to 196 ms in the repeats, against 23 ms at
    worst for every later run. It happens once per binary, not per run.
 
 ## Running them

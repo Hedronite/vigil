@@ -223,14 +223,29 @@ func start(t *testing.T, binary string) *server {
 			}
 		}
 	})
-	for range 500 {
+	s.ready(t)
+	return s
+}
+
+// ready returns once the listener answers. The server is another process and
+// signals nothing when it is up, so it is asked until it does or the deadline
+// passes.
+func (s *server) ready(t *testing.T) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	again := time.NewTicker(10 * time.Millisecond)
+	defer again.Stop()
+	for {
 		if status, _ := s.send(t, http.MethodGet, "/healthz", "", nil); status == http.StatusOK {
-			return s
+			return
 		}
-		time.Sleep(10 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			t.Fatalf("the listener did not answer: %s", s.stderr)
+		case <-again.C:
+		}
 	}
-	t.Fatalf("the listener did not answer: %s", s.stderr)
-	return nil
 }
 
 // send makes one request and reads the whole answer. A connection that is
@@ -315,11 +330,10 @@ func (s *server) rss(t *testing.T) int {
 }
 
 // goroutines ends the server with SIGQUIT and counts the goroutines in the
-// dump the runtime writes.
+// dump the runtime writes. It is asked right after a response, with the one
+// kept-alive connection open and idle, so both runs are counted in one state.
 func (s *server) goroutines(t *testing.T) int {
 	t.Helper()
-	s.client.CloseIdleConnections()
-	time.Sleep(2 * time.Second)
 	if err := s.cmd.Process.Signal(syscall.SIGQUIT); err != nil {
 		t.Fatal(err)
 	}
