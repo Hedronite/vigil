@@ -47,14 +47,19 @@ keeps its own copy under the same rules, owned by the producer's user.
 
 ## 3. The config
 
+The usual setup is **file mode**: Vigil runs on the host where Simplex, Augur
+and Scry write their documents, and reads each one with `path_ref` from the
+file the producer's `--out` names. No authority token is needed. Cubit runs on
+the build hosts and pushes.
+
 ```yaml
 apiVersion: vigil.config/v0
 listen: "127.0.0.1:10082"
 authorities:
   - id: simplex
-    via: push
+    path_ref: /var/lib/simplex/probe.json
   - id: augur
-    via: push
+    path_ref: /var/lib/augur/verdict.json
 sources:
   - id: scry
     path_ref: /var/lib/scry/status.json
@@ -68,25 +73,27 @@ sources:
 tokens:
   read_file: /etc/vigil/tokens/read
   signal_file: /etc/vigil/tokens/signal
-  testimony_file: /etc/vigil/tokens/testimony
 ```
 
-When Vigil runs on the same host as a producer, that authority can be read from
-the file the producer writes instead, with no testimony token for it:
+The `vigil` user must be able to read those files.
+
+**Optional: push mode** for an authority on another host. Its document is then
+posted to the listener, guarded by the testimony token:
 
 ```yaml
 apiVersion: vigil.config/v0
 authorities:
   - id: simplex
-    path_ref: /var/lib/simplex/probe.json
+    via: push
   - id: augur
-    path_ref: /var/lib/augur/verdict.json
+    via: push
 tokens:
   read_file: /etc/vigil/tokens/read
   signal_file: /etc/vigil/tokens/signal
+  testimony_file: /etc/vigil/tokens/testimony
 ```
 
-Save it as `/etc/vigil/config.yaml` and check it before starting:
+Save the config as `/etc/vigil/config.yaml` and check it before starting:
 
 ```console
 $ vigil validate --config /etc/vigil/config.yaml
@@ -196,18 +203,29 @@ have created and token files it owns:
 
 ## 7. The producers
 
-Only Cubit has a push client of its own. Simplex and Augur write a file, which
-Vigil either reads directly (section 3) or receives from a small posting job.
-Scry is read from a file only.
+Only Cubit has a push client of its own.
 
-`VIGIL` below is the listener's base URL, such as
-`http://vigil.example.invalid:10082`.
+### Simplex and Augur: a file Vigil reads
+
+Have each write its document where Vigil's `path_ref` points (section 3):
+
+```console
+$ simplex serve --config simplex.yaml --out /var/lib/simplex/probe.json
+$ augur serve --policy policy.yaml --alertmanager http://127.0.0.1:9093 --out /var/lib/augur/verdict.json
+```
+
+### Scry: a file Vigil reads
+
+Run `scry status --out /var/lib/scry/status.json` on a timer on the Vigil host.
+Scry's repository has systemd and launchd timer examples. Scry is read from a
+file only; Vigil never runs it and holds no kubeconfig.
 
 ### Cubit: push
 
 Set `host:` in `cubit.yaml` to the slug Vigil knows this host by (at most 26
 characters), copy that host's token to a file Cubit's user owns, and add the
-push flags:
+push flags. `VIGIL` is the listener's base URL, such as
+`http://vigil.example.invalid:10082`.
 
 ```console
 $ cubit serve --config cubit.yaml --push "$VIGIL" --token-file /etc/cubit/vigil.token
@@ -217,16 +235,12 @@ $ cubit scan  --config cubit.yaml --push "$VIGIL" --token-file /etc/cubit/vigil.
 `serve` pushes after every scan; `scan` pushes once and exits 8 if the push
 fails. Use a Cubit release that has `--push`.
 
-### Simplex and Augur: a file, then a post
+### Optional: posting a Simplex or Augur file
 
-```console
-$ simplex serve --config simplex.yaml --out /var/lib/simplex/probe.json
-$ augur serve --policy policy.yaml --alertmanager http://127.0.0.1:9093 --out /var/lib/augur/verdict.json
-```
-
-To send them to a Vigil elsewhere, keep the testimony token in a header file so
-it never appears in a process list, and post the file on a timer shorter than
-its freshness bound (120 seconds by default):
+Neither has a push client. For an authority in push mode, a timer on its host
+posts the file it writes. Keep the testimony token in a header file so it never
+appears on a command line, and post more often than the freshness bound (120
+seconds by default):
 
 ```console
 $ (umask 077; printf 'Authorization: Bearer %s\n' "$(cat testimony.token)" > testimony.header)
@@ -236,12 +250,6 @@ $ curl -fsS --max-time 10 -H @testimony.header --data-binary @/var/lib/augur/ver
 
 Success is `202` with a receipt. Posting the same document again is accepted
 and changes nothing; an older one is `409 stale_testimony`.
-
-### Scry: a file
-
-Run `scry status --out /var/lib/scry/status.json` on a timer on the Vigil host,
-readable by the `vigil` user. Scry's repository has systemd and launchd timer
-examples. Vigil never runs Scry and holds no kubeconfig.
 
 ## 8. Check it
 
