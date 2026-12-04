@@ -10,6 +10,7 @@ import (
 type State struct {
 	mu        sync.Mutex
 	sightings map[string]sighting
+	files     map[string]cachedFile
 }
 
 // sighting is the document one key holds now and when it was first seen.
@@ -21,7 +22,7 @@ type sighting struct {
 
 // NewState returns an empty serve state.
 func NewState() *State {
-	return &State{sightings: map[string]sighting{}}
+	return &State{sightings: map[string]sighting{}, files: map[string]cachedFile{}}
 }
 
 // ReceivedAt returns when the document now held under a key was first sighted.
@@ -29,7 +30,12 @@ func NewState() *State {
 // replaces it. Keys are the configured sources and hosts, so the memory is
 // bounded by the configuration and not by how often a document changes.
 func (s *State) ReceivedAt(authority string, generated time.Time, body []byte, sighted time.Time) time.Time {
-	sum := sha256.Sum256(body)
+	return s.ReceivedSum(authority, generated, sha256.Sum256(body), sighted)
+}
+
+// ReceivedSum is ReceivedAt for a caller that kept the body's SHA-256, so that
+// a read does not hash the body again.
+func (s *State) ReceivedSum(authority string, generated time.Time, sum [32]byte, sighted time.Time) time.Time {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if held, ok := s.sightings[authority]; ok && held.body == sum && held.generated.Equal(generated) {
