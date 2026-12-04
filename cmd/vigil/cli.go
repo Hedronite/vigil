@@ -247,7 +247,8 @@ func newRoot(out *bytes.Buffer, h Handlers) *cobra.Command {
 		RunE:  run(h.Validate, nil, nil),
 	}
 
-	root.AddCommand(version, prom, grafana, sources, validate, simplexCommand(run(h.SimplexSummary, nil, nil)))
+	summarize := run(h.SimplexSummary, nil, nil)
+	root.AddCommand(version, prom, grafana, sources, validate, summaryCommand(summarize), simplexCommand(summarize))
 	addServeCommand(root, inv, &allowNonLoopback)
 	return root
 }
