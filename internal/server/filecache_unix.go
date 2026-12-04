@@ -19,7 +19,7 @@ func identify(path string) (identity, bool) {
 		return identity{}, false
 	}
 	return identity{
-		device: uint64(stat.Dev), inode: uint64(stat.Ino), //nolint:unconvert // the field widths differ by platform
+		device: uint64(stat.Dev), inode: uint64(stat.Ino),
 		size: info.Size(), modified: info.ModTime(),
 	}, true
 }
