@@ -40,7 +40,8 @@ different. Vigil refuses to start when two are the same.
 | `cubit-lab`, `cubit-edge` | that one host's Cubit | `POST /v0/testimony/cubit` for that host only |
 
 A token file must be a regular file (a symlink is refused), mode `0600` or
-tighter, owned by the user that reads it, and at most 4 KiB. A secret manager
+tighter, owned by the user that reads it, at most 4 KiB and holding a secret of
+at least 32 bytes; `serve` refuses a shorter one at start. A secret manager
 that exposes a secret as a symlink or as a file owned by another user is
 refused at start: copy the secret into a file the service user owns. A producer
 keeps its own copy under the same rules, owned by the producer's user.
@@ -76,6 +77,11 @@ tokens:
 ```
 
 The `vigil` user must be able to read those files.
+
+Keep file sources on a local filesystem with timestamps of one second or finer.
+`serve` decides from a file's times whether to read it again, so a network
+filesystem, whose times come from another clock, or FAT and exFAT, whose times
+are coarser, can leave it serving an older document.
 
 **Optional: push mode** for an authority on another host. Its document is then
 posted to the listener, guarded by the testimony token:

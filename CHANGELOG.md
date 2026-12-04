@@ -29,7 +29,7 @@ The first release.
   non-loopback bind needs a flag.
 - Read, signal, testimony and per-host Cubit tokens, each distinct. A token file
   is opened once and must be a regular file, mode `0600` or tighter, owned by
-  the process user.
+  the process user, holding at least 32 bytes.
 - `POST /v0/testimony/{source}` authenticates before it looks at the source
   name; documents are held newest-wins and projected once.
 - `POST /v0/signals` for short-lived notes that change no verdict.
@@ -45,7 +45,8 @@ The first release.
 - Versioned schemas for every document, with the producers' contracts vendored
   and checked against their sources.
 - Every reader is bounded: a 4 MiB body allocates at most 64 MiB while it is
-  decoded. Lists the summary echoes have caps.
+  decoded. Lists the summary echoes have caps. At most two pushes are decoded
+  at once.
 
 ### Release
 
