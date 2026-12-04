@@ -52,6 +52,10 @@ $ curl -fsSLO $BASE/SHA256SUMS
 # 1. the checksum
 $ grep " vigil_${VERSION}_${OS}_${ARCH}.tar.gz\$" SHA256SUMS | sha256sum -c -       # Linux
 $ grep " vigil_${VERSION}_${OS}_${ARCH}.tar.gz\$" SHA256SUMS | shasum -a 256 -c -   # macOS
+#    or check every file you downloaded. SHA256SUMS also lists the bare binaries,
+#    which are not published, so say to skip what is not there:
+$ sha256sum -c --ignore-missing SHA256SUMS                                           # Linux
+$ shasum -a 256 -c --ignore-missing SHA256SUMS                                       # macOS
 
 # 2. the build provenance (needs the GitHub CLI): proves this repository's
 #    release workflow built the archive. Off a terminal it prints nothing, so
