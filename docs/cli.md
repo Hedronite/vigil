@@ -293,8 +293,8 @@ Starts the HTTP listener on the configured `listen` address (default
 `127.0.0.1:10082`). A missing token file, one the token rules refuse (below),
 an empty token, one secret used for two routes, a wildcard
 `listen`, a non-loopback `listen` without `--allow-nonloopback`, or a bind
-failure exits **5** before any route opens, with one `vigil.error/v0` line on
-stderr and nothing on stdout. One secret may not open two doors: the read, the
+failure (`bind_failed`) exits **5** before any route opens, with one
+`vigil.error/v0` line on stderr and nothing on stdout. One secret may not open two doors: the read, the
 signal and the testimony tokens must each be a different file, and a shared one
 is `token_shared`. Each Cubit host's token must also differ from every other
 host's token and from those three, and each pushed Cubit host slug is at most 26 characters (a drift witness is `cubit-` plus the host).
@@ -347,6 +347,9 @@ JSON only. A recovered panic is a 500 `internal` and one line on stderr naming
 the route and the panic's type, never its value.
 
 SIGINT and SIGTERM stop the listener gracefully; the command exits **0**.
+`bind_failed` means only that the listener could not open. Any other error that
+ends `serve` is `serve_failed`, also exit **5**: for example a request still in
+flight when the five-second shutdown deadline passes.
 
 A wildcard `listen` is rejected in every spelling. A non-loopback bind needs
 `--allow-nonloopback` and one explicit address in the config. Quote a
