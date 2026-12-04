@@ -193,7 +193,7 @@ var (
 // Strings reads one list of distinct strings an element at a time, and stops at
 // the first element valid refuses or the list already holds, so nothing is
 // kept that the contract will not take. A null list is nil and an empty one is
-// not. An error carries the element's index, never its value.
+// not. An error never carries an element's value.
 func Strings(dec *jsontext.Decoder, valid func(string) bool) ([]string, error) {
 	if dec.PeekKind() == jsontext.KindNull {
 		return nil, dec.SkipValue()
@@ -203,9 +203,9 @@ func Strings(dec *jsontext.Decoder, valid func(string) bool) ([]string, error) {
 	}
 	seed := maphash.MakeSeed()
 	out := newDistinct(func(s string) uint64 { return maphash.String(seed, s) })
-	for i := 0; dec.PeekKind() != jsontext.KindEndArray; i++ {
+	for dec.PeekKind() != jsontext.KindEndArray {
 		if err := admit(dec, valid, out); err != nil {
-			return nil, fmt.Errorf("[%d]: %w", i, err)
+			return nil, fmt.Errorf("an element: %w", err)
 		}
 	}
 	return out.held.join(), end(dec)
