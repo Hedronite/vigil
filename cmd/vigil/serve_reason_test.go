@@ -51,7 +51,8 @@ func TestAShutdownPastItsDeadlineIsServeFailed(t *testing.T) {
 // for the body, which shows the handler is running, and the body never comes.
 func holdARequest(t *testing.T, addr, token string) net.Conn {
 	t.Helper()
-	conn, err := net.Dial("tcp", addr)
+	var dialer net.Dialer
+	conn, err := dialer.DialContext(t.Context(), "tcp", addr)
 	if err != nil {
 		t.Fatal(err)
 	}
