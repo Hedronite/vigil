@@ -11,6 +11,7 @@ type State struct {
 	mu        sync.Mutex
 	sightings map[string]sighting
 	files     map[string]cachedFile
+	turns     map[string]chan struct{}
 	identify  func(string) (identity, bool)
 	// Clock is when a file is looked at; tests move it.
 	Clock func() time.Time
@@ -25,7 +26,7 @@ type sighting struct {
 
 // NewState returns an empty serve state.
 func NewState() *State {
-	return &State{sightings: map[string]sighting{}, files: map[string]cachedFile{}, identify: identify, Clock: time.Now}
+	return &State{sightings: map[string]sighting{}, files: map[string]cachedFile{}, turns: map[string]chan struct{}{}, identify: identify, Clock: time.Now}
 }
 
 // ReceivedAt returns when the document now held under a key was first sighted.

@@ -45,9 +45,11 @@ type cachedFile struct {
 // when it was taken, the file is not opened. Otherwise read is called, and
 // project only when the bytes differ from the kept ones. A failed read is not
 // kept. The stat is taken before the read, so a file replaced in between is
-// read again next time. Keys are configured sources, so the memory is bounded
-// by the configuration.
+// read again next time. One caller at a time works on a key, so callers that
+// arrive after a change share one projection. Keys are configured sources, so
+// the memory is bounded by the configuration.
 func Cached[T any](s *State, key, path string, read func() ([]byte, time.Time, error), project func([]byte) T) (File[T], error) {
+	defer s.turn(key)()
 	at := s.Clock()
 	now, known := s.identify(path)
 	held := s.cached(key)
@@ -69,6 +71,20 @@ func Cached[T any](s *State, key, path string, read func() ([]byte, time.Time, e
 		s.keep(key, cachedFile{identity: now, settled: now.settledAt(at), file: file})
 	}
 	return file, nil
+}
+
+// turn waits until no other caller is working on key, and returns what ends
+// this caller's turn.
+func (s *State) turn(key string) func() {
+	s.mu.Lock()
+	next, ok := s.turns[key]
+	if !ok {
+		next = make(chan struct{}, 1)
+		s.turns[key] = next
+	}
+	s.mu.Unlock()
+	next <- struct{}{}
+	return func() { <-next }
 }
 
 func (s *State) cached(key string) cachedFile {

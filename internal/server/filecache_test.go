@@ -6,7 +6,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -160,4 +163,73 @@ func TestCachedKeepsNoFailure(t *testing.T) {
 			t.Fatalf("no stat: %q %v after %d reads", got, err, c.reads)
 		}
 	}
+}
+
+// gated reads path through st and holds the projection until release closes.
+func gated(st *State, key, path string, release <-chan struct{}, projects *atomic.Int32) (string, error) {
+	file, err := Cached(st, key, path,
+		func() ([]byte, time.Time, error) {
+			body, err := os.ReadFile(path)
+			return body, time.Time{}, err
+		},
+		func(body []byte) string {
+			projects.Add(1)
+			<-release
+			return string(body)
+		})
+	return file.Value, err
+}
+
+// TestCachedProjectsOnceForCallersThatArriveTogether: while one caller reads a
+// changed file the others wait for it, and then find it kept.
+func TestCachedProjectsOnceForCallersThatArriveTogether(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "document.json")
+	put(t, path, "one", time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC))
+	synctest.Test(t, func(t *testing.T) {
+		st := NewState()
+		st.Clock = func() time.Time { return time.Date(2100, 1, 1, 0, 0, 0, 0, time.UTC) }
+		release := make(chan struct{})
+		var projects atomic.Int32
+		var callers sync.WaitGroup
+		for range 8 {
+			callers.Go(func() {
+				if got, err := gated(st, "simplex", path, release, &projects); err != nil || got != "one" {
+					t.Errorf("%q %v", got, err)
+				}
+			})
+		}
+		synctest.Wait()
+		if n := projects.Load(); n != 1 {
+			t.Errorf("%d projections under way, want 1", n)
+		}
+		close(release)
+		callers.Wait()
+		if n := projects.Load(); n != 1 {
+			t.Errorf("%d projections in all, want 1", n)
+		}
+	})
+}
+
+// TestCachedKeysDoNotWaitForEachOther: a slow source holds up nothing else.
+func TestCachedKeysDoNotWaitForEachOther(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "document.json")
+	put(t, path, "one", time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC))
+	synctest.Test(t, func(t *testing.T) {
+		st := NewState()
+		held, open := make(chan struct{}), make(chan struct{})
+		close(open)
+		var projects atomic.Int32
+		var slow sync.WaitGroup
+		slow.Go(func() {
+			if _, err := gated(st, "simplex", path, held, &projects); err != nil {
+				t.Error(err)
+			}
+		})
+		synctest.Wait()
+		if got, err := gated(st, "augur", path, open, &projects); err != nil || got != "one" {
+			t.Errorf("%q %v", got, err)
+		}
+		close(held)
+		slow.Wait()
+	})
 }

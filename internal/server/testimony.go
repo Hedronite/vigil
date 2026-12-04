@@ -33,10 +33,17 @@ type Receipt struct {
 	ReceivedAt  string `json:"received_at"`
 }
 
+// maxDecodes is how many pushes are decoded at once. A body at its cap can
+// take tens of MiB to decode, so a burst waits its turn rather than all of it
+// being decoded together.
+const maxDecodes = 2
+
 // TestimonyStore holds the newest pushed testimony per source.
 type TestimonyStore struct {
 	mu      sync.Mutex
 	entries map[string]storedTestimony
+	// decodes holds one value for each push being decoded.
+	decodes chan struct{}
 }
 
 type storedTestimony struct {
@@ -63,7 +70,21 @@ type CubitStored struct {
 
 // NewTestimonyStore returns an empty push testimony store.
 func NewTestimonyStore() *TestimonyStore {
-	return &TestimonyStore{entries: map[string]storedTestimony{}}
+	return &TestimonyStore{entries: map[string]storedTestimony{}, decodes: make(chan struct{}, maxDecodes)}
+}
+
+// decoding runs decode once one of the store's slots is free. A request that
+// ends while it waits is not decoded: it is answered, and the result is false.
+func (s *TestimonyStore) decoding(w http.ResponseWriter, r *http.Request, decode func()) bool {
+	select {
+	case s.decodes <- struct{}{}:
+	case <-r.Context().Done():
+		writeAPI(w, http.StatusInternalServerError, "internal")
+		return false
+	}
+	defer func() { <-s.decodes }()
+	decode()
+	return true
 }
 
 func formatRFC3339(t time.Time) string {
@@ -225,8 +246,10 @@ func testimonyRoutes(opts Options) http.Handler {
 
 // holdsPushToken says whether the credential is any push token: the testimony
 // token or some Cubit host's. It is asked before the source name is looked at,
-// so a caller without one learns nothing about what is configured. Both
-// comparisons always run.
+// so a caller without one gets the same 401 for every name. A caller with one
+// is trusted that far: by 401 against 404 it can tell which push routes are
+// configured, those its token does not open among them. Both comparisons
+// always run.
 func holdsPushToken(opts Options, presented []byte) bool {
 	testimony := tokenAuthorized(presented, opts.TestimonyToken)
 	_, cubit := identifyCubitToken(opts.CubitTokens, presented)
@@ -312,7 +335,11 @@ func postCubitTestimony(w http.ResponseWriter, r *http.Request, opts Options) {
 	if !ok {
 		return
 	}
-	doc, err := cubitdoc.Decode(body)
+	var doc *cubitdoc.Document
+	var err error
+	if !opts.Testimony.decoding(w, r, func() { doc, err = cubitdoc.Decode(body) }) {
+		return
+	}
 	if err != nil {
 		writeAPI(w, http.StatusBadRequest, refusal(err))
 		return
@@ -344,7 +371,12 @@ func postTestimony(w http.ResponseWriter, r *http.Request, opts Options, source 
 	if !ok {
 		return
 	}
-	generated, held, err := readTestimony(source, body)
+	var generated time.Time
+	var held projection
+	var err error
+	if !opts.Testimony.decoding(w, r, func() { generated, held, err = readTestimony(source, body) }) {
+		return
+	}
 	if err != nil {
 		writeAPI(w, http.StatusBadRequest, refusal(err))
 		return
