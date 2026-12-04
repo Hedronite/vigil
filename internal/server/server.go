@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/Hedronite/vigil/internal/config"
@@ -244,10 +245,18 @@ func writeJSON(w http.ResponseWriter, doc any) {
 func recoverHTTP(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
-			if recover() != nil {
+			if value := recover(); value != nil {
+				logPanic(r.Pattern, value)
 				writeAPI(w, http.StatusInternalServerError, "internal")
 			}
 		}()
 		next.ServeHTTP(w, r)
 	})
+}
+
+// logPanic writes the one line a recovered panic leaves: the route's pattern
+// and the panic's Go type. The value, the headers, the body and the query never
+// reach it. The mux records the pattern on the request it dispatched.
+func logPanic(pattern string, value any) {
+	fmt.Fprintf(os.Stderr, "vigil: recovered panic in route %q of type %T\n", pattern, value)
 }

@@ -107,9 +107,6 @@ func (s *TestimonyStore) accept(source string, body []byte, generated time.Time,
 	curGen := cur.generated.UTC()
 	switch {
 	case incoming.After(curGen):
-		// A replaced document starts its own sighting history, so the map is
-		// bounded by the configured keys rather than by the push count.
-		st.DropSightings(source)
 		received := st.ReceivedAt(source, incoming, body, now)
 		s.entries[source] = storedTestimony{generated: incoming, body: bytes.Clone(body), cubit: cubit}
 		return newReceipt(source, incoming, received), nil
@@ -124,12 +121,23 @@ func (s *TestimonyStore) accept(source string, body []byte, generated time.Time,
 	}
 }
 
+// latest returns the entry stored under a key and when it was first sighted.
+// Both are read under the store's lock: a key holds one sighting, so an accept
+// landing between the two would let the older document take the newer one's.
+func (s *TestimonyStore) latest(key string, st *State, now time.Time) (storedTestimony, time.Time, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ent, ok := s.entries[key]
+	if !ok {
+		return storedTestimony{}, time.Time{}, false
+	}
+	return ent, st.ReceivedAt(key, ent.generated, ent.body, now), true
+}
+
 // AugurObservation returns the stored Augur observation for summary, or nil
 // when empty.
 func (s *TestimonyStore) AugurObservation(source string, st *State, now time.Time) (*augurdoc.Observation, error) {
-	s.mu.Lock()
-	ent, ok := s.entries[source]
-	s.mu.Unlock()
+	ent, received, ok := s.latest(source, st, now)
 	if !ok {
 		return nil, nil
 	}
@@ -137,7 +145,6 @@ func (s *TestimonyStore) AugurObservation(source string, st *State, now time.Tim
 	if err != nil {
 		return nil, err
 	}
-	received := st.ReceivedAt(source, doc.GeneratedAt, ent.body, now)
 	return &augurdoc.Observation{Document: doc, ReceivedAt: received}, nil
 }
 
@@ -146,29 +153,24 @@ func (s *TestimonyStore) AugurObservation(source string, st *State, now time.Tim
 // projection (an older or externally seeded entry) is decoded once here; an
 // undecodable one is an error the caller treats as unavailable.
 func (s *TestimonyStore) CubitObservation(host string, st *State, now time.Time) (*CubitStored, time.Time, error) {
-	key := cubitKey(host)
-	s.mu.Lock()
-	ent, ok := s.entries[key]
-	s.mu.Unlock()
+	ent, received, ok := s.latest(cubitKey(host), st, now)
 	if !ok {
 		return nil, time.Time{}, nil
 	}
 	if ent.cubit != nil {
-		return ent.cubit, st.ReceivedAt(key, ent.generated, ent.body, now), nil
+		return ent.cubit, received, nil
 	}
 	doc, err := cubitdoc.Decode(ent.body)
 	if err != nil {
 		return nil, time.Time{}, err
 	}
 	stored := &CubitStored{Generated: doc.GeneratedAt.UTC(), Observed: doc.Observed, ValidFor: doc.ValidFor, Declaration: doc.Declaration, Entry: cubitdoc.Project(doc)}
-	return stored, st.ReceivedAt(key, doc.GeneratedAt, ent.body, now), nil
+	return stored, received, nil
 }
 
 // Observation returns the stored simplex observation for summary, or nil when empty.
 func (s *TestimonyStore) Observation(source string, st *State, now time.Time) (*simplexdoc.Observation, error) {
-	s.mu.Lock()
-	ent, ok := s.entries[source]
-	s.mu.Unlock()
+	ent, received, ok := s.latest(source, st, now)
 	if !ok {
 		return nil, nil
 	}
@@ -176,7 +178,6 @@ func (s *TestimonyStore) Observation(source string, st *State, now time.Time) (*
 	if err != nil {
 		return nil, err
 	}
-	received := st.ReceivedAt(source, doc.GeneratedAt, ent.body, now)
 	return &simplexdoc.Observation{Document: doc, ReceivedAt: received}, nil
 }
 
@@ -214,28 +215,46 @@ func testimonyRoutes(opts Options) http.Handler {
 			writeAPI(w, http.StatusMethodNotAllowed, "method_not_allowed")
 			return
 		}
-		source := r.PathValue("source")
-		switch source {
-		case cubitdoc.Source:
-			if !pushCubitConfigured(opts.Config) {
-				writeAPI(w, http.StatusNotFound, "unknown_source")
-				return
-			}
-			postCubitTestimony(w, r, opts)
-		case simplexdoc.Source, augurdoc.Source:
-			if !pushAuthorityConfigured(opts.Config, source) {
-				writeAPI(w, http.StatusNotFound, "unknown_source")
-				return
-			}
-			if !tokenAuthorized(bearerToken(r.Header.Get("Authorization")), opts.TestimonyToken) {
-				unauthorized(w)
-				return
-			}
-			postTestimony(w, r, opts, source)
-		default:
-			writeAPI(w, http.StatusNotFound, "unknown_source")
+		presented := bearerToken(r.Header.Get("Authorization"))
+		if !holdsPushToken(opts, presented) {
+			unauthorized(w)
+			return
 		}
+		routeTestimony(w, r, opts, presented)
 	})
+}
+
+// holdsPushToken says whether the credential is any push token: the testimony
+// token or some Cubit host's. It is asked before the source name is looked at,
+// so a caller without one learns nothing about what is configured. Both
+// comparisons always run.
+func holdsPushToken(opts Options, presented []byte) bool {
+	testimony := tokenAuthorized(presented, opts.TestimonyToken)
+	_, cubit := identifyCubitToken(opts.CubitTokens, presented)
+	return testimony || cubit
+}
+
+// routeTestimony serves a caller who holds some push token: a source that is
+// not a configured route is 404, and a token that does not open the route is
+// the same 401 as no token.
+func routeTestimony(w http.ResponseWriter, r *http.Request, opts Options, presented []byte) {
+	source := r.PathValue("source")
+	switch {
+	case source == cubitdoc.Source && pushCubitConfigured(opts.Config):
+		postCubitTestimony(w, r, opts)
+	case isAuthoritySource(source) && pushAuthorityConfigured(opts.Config, source):
+		if !tokenAuthorized(presented, opts.TestimonyToken) {
+			unauthorized(w)
+			return
+		}
+		postTestimony(w, r, opts, source)
+	default:
+		writeAPI(w, http.StatusNotFound, "unknown_source")
+	}
+}
+
+func isAuthoritySource(source string) bool {
+	return source == simplexdoc.Source || source == augurdoc.Source
 }
 
 // unauthorized is the one 401 every refused caller gets, byte for byte: a
@@ -248,7 +267,7 @@ func unauthorized(w http.ResponseWriter) {
 }
 
 // pushCubitConfigured says whether a Cubit source is configured to receive
-// push testimony. An unconfigured one is 404 unknown_source, as before.
+// push testimony. An unconfigured one is 404 unknown_source to a push token.
 func pushCubitConfigured(cfg *config.Config) bool {
 	if cfg == nil {
 		return false

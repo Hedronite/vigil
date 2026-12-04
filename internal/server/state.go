@@ -6,45 +6,36 @@ import (
 	"time"
 )
 
-// State holds in-memory serve sighting times for file authorities.
+// State holds in-memory serve sighting times for the documents being served.
 type State struct {
 	mu        sync.Mutex
-	sightings map[sightKey]time.Time
+	sightings map[string]sighting
 }
 
-type sightKey struct {
-	authority string
+// sighting is the document one key holds now and when it was first seen.
+type sighting struct {
 	generated time.Time
 	body      [32]byte
+	at        time.Time
 }
 
 // NewState returns an empty serve state.
 func NewState() *State {
-	return &State{sightings: map[sightKey]time.Time{}}
+	return &State{sightings: map[string]sighting{}}
 }
 
-// ReceivedAt stores and returns the first sighting time of a document identity.
-// DropSightings forgets every sighting of one store key. A replaced document
-// starts its own history, so the map stays bounded by the configured keys.
-func (s *State) DropSightings(authority string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	for key := range s.sightings {
-		if key.authority == authority {
-			delete(s.sightings, key)
-		}
-	}
-}
-
+// ReceivedAt returns when the document now held under a key was first sighted.
+// A key holds one sighting: a document with another generated_at or other bytes
+// replaces it. Keys are the configured sources and hosts, so the memory is
+// bounded by the configuration and not by how often a document changes.
 func (s *State) ReceivedAt(authority string, generated time.Time, body []byte, sighted time.Time) time.Time {
 	sum := sha256.Sum256(body)
-	key := sightKey{authority: authority, generated: generated.UTC(), body: sum}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if t, ok := s.sightings[key]; ok {
-		return t.UTC()
+	if held, ok := s.sightings[authority]; ok && held.body == sum && held.generated.Equal(generated) {
+		return held.at
 	}
-	t := sighted.UTC()
-	s.sightings[key] = t
-	return t
+	at := sighted.UTC()
+	s.sightings[authority] = sighting{generated: generated, body: sum, at: at}
+	return at
 }

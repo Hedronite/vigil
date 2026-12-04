@@ -5,6 +5,7 @@ import (
 	"crypto/subtle"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
@@ -17,6 +18,9 @@ const (
 	testimonyTokenEnv = "VIGIL_TESTIMONY_TOKEN_FILE"
 )
 
+// maxTokenBytes is the largest token file that is read.
+const maxTokenBytes = 4 << 10
+
 var (
 	// ErrTokenMissing means no read token path was configured.
 	ErrTokenMissing = errors.New("read token path is not configured")
@@ -24,7 +28,28 @@ var (
 	ErrTokenMode = errors.New("token file permissions are too loose")
 	// ErrTokenEmpty means the token file has no secret.
 	ErrTokenEmpty = errors.New("token file is empty")
+	// ErrTokenSymlink means the token path is a symbolic link.
+	ErrTokenSymlink = errors.New("token file is a symlink")
+	// ErrTokenNotRegular means the token path is not a regular file.
+	ErrTokenNotRegular = errors.New("token file is not a regular file")
+	// ErrTokenOwner means another user owns the token file.
+	ErrTokenOwner = errors.New("token file is owned by another user")
+	// ErrTokenTooLarge means the token file is over the size that is read.
+	ErrTokenTooLarge = errors.New("token file is too large")
 )
+
+// TokenFileError refuses a token file that exists. It names the path and never
+// the content. A path that could not be opened at all is not reported this way,
+// because it may be a token written where its file's path belongs.
+type TokenFileError struct {
+	Path string
+	Err  error
+}
+
+func (e *TokenFileError) Error() string { return e.Path + ": " + e.Err.Error() }
+
+// Unwrap exposes why the file was refused.
+func (e *TokenFileError) Unwrap() error { return e.Err }
 
 // SignalTokenPath resolves the signal-token file path from config and environment.
 func SignalTokenPath(locator string) (string, error) {
@@ -80,22 +105,68 @@ func LoadSignalTokenHash(locator string) ([32]byte, error) {
 // LoadReadTokenHash reads the token file and returns the SHA-256 of its content.
 func LoadReadTokenHash(path string) ([32]byte, error) {
 	var zero [32]byte
-	info, err := os.Stat(path)
+	raw, err := readTokenFile(path)
 	if err != nil {
-		return zero, fmt.Errorf("read token: %w", err)
-	}
-	if info.Mode().Perm()&0o077 != 0 {
-		return zero, ErrTokenMode
-	}
-	raw, err := os.ReadFile(path)
-	if err != nil {
-		return zero, fmt.Errorf("read token: %w", err)
+		return zero, err
 	}
 	raw = bytesTrimSpace(raw)
 	if len(raw) == 0 {
-		return zero, ErrTokenEmpty
+		return zero, &TokenFileError{Path: path, Err: ErrTokenEmpty}
 	}
 	return sha256.Sum256(raw), nil
+}
+
+// readTokenFile opens the path once and checks and reads that descriptor, so
+// the file that was checked is the file that is read.
+func readTokenFile(path string) (raw []byte, err error) {
+	f, err := openToken(path)
+	if isSymlink(err) {
+		return nil, &TokenFileError{Path: path, Err: ErrTokenSymlink}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read token: %w", err)
+	}
+	defer func() {
+		// A close error is a refusal like any other, as for the documents.
+		if closeErr := f.Close(); closeErr != nil {
+			raw, err = nil, fmt.Errorf("read token: %w", closeErr)
+		}
+	}()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("read token: %w", err)
+	}
+	if err := checkTokenInfo(info, os.Geteuid()); err != nil {
+		return nil, &TokenFileError{Path: path, Err: err}
+	}
+	return readCapped(f, path)
+}
+
+// readCapped reads one byte past the cap, so an oversize file is told apart
+// from one that fills it.
+func readCapped(r io.Reader, path string) ([]byte, error) {
+	raw, err := io.ReadAll(io.LimitReader(r, maxTokenBytes+1))
+	if err != nil {
+		return nil, fmt.Errorf("read token: %w", err)
+	}
+	if len(raw) > maxTokenBytes {
+		return nil, &TokenFileError{Path: path, Err: ErrTokenTooLarge}
+	}
+	return raw, nil
+}
+
+// checkTokenInfo wants a regular file, mode 0600 or tighter, owned by uid.
+func checkTokenInfo(info os.FileInfo, uid int) error {
+	if !info.Mode().IsRegular() {
+		return ErrTokenNotRegular
+	}
+	if info.Mode().Perm()&^0o600 != 0 {
+		return ErrTokenMode
+	}
+	if !ownedBy(info, uid) {
+		return ErrTokenOwner
+	}
+	return nil
 }
 
 func bytesTrimSpace(b []byte) []byte {

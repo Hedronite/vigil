@@ -241,8 +241,8 @@ func TestCubitObservationEmptyAndUndecodable(t *testing.T) {
 	}
 }
 
-// TestCubitSightingsStayBounded: replacing a host's document drops that key's
-// older sightings, so a thousand increasing pushes leave a bounded map.
+// TestCubitSightingsStayBounded: replacing a host's document replaces that
+// key's sighting, so a thousand increasing pushes leave one entry.
 func TestCubitSightingsStayBounded(t *testing.T) {
 	opts := cubitPushOpts(t)
 	base := cubitDoc(t, "full")
@@ -255,7 +255,7 @@ func TestCubitSightingsStayBounded(t *testing.T) {
 		if rec := postCubitHTTP(t, opts, "lab-token", body); rec.Code != http.StatusAccepted {
 			t.Fatalf("push %d: %d %s", i, rec.Code, rec.Body.String())
 		}
-		if n := len(opts.State.sightings); n > 2 {
+		if n := len(opts.State.sightings); n != 1 {
 			t.Fatalf("after %d pushes the sighting map holds %d entries", i+1, n)
 		}
 	}

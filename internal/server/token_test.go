@@ -1,6 +1,7 @@
 package server
 
 import (
+	"errors"
 	"path/filepath"
 	"testing"
 )
@@ -38,7 +39,7 @@ func TestLoadSignalTokenHash(t *testing.T) {
 	badPath := tokenFile(t, "secret", 0o644)
 	t.Setenv(signalTokenEnv, badPath)
 	_, err = LoadSignalTokenHash("ignored")
-	if err != ErrTokenMode {
+	if !errors.Is(err, ErrTokenMode) {
 		t.Fatalf("mode = %v", err)
 	}
 }
