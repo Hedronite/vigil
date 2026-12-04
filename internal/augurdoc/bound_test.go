@@ -46,6 +46,10 @@ func minimalAlert(replicas string) string {
 		`"starts_at":"2026-01-15T12:00:00Z","replicas":[` + replicas + `],"rule_id":null,"reasons":[]}`
 }
 
+func alertWithReasons(reasons string) string {
+	return strings.Replace(minimalAlert(""), `"reasons":[]`, `"reasons":[`+reasons+`]`, 1)
+}
+
 // atTheCap are the 4 MiB bodies that cost a decoder the most, valid ones and
 // refused ones.
 func atTheCap() map[string]struct {
@@ -62,9 +66,15 @@ func atTheCap() map[string]struct {
 		"null alerts":      {shell{alerts: fill(size, same(`null`))}.body(), false},
 		"empty sources":    {shell{sources: fill(size, same(`{}`))}.body(), false},
 		"repeated reasons": {shell{reasons: fill(size, same(`"heartbeat"`))}.body(), false},
-		"many alerts":      {shell{alerts: fill(size, same(minimalAlert("")))}.body(), true},
-		"many sources":     {shell{sources: fill(size, same(minimalSource))}.body(), true},
-		"many replicas":    {shell{alerts: minimalAlert(fill(size, slug))}.body(), true},
+		// The shortest elements make the longest lists.
+		"empty reasons":      {shell{reasons: fill(size, same(`""`))}.body(), false},
+		"one letter reason":  {shell{reasons: fill(size, same(`"a"`))}.body(), false},
+		"empty replicas":     {shell{alerts: minimalAlert(fill(size, same(`""`)))}.body(), false},
+		"one letter replica": {shell{alerts: minimalAlert(fill(size, same(`"a"`)))}.body(), false},
+		"empty alert codes":  {shell{alerts: alertWithReasons(fill(size, same(`""`)))}.body(), false},
+		"many alerts":        {shell{alerts: fill(size, same(minimalAlert("")))}.body(), true},
+		"many sources":       {shell{sources: fill(size, same(minimalSource))}.body(), true},
+		"many replicas":      {shell{alerts: minimalAlert(fill(size, slug))}.body(), true},
 		"unknown members": {shell{extra: `,"x":{` + fill(size, func(i int) string {
 			return slug(i) + `:0`
 		}) + `}`}.body(), true},

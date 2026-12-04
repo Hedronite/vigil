@@ -75,9 +75,19 @@ type wire struct {
 }
 
 type wireHost struct {
-	ID       string            `json:"id"`
-	Severity string            `json:"severity"`
-	Reasons  jsonbound.Strings `json:"reasons"`
+	ID       string     `json:"id"`
+	Severity string     `json:"severity"`
+	Reasons  reasonList `json:"reasons"`
+}
+
+// reasonList holds one host's codes, each checked for shape and against the
+// ones before it as it is read.
+type reasonList []string
+
+// UnmarshalJSONFrom implements json.UnmarshalerFrom.
+func (l *reasonList) UnmarshalJSONFrom(dec *jsontext.Decoder) (err error) {
+	*l, err = jsonbound.Strings(dec, reasons.Valid)
+	return err
 }
 
 // hostList holds the hosts as they are checked. Each is checked as it is read,
@@ -205,7 +215,8 @@ func checkHosts(in hostList) ([]Host, error) {
 }
 
 // check holds a host to the shapes the summary will require of it. A reason
-// code is the producer's own word, checked for shape and never against a list.
+// code is the producer's own word, checked for shape and never against a list,
+// as the codes are read.
 func (h wireHost) check() error {
 	if !slugPattern.MatchString(h.ID) {
 		return errors.New("id is not a slug")
@@ -215,13 +226,6 @@ func (h wireHost) check() error {
 	}
 	if h.Reasons == nil {
 		return errors.New("reasons is missing")
-	}
-	seen := make(map[string]bool, len(h.Reasons))
-	for _, code := range h.Reasons {
-		if !reasons.Valid(code) || seen[code] {
-			return errors.New("reasons holds a malformed or repeated code")
-		}
-		seen[code] = true
 	}
 	return nil
 }

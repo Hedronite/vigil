@@ -104,18 +104,18 @@ type Alert struct {
 // does not name are ignored: v0 changes additively, and a reader that refused a
 // member it does not know would break on a document that is still v0.
 type wire struct {
-	APIVersion   *string            `json:"apiVersion"`
-	GeneratedAt  *string            `json:"generated_at"`
-	Observed     jsontext.Value     `json:"observed"`
-	ValidFor     jsontext.Value     `json:"valid_for"`
-	Declaration  jsontext.Value     `json:"declaration"`
-	TimeSource   *string            `json:"time_source"`
-	Overall      *string            `json:"overall"`
-	PolicySHA256 *string            `json:"policy_sha256"`
-	Reasons      *jsonbound.Strings `json:"reasons"`
-	Watchdog     *wireWatchdog      `json:"watchdog"`
-	Sources      *sourceList        `json:"sources"`
-	Alerts       *alertList         `json:"alerts"`
+	APIVersion   *string        `json:"apiVersion"`
+	GeneratedAt  *string        `json:"generated_at"`
+	Observed     jsontext.Value `json:"observed"`
+	ValidFor     jsontext.Value `json:"valid_for"`
+	Declaration  jsontext.Value `json:"declaration"`
+	TimeSource   *string        `json:"time_source"`
+	Overall      *string        `json:"overall"`
+	PolicySHA256 *string        `json:"policy_sha256"`
+	Reasons      *codeList      `json:"reasons"`
+	Watchdog     *wireWatchdog  `json:"watchdog"`
+	Sources      *sourceList    `json:"sources"`
+	Alerts       *alertList     `json:"alerts"`
 }
 
 // sourceList and alertList hold what the lists are checked into. Each element
@@ -150,6 +150,26 @@ func (l *alertList) UnmarshalJSONFrom(dec *jsontext.Decoder) (err error) {
 	return err
 }
 
+// codeList and replicaList are lists of distinct strings, each checked as it
+// is read: a reason code against the contract's closed enum, never
+// interpreted, and a replica against the slug pattern.
+type (
+	codeList    []string
+	replicaList []string
+)
+
+// UnmarshalJSONFrom implements json.UnmarshalerFrom.
+func (l *codeList) UnmarshalJSONFrom(dec *jsontext.Decoder) (err error) {
+	*l, err = jsonbound.Strings(dec, func(code string) bool { return slices.Contains(reasonCodes, code) })
+	return err
+}
+
+// UnmarshalJSONFrom implements json.UnmarshalerFrom.
+func (l *replicaList) UnmarshalJSONFrom(dec *jsontext.Decoder) (err error) {
+	*l, err = jsonbound.Strings(dec, slugPattern.MatchString)
+	return err
+}
+
 type wireWatchdog struct {
 	Seen     *bool          `json:"seen"`
 	LastSeen jsontext.Value `json:"last_seen"`
@@ -164,16 +184,16 @@ type wireSource struct {
 }
 
 type wireAlert struct {
-	Name           *string            `json:"name"`
-	Host           *string            `json:"host"`
-	Severity       *string            `json:"severity"`
-	SourceSeverity jsontext.Value     `json:"source_severity"`
-	Expected       *bool              `json:"expected"`
-	Status         *string            `json:"status"`
-	StartsAt       *string            `json:"starts_at"`
-	Replicas       *jsonbound.Strings `json:"replicas"`
-	RuleID         jsontext.Value     `json:"rule_id"`
-	Reasons        *jsonbound.Strings `json:"reasons"`
+	Name           *string        `json:"name"`
+	Host           *string        `json:"host"`
+	Severity       *string        `json:"severity"`
+	SourceSeverity jsontext.Value `json:"source_severity"`
+	Expected       *bool          `json:"expected"`
+	Status         *string        `json:"status"`
+	StartsAt       *string        `json:"starts_at"`
+	Replicas       *replicaList   `json:"replicas"`
+	RuleID         jsontext.Value `json:"rule_id"`
+	Reasons        *codeList      `json:"reasons"`
 }
 
 // Decode reads one document. The error is always an *UnavailableError: an
@@ -427,14 +447,6 @@ func (a *wireAlert) checkLists() (*string, error) {
 	if a.Replicas == nil {
 		return nil, errors.New("replicas is missing")
 	}
-	for _, replica := range *a.Replicas {
-		if !slugPattern.MatchString(replica) {
-			return nil, errors.New("a replica is not a slug")
-		}
-	}
-	if !unique(*a.Replicas) {
-		return nil, errors.New("a replica is repeated")
-	}
 	if a.RuleID == nil {
 		return nil, errors.New("rule_id is missing")
 	}
@@ -448,49 +460,16 @@ func (a *wireAlert) checkLists() (*string, error) {
 	if a.Reasons == nil {
 		return nil, errors.New("reasons is missing")
 	}
-	if err := checkCodes("reasons", *a.Reasons); err != nil {
-		return nil, err
-	}
 	return rule, nil
 }
 
-// checkReasons reads the top-level rollup: required, closed enum, unique.
-func checkReasons(codes *jsonbound.Strings) ([]string, error) {
+// checkReasons reads the top-level rollup, which is required. Its codes were
+// held to the enum, and to appearing once, as they were read.
+func checkReasons(codes *codeList) ([]string, error) {
 	if codes == nil {
 		return nil, errors.New("reasons is missing")
 	}
-	if err := checkCodes("reasons", *codes); err != nil {
-		return nil, err
-	}
 	return *codes, nil
-}
-
-// checkCodes holds a list of reason codes to the contract's closed enum and to
-// its uniqueness rule. A code is the producer's, so it is checked against the
-// enum and never interpreted.
-func checkCodes(name string, codes []string) error {
-	for i, code := range codes {
-		if !slices.Contains(reasonCodes, code) {
-			// The index, not the value: a message never echoes a document.
-			return fmt.Errorf("%s[%d] is not a reason code", name, i)
-		}
-	}
-	if !unique(codes) {
-		return fmt.Errorf("%s: a code is repeated", name)
-	}
-	return nil
-}
-
-// unique reports whether every value appears once.
-func unique(values []string) bool {
-	seen := make(map[string]struct{}, len(values))
-	for _, value := range values {
-		if _, repeated := seen[value]; repeated {
-			return false
-		}
-		seen[value] = struct{}{}
-	}
-	return true
 }
 
 // oneOf refuses an absent member and a value outside the contract's enum.
