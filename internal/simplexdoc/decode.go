@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Hedronite/vigil/internal/exitcode"
+	"github.com/Hedronite/vigil/internal/jsonbound"
 	"github.com/Hedronite/vigil/internal/reasons"
 )
 
@@ -67,16 +68,41 @@ type wire struct {
 	GeneratedAt string         `json:"generated_at"`
 	Overall     string         `json:"overall"`
 	Vantage     *Vantage       `json:"vantage"`
-	Hosts       []wireHost     `json:"hosts"`
+	Hosts       hostList       `json:"hosts"`
 	Observed    jsontext.Value `json:"observed"`
 	ValidFor    jsontext.Value `json:"valid_for"`
 	Declaration jsontext.Value `json:"declaration"`
 }
 
 type wireHost struct {
-	ID       string   `json:"id"`
-	Severity string   `json:"severity"`
-	Reasons  []string `json:"reasons"`
+	ID       string            `json:"id"`
+	Severity string            `json:"severity"`
+	Reasons  jsonbound.Strings `json:"reasons"`
+}
+
+// hostList holds the hosts as they are checked. Each is checked as it is read,
+// so a body full of refused hosts is refused at its first one. A null list is
+// left empty, which the document check refuses.
+type hostList []Host
+
+// UnmarshalJSONFrom implements json.UnmarshalerFrom.
+func (l *hostList) UnmarshalJSONFrom(dec *jsontext.Decoder) (err error) {
+	if dec.PeekKind() == jsontext.KindNull {
+		*l = nil
+		return dec.SkipValue()
+	}
+	seen := map[string]bool{}
+	*l, err = jsonbound.Each(dec, func(i int, h *wireHost) (Host, error) {
+		if err := h.check(); err != nil {
+			return Host{}, fmt.Errorf("hosts[%d]: %w", i, err)
+		}
+		if seen[h.ID] {
+			return Host{}, fmt.Errorf("hosts[%d]: the host is listed twice", i)
+		}
+		seen[h.ID] = true
+		return Host{ID: h.ID, Severity: h.Severity, Reasons: h.Reasons, Source: Source}, nil
+	})
+	return err
 }
 
 // Decode reads one document. The error is always an *UnavailableError.
@@ -85,11 +111,14 @@ type wireHost struct {
 // kept the last duplicate would let a member that is not ours replace the
 // verdict.
 func Decode(body []byte) (*Document, error) {
+	if err := jsonbound.Check(body); err != nil {
+		return nil, unavailable(fmt.Errorf("decode: %w", err))
+	}
 	if err := checkVersion(body); err != nil {
 		return nil, err
 	}
 	var w wire
-	if err := json.Unmarshal(body, &w); err != nil {
+	if err := json.Unmarshal(body, &w, jsonbound.Option()); err != nil {
 		return nil, unavailable(fmt.Errorf("decode: %w", err))
 	}
 	doc, err := w.document()
@@ -105,7 +134,7 @@ func checkVersion(body []byte) error {
 	var head struct {
 		APIVersion string `json:"apiVersion"`
 	}
-	if err := json.Unmarshal(body, &head); err != nil {
+	if err := json.Unmarshal(body, &head, jsonbound.Option()); err != nil {
 		return unavailable(fmt.Errorf("decode: %w", err))
 	}
 	switch {
@@ -166,25 +195,13 @@ func checkVantage(v *Vantage) (Vantage, error) {
 	return *v, nil
 }
 
-// checkHosts wants at least one host, each once: a verdict rests on an
-// observation, and two entries for one host would disagree about it.
-func checkHosts(in []wireHost) ([]Host, error) {
+// checkHosts wants at least one host: a verdict rests on an observation. Each
+// was checked, and refused if listed twice, as it was read.
+func checkHosts(in hostList) ([]Host, error) {
 	if len(in) == 0 {
 		return nil, errors.New("hosts is empty")
 	}
-	out := make([]Host, 0, len(in))
-	seen := make(map[string]bool, len(in))
-	for i, h := range in {
-		if err := h.check(); err != nil {
-			return nil, fmt.Errorf("hosts[%d]: %w", i, err)
-		}
-		if seen[h.ID] {
-			return nil, fmt.Errorf("hosts[%d]: the host is listed twice", i)
-		}
-		seen[h.ID] = true
-		out = append(out, Host{ID: h.ID, Severity: h.Severity, Reasons: h.Reasons, Source: Source})
-	}
-	return out, nil
+	return in, nil
 }
 
 // check holds a host to the shapes the summary will require of it. A reason
@@ -234,7 +251,7 @@ func optional[T any](name string, raw jsontext.Value) (*T, error) {
 		return nil, fmt.Errorf("%s is null", name)
 	}
 	value := new(T)
-	if err := json.Unmarshal(raw, value); err != nil {
+	if err := json.Unmarshal(raw, value, jsonbound.Option()); err != nil {
 		return nil, fmt.Errorf("%s: %w", name, err)
 	}
 	return value, nil

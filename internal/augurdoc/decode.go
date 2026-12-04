@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Hedronite/vigil/internal/exitcode"
+	"github.com/Hedronite/vigil/internal/jsonbound"
 )
 
 const (
@@ -103,18 +104,50 @@ type Alert struct {
 // does not name are ignored: v0 changes additively, and a reader that refused a
 // member it does not know would break on a document that is still v0.
 type wire struct {
-	APIVersion   *string        `json:"apiVersion"`
-	GeneratedAt  *string        `json:"generated_at"`
-	Observed     jsontext.Value `json:"observed"`
-	ValidFor     jsontext.Value `json:"valid_for"`
-	Declaration  jsontext.Value `json:"declaration"`
-	TimeSource   *string        `json:"time_source"`
-	Overall      *string        `json:"overall"`
-	PolicySHA256 *string        `json:"policy_sha256"`
-	Reasons      *[]string      `json:"reasons"`
-	Watchdog     *wireWatchdog  `json:"watchdog"`
-	Sources      *[]wireSource  `json:"sources"`
-	Alerts       *[]wireAlert   `json:"alerts"`
+	APIVersion   *string            `json:"apiVersion"`
+	GeneratedAt  *string            `json:"generated_at"`
+	Observed     jsontext.Value     `json:"observed"`
+	ValidFor     jsontext.Value     `json:"valid_for"`
+	Declaration  jsontext.Value     `json:"declaration"`
+	TimeSource   *string            `json:"time_source"`
+	Overall      *string            `json:"overall"`
+	PolicySHA256 *string            `json:"policy_sha256"`
+	Reasons      *jsonbound.Strings `json:"reasons"`
+	Watchdog     *wireWatchdog      `json:"watchdog"`
+	Sources      *sourceList        `json:"sources"`
+	Alerts       *alertList         `json:"alerts"`
+}
+
+// sourceList and alertList hold what the lists are checked into. Each element
+// is checked as it is read, so a body full of refused elements is refused at
+// its first one rather than after all of them are built.
+type (
+	sourceList []AlertSource
+	alertList  []Alert
+)
+
+// UnmarshalJSONFrom implements json.UnmarshalerFrom.
+func (l *sourceList) UnmarshalJSONFrom(dec *jsontext.Decoder) (err error) {
+	*l, err = jsonbound.Each(dec, func(i int, s *wireSource) (AlertSource, error) {
+		source, err := s.check()
+		if err != nil {
+			return AlertSource{}, fmt.Errorf("sources[%d]: %w", i, err)
+		}
+		return source, nil
+	})
+	return err
+}
+
+// UnmarshalJSONFrom implements json.UnmarshalerFrom.
+func (l *alertList) UnmarshalJSONFrom(dec *jsontext.Decoder) (err error) {
+	*l, err = jsonbound.Each(dec, func(i int, a *wireAlert) (Alert, error) {
+		alert, err := a.check()
+		if err != nil {
+			return Alert{}, fmt.Errorf("alerts[%d]: %w", i, err)
+		}
+		return alert, nil
+	})
+	return err
 }
 
 type wireWatchdog struct {
@@ -131,16 +164,16 @@ type wireSource struct {
 }
 
 type wireAlert struct {
-	Name           *string        `json:"name"`
-	Host           *string        `json:"host"`
-	Severity       *string        `json:"severity"`
-	SourceSeverity jsontext.Value `json:"source_severity"`
-	Expected       *bool          `json:"expected"`
-	Status         *string        `json:"status"`
-	StartsAt       *string        `json:"starts_at"`
-	Replicas       *[]string      `json:"replicas"`
-	RuleID         jsontext.Value `json:"rule_id"`
-	Reasons        *[]string      `json:"reasons"`
+	Name           *string            `json:"name"`
+	Host           *string            `json:"host"`
+	Severity       *string            `json:"severity"`
+	SourceSeverity jsontext.Value     `json:"source_severity"`
+	Expected       *bool              `json:"expected"`
+	Status         *string            `json:"status"`
+	StartsAt       *string            `json:"starts_at"`
+	Replicas       *jsonbound.Strings `json:"replicas"`
+	RuleID         jsontext.Value     `json:"rule_id"`
+	Reasons        *jsonbound.Strings `json:"reasons"`
 }
 
 // Decode reads one document. The error is always an *UnavailableError: an
@@ -153,11 +186,14 @@ type wireAlert struct {
 // additively: a refusal applies to the members Vigil reads, never to a member
 // it has never heard of.
 func Decode(body []byte) (*Document, error) {
+	if err := jsonbound.Check(body); err != nil {
+		return nil, unavailable(fmt.Errorf("decode: %w", err))
+	}
 	if err := checkVersion(body); err != nil {
 		return nil, err
 	}
 	var w wire
-	if err := json.Unmarshal(body, &w); err != nil {
+	if err := json.Unmarshal(body, &w, jsonbound.Option()); err != nil {
 		return nil, unavailable(fmt.Errorf("decode: %w", err))
 	}
 	doc, err := w.document()
@@ -173,7 +209,7 @@ func checkVersion(body []byte) error {
 	var head struct {
 		APIVersion string `json:"apiVersion"`
 	}
-	if err := json.Unmarshal(body, &head); err != nil {
+	if err := json.Unmarshal(body, &head, jsonbound.Option()); err != nil {
 		return unavailable(fmt.Errorf("decode: %w", err))
 	}
 	switch {
@@ -271,20 +307,13 @@ func checkWatchdog(w *wireWatchdog) (Watchdog, error) {
 	return Watchdog{Seen: *w.Seen, LastSeen: last}, nil
 }
 
-// checkSources reads the alert sources in the order published.
-func checkSources(list *[]wireSource) ([]AlertSource, error) {
+// checkSources wants the alert sources, checked as they were read and kept in
+// the order published.
+func checkSources(list *sourceList) ([]AlertSource, error) {
 	if list == nil {
 		return nil, errors.New("sources is missing")
 	}
-	out := make([]AlertSource, 0, len(*list))
-	for i, s := range *list {
-		src, err := s.check()
-		if err != nil {
-			return nil, fmt.Errorf("sources[%d]: %w", i, err)
-		}
-		out = append(out, src)
-	}
-	return out, nil
+	return *list, nil
 }
 
 func (s *wireSource) check() (AlertSource, error) {
@@ -308,20 +337,13 @@ func (s *wireSource) check() (AlertSource, error) {
 	return AlertSource{ID: *s.ID, State: state, LastOK: last, Count: *s.Count}, nil
 }
 
-// checkAlerts reads the alerts in the order published.
-func checkAlerts(list *[]wireAlert) ([]Alert, error) {
+// checkAlerts wants the alerts, checked as they were read and kept in the
+// order published.
+func checkAlerts(list *alertList) ([]Alert, error) {
 	if list == nil {
 		return nil, errors.New("alerts is missing")
 	}
-	out := make([]Alert, 0, len(*list))
-	for i, a := range *list {
-		alert, err := a.check()
-		if err != nil {
-			return nil, fmt.Errorf("alerts[%d]: %w", i, err)
-		}
-		out = append(out, alert)
-	}
-	return out, nil
+	return *list, nil
 }
 
 // check builds one alert. Every member is dereferenced only after the check
@@ -433,7 +455,7 @@ func (a *wireAlert) checkLists() (*string, error) {
 }
 
 // checkReasons reads the top-level rollup: required, closed enum, unique.
-func checkReasons(codes *[]string) ([]string, error) {
+func checkReasons(codes *jsonbound.Strings) ([]string, error) {
 	if codes == nil {
 		return nil, errors.New("reasons is missing")
 	}
@@ -524,7 +546,7 @@ func stampMember(name string, raw jsontext.Value) (*time.Time, error) {
 		return nil, nil
 	}
 	var value string
-	if err := json.Unmarshal(raw, &value); err != nil {
+	if err := json.Unmarshal(raw, &value, jsonbound.Option()); err != nil {
 		return nil, fmt.Errorf("%s is not a string", name)
 	}
 	at, err := parseStamp(name, value)
@@ -544,7 +566,7 @@ func stampOptional(name string, raw jsontext.Value) (*time.Time, error) {
 		return nil, fmt.Errorf("%s is null", name)
 	}
 	var value string
-	if err := json.Unmarshal(raw, &value); err != nil {
+	if err := json.Unmarshal(raw, &value, jsonbound.Option()); err != nil {
 		return nil, fmt.Errorf("%s is not a string", name)
 	}
 	at, err := parseStamp(name, value)
@@ -564,7 +586,7 @@ func optional[T any](name string, raw jsontext.Value) (*T, error) {
 		return nil, fmt.Errorf("%s is null", name)
 	}
 	value := new(T)
-	if err := json.Unmarshal(raw, value); err != nil {
+	if err := json.Unmarshal(raw, value, jsonbound.Option()); err != nil {
 		return nil, fmt.Errorf("%s is not the contract's type", name)
 	}
 	return value, nil
@@ -589,7 +611,7 @@ func nullableText(name string, raw jsontext.Value) (*string, error) {
 		return nil, nil
 	}
 	var value string
-	if err := json.Unmarshal(raw, &value); err != nil {
+	if err := json.Unmarshal(raw, &value, jsonbound.Option()); err != nil {
 		return nil, fmt.Errorf("%s is not a string", name)
 	}
 	return &value, nil

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"io"
 	"net"
 	"net/http"
@@ -200,11 +201,11 @@ func TestBindRules(t *testing.T) {
 
 func TestTokenModeAndEmpty(t *testing.T) {
 	path := tokenFile(t, "x", 0o644)
-	if _, err := LoadReadTokenHash(path); err != ErrTokenMode {
+	if _, err := LoadReadTokenHash(path); !errors.Is(err, ErrTokenMode) {
 		t.Fatalf("mode = %v, want ErrTokenMode", err)
 	}
 	path = tokenFile(t, "   \n", 0o600)
-	if _, err := LoadReadTokenHash(path); err != ErrTokenEmpty {
+	if _, err := LoadReadTokenHash(path); !errors.Is(err, ErrTokenEmpty) {
 		t.Fatalf("empty = %v, want ErrTokenEmpty", err)
 	}
 }

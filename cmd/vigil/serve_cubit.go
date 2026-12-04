@@ -32,8 +32,8 @@ func cubitPushHosts(s *config.Source) []config.SourceHost {
 }
 
 // loadCubitTokenHashes reads each host's token file and hashes it. A missing
-// file, a looser mode or an empty token is a startup refusal; the token is never
-// printed.
+// file, one the token rules refuse or an empty token is a startup refusal; the
+// token is never printed.
 func loadCubitTokenHashes(cfg *config.Config) (map[string][32]byte, error) {
 	s := cubitPushSource(cfg)
 	if s == nil {
@@ -61,7 +61,7 @@ func cubitTokenStartup(err error) error {
 	if errors.Is(err, server.ErrTokenMissing) {
 		return exitcode.Newf(exitcode.Startup, "missing_cubit_token", "a Cubit host token file is not configured")
 	}
-	return exitcode.Newf(exitcode.Startup, "cubit_token_unusable", "a Cubit host token file cannot be used")
+	return tokenUnusable("cubit_token_unusable", "a Cubit host token file cannot be used", err)
 }
 
 // distinctCubitTokens refuses a Cubit host token that is another token: one

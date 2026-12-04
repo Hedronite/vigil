@@ -208,23 +208,28 @@ func TestCachesAreSorted(t *testing.T) {
 	}
 }
 
-// TestEqualRootAliasesKeepDocumentOrder: the projection is stable, so thirteen
-// roots that share an alias keep the order the document gave them. Decode
-// refuses duplicate aliases; this calls Project directly, as a consumer of an
-// already-decoded document would.
+// TestEqualRootAliasesKeepDocumentOrder: the projection is stable, so roots
+// that share an alias keep the order the document gave them. Two aliases are
+// interleaved so that the sort has to move every group: with one alias an
+// unstable sort leaves the input as it found it. Decode refuses duplicate
+// aliases; this calls Project directly, as a consumer of an already-decoded
+// document would.
 func TestEqualRootAliasesKeepDocumentOrder(t *testing.T) {
-	roots := make([]cubitdoc.Root, 0, 13)
-	for i := 0; i < 13; i++ {
-		roots = append(roots, cubitdoc.Root{Alias: "same", Mode: "sccache", Bytes: int64(13 - i), Success: true})
+	const pairs = 40
+	roots := make([]cubitdoc.Root, 0, 2*pairs)
+	for i := range pairs {
+		for _, alias := range []string{"second", "first"} {
+			roots = append(roots, cubitdoc.Root{Alias: alias, Mode: "sccache", Bytes: int64(i), Success: true})
+		}
 	}
 	host := cubitdoc.Project(&cubitdoc.Document{Host: "lab", Observed: true, GeneratedAtText: "2026-01-15T12:00:00Z", Roots: roots})
 	projected := host.Disk.Roots
-	if len(projected) != 13 {
+	if len(projected) != 2*pairs {
 		t.Fatalf("roots = %d", len(projected))
 	}
 	for i := range projected {
-		if projected[i].Bytes != int64(13-i) {
-			t.Fatalf("root %d bytes %d, want document order", i, projected[i].Bytes)
+		if projected[i].Bytes != int64(i%pairs) {
+			t.Fatalf("root %d (%s) bytes %d, want document order", i, projected[i].Alias, projected[i].Bytes)
 		}
 	}
 }

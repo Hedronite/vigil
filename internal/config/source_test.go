@@ -37,6 +37,8 @@ func TestCubitPushRules(t *testing.T) {
 		"sixteen hosts":    cubitBase + "sources:\n  - id: cubit\n    via: push\n    hosts:\n" + hosts(16),
 		"a file source":    cubitBase + "sources:\n  - id: cubit\n    path_ref: env:VIGIL_CUBIT_PATH\n",
 		"scry from a file": cubitBase + "sources:\n  - id: scry\n    path_ref: env:VIGIL_SCRY_PATH\n",
+		// An explicit via: file is the default written out.
+		"scry via file": cubitBase + "sources:\n  - id: scry\n    via: file\n    path_ref: env:VIGIL_SCRY_PATH\n",
 	}
 	for name, body := range valid {
 		t.Run(name, func(t *testing.T) {

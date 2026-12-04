@@ -89,23 +89,34 @@ func loadTestimonyTokenHash(cfg *config.Config) ([32]byte, error) {
 	return hash, nil
 }
 
+// tokenUnusable is the startup refusal for a token file Vigil will not read.
+// The refusal of a file that exists names its path and why; no refusal carries
+// the content.
+func tokenUnusable(code, message string, err error) error {
+	var refused *server.TokenFileError
+	if errors.As(err, &refused) {
+		message += ": " + refused.Error()
+	}
+	return exitcode.Newf(exitcode.Startup, code, message)
+}
+
 func readTokenStartup(err error) error {
 	if errors.Is(err, server.ErrTokenMissing) {
 		return exitcode.Newf(exitcode.Startup, "missing_read_token", "the read token file is not configured")
 	}
-	return exitcode.Newf(exitcode.Startup, "token_unusable", "the read token file cannot be used")
+	return tokenUnusable("token_unusable", "the read token file cannot be used", err)
 }
 
 func signalTokenStartup(err error) error {
 	if errors.Is(err, server.ErrTokenMissing) {
 		return exitcode.Newf(exitcode.Startup, "missing_signal_token", "the signal token file is not configured")
 	}
-	return exitcode.Newf(exitcode.Startup, "token_unusable", "the signal token file cannot be used")
+	return tokenUnusable("token_unusable", "the signal token file cannot be used", err)
 }
 
 func testimonyTokenStartup(err error) error {
 	if errors.Is(err, server.ErrTokenMissing) {
 		return exitcode.Newf(exitcode.Startup, "missing_testimony_token", "the testimony token file is not configured")
 	}
-	return exitcode.Newf(exitcode.Startup, "token_unusable", "the testimony token file cannot be used")
+	return tokenUnusable("token_unusable", "the testimony token file cannot be used", err)
 }
