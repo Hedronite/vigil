@@ -76,8 +76,8 @@ fi
 # from there; the list is sorted in the C locale so it is the same everywhere.
 (
   cd dist
-  # shellcheck disable=SC2046 # the names hold no spaces
-  hash $(LC_ALL=C ls | LC_ALL=C sort) >"$work/SHA256SUMS"
+  export LC_ALL=C
+  hash -- * >"$work/SHA256SUMS"
 )
 mv "$work/SHA256SUMS" dist/SHA256SUMS
 echo "release.sh: wrote $(find dist -type f | wc -l | tr -d ' ') files into dist/" >&2

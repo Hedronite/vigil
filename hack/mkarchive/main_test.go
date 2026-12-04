@@ -167,3 +167,29 @@ func TestAFailureThatCannotBeReported(t *testing.T) {
 		t.Fatalf("exit %d, want 2", code)
 	}
 }
+
+// TestIncompleteRequestsGetTheUsageLine: each missing argument is the usage
+// refusal itself, and a time of zero is a time.
+func TestIncompleteRequestsGetTheUsageLine(t *testing.T) {
+	dir := t.TempDir()
+	source := filepath.Join(dir, "file")
+	if err := os.WriteFile(source, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, spec := filepath.Join(dir, "a.tar.gz"), "a="+source
+	for name, args := range map[string][]string{
+		"no out":         {"-dir", "d", "-mtime", "0", spec},
+		"no mtime":       {"-out", out, "-dir", "d", spec},
+		"negative mtime": {"-out", out, "-dir", "d", "-mtime", "-1", spec},
+		"no entry":       {"-out", out, "-dir", "d", "-mtime", "0"},
+	} {
+		var errs bytes.Buffer
+		if code := status(args, &errs); code != 1 || errs.String() != "mkarchive: "+usage+"\n" {
+			t.Errorf("%s: exit %d, %q", name, code, errs.String())
+		}
+	}
+	var errs bytes.Buffer
+	if code := status([]string{"-out", out, "-dir", "d", "-mtime", "0", spec}, &errs); code != 0 {
+		t.Fatalf("time zero: exit %d, %q", code, errs.String())
+	}
+}
