@@ -8,6 +8,8 @@ import (
 	"regexp"
 	"slices"
 	"time"
+
+	"github.com/Hedronite/vigil/internal/jsonbound"
 )
 
 const (
@@ -15,6 +17,9 @@ const (
 	Version = "scry.status/v0"
 	// Source is the informational source's slug in the summary.
 	Source = "scry"
+	// MaxReasons caps the reason codes of one document: the number of codes in
+	// Scry's table. Scry lists each code once, so it never publishes more.
+	MaxReasons = 22
 )
 
 var (
@@ -79,7 +84,26 @@ type wire struct {
 	Nodes       jsontext.Value `json:"nodes"`
 	Observed    *bool          `json:"observed"`
 	Severity    jsontext.Value `json:"severity"`
-	Reasons     *[]string      `json:"reasons"`
+	Reasons     *reasonList    `json:"reasons"`
+}
+
+// reasonList holds the reason codes, each checked as it is read, so a body that
+// repeats them is refused at the cap rather than echoed.
+type reasonList []string
+
+// UnmarshalJSONFrom implements json.UnmarshalerFrom.
+func (l *reasonList) UnmarshalJSONFrom(dec *jsontext.Decoder) (err error) {
+	*l, err = jsonbound.Each(dec, func(i int, code *string) (string, error) {
+		if i >= MaxReasons {
+			return "", errors.New("too many reasons")
+		}
+		if !slices.Contains(reasonCodes, *code) {
+			// The index, not the value: a message never echoes a document.
+			return "", fmt.Errorf("reasons[%d] is not a reason code", i)
+		}
+		return *code, nil
+	})
+	return err
 }
 
 type wireCluster struct {
@@ -105,11 +129,14 @@ type wireNodes struct {
 // additively: a refusal applies to the members Vigil reads, never to a member
 // it has never heard of.
 func Decode(body []byte) (*Document, error) {
+	if err := jsonbound.Check(body); err != nil {
+		return nil, unavailable(fmt.Errorf("decode: %w", err))
+	}
 	if err := checkVersion(body); err != nil {
 		return nil, err
 	}
 	var w wire
-	if err := json.Unmarshal(body, &w); err != nil {
+	if err := json.Unmarshal(body, &w, jsonbound.Option()); err != nil {
 		return nil, unavailable(fmt.Errorf("decode: %w", err))
 	}
 	doc, err := w.document()
@@ -125,7 +152,7 @@ func checkVersion(body []byte) error {
 	var head struct {
 		Schema string `json:"schema"`
 	}
-	if err := json.Unmarshal(body, &head); err != nil {
+	if err := json.Unmarshal(body, &head, jsonbound.Option()); err != nil {
 		return unavailable(fmt.Errorf("decode: %w", err))
 	}
 	switch {
@@ -220,7 +247,7 @@ func checkSeverity(raw jsontext.Value, observed bool) (*string, error) {
 		return nil, errors.New("severity is missing")
 	}
 	var value string
-	if err := json.Unmarshal(raw, &value); err != nil {
+	if err := json.Unmarshal(raw, &value, jsonbound.Option()); err != nil {
 		return nil, errors.New("severity is not a string")
 	}
 	if !slices.Contains(severityWords, value) {
@@ -229,16 +256,11 @@ func checkSeverity(raw jsontext.Value, observed bool) (*string, error) {
 	return &value, nil
 }
 
-// checkReasons reads the reason codes, which pass through to the block.
-func checkReasons(codes *[]string) ([]string, error) {
+// checkReasons wants the reason codes, checked as they were read; they pass
+// through to the block.
+func checkReasons(codes *reasonList) ([]string, error) {
 	if codes == nil {
 		return nil, errors.New("reasons is missing")
-	}
-	for i, code := range *codes {
-		if !slices.Contains(reasonCodes, code) {
-			// The index, not the value: a message never echoes a document.
-			return nil, fmt.Errorf("reasons[%d] is not a reason code", i)
-		}
 	}
 	return *codes, nil
 }
@@ -254,7 +276,7 @@ func checkNodes(raw jsontext.Value) (*Nodes, error) {
 		return nil, errors.New("nodes is null")
 	}
 	var n wireNodes
-	if err := json.Unmarshal(raw, &n); err != nil {
+	if err := json.Unmarshal(raw, &n, jsonbound.Option()); err != nil {
 		return nil, errors.New("nodes is not the contract's type")
 	}
 	return n.nodes()
@@ -285,7 +307,7 @@ func checkReadyz(raw jsontext.Value) (*bool, error) {
 		return nil, errors.New("readyz is null")
 	}
 	var r wireReadyz
-	if err := json.Unmarshal(raw, &r); err != nil {
+	if err := json.Unmarshal(raw, &r, jsonbound.Option()); err != nil {
 		return nil, errors.New("readyz is not the contract's type")
 	}
 	if r.OK == nil {
@@ -334,7 +356,7 @@ func optionalCount(raw jsontext.Value) (*int, error) {
 		return nil, errors.New("valid_for is null")
 	}
 	var value int
-	if err := json.Unmarshal(raw, &value); err != nil {
+	if err := json.Unmarshal(raw, &value, jsonbound.Option()); err != nil {
 		return nil, errors.New("valid_for is not the contract's type")
 	}
 	if value < 1 {
@@ -350,7 +372,7 @@ func nullableText(name string, raw jsontext.Value) (*string, error) {
 		return nil, nil
 	}
 	var value string
-	if err := json.Unmarshal(raw, &value); err != nil {
+	if err := json.Unmarshal(raw, &value, jsonbound.Option()); err != nil {
 		return nil, fmt.Errorf("%s is not a string", name)
 	}
 	return &value, nil

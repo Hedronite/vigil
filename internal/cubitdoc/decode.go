@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/Hedronite/vigil/internal/jsonbound"
 	"github.com/Hedronite/vigil/internal/reasons"
 )
 
@@ -121,17 +122,17 @@ type wire struct {
 	ValidFor    jsontext.Value `json:"valid_for"`
 	Declaration jsontext.Value `json:"declaration"`
 	Host        *string        `json:"host"`
-	Roots       *[]wireRoot    `json:"roots"`
+	Roots       *rootList      `json:"roots"`
 }
 
 type wireRoot struct {
-	Alias      *string          `json:"alias"`
-	Mode       *string          `json:"mode"`
-	Bytes      jsontext.Value   `json:"bytes"`
-	Success    *bool            `json:"success"`
-	Partial    *bool            `json:"partial"`
-	Workspaces *[]wireWorkspace `json:"workspaces"`
-	Caches     *[]wireCache     `json:"caches"`
+	Alias      *string        `json:"alias"`
+	Mode       *string        `json:"mode"`
+	Bytes      jsontext.Value `json:"bytes"`
+	Success    *bool          `json:"success"`
+	Partial    *bool          `json:"partial"`
+	Workspaces *workspaceList `json:"workspaces"`
+	Caches     *cacheList     `json:"caches"`
 }
 
 type wireWorkspace struct {
@@ -144,6 +145,65 @@ type wireCache struct {
 	Bytes jsontext.Value `json:"bytes"`
 }
 
+// rootList, workspaceList and cacheList hold what the lists are checked into.
+// Each element is checked as it is read, so a body full of refused elements,
+// or one past a cap, is refused there rather than after all of it is built.
+type (
+	rootList      []Root
+	workspaceList []Workspace
+	cacheList     []Cache
+)
+
+// UnmarshalJSONFrom implements json.UnmarshalerFrom.
+func (l *rootList) UnmarshalJSONFrom(dec *jsontext.Decoder) (err error) {
+	aliases := map[string]bool{}
+	*l, err = jsonbound.Each(dec, func(i int, w *wireRoot) (Root, error) {
+		if i >= MaxRoots {
+			return Root{}, errors.New("too many roots")
+		}
+		root, err := w.root()
+		if err != nil {
+			// The index, not the value: a message never echoes a document.
+			return Root{}, fmt.Errorf("roots[%d]: %w", i, err)
+		}
+		if aliases[root.Alias] {
+			return Root{}, fmt.Errorf("roots[%d]: duplicate alias", i)
+		}
+		aliases[root.Alias] = true
+		return root, nil
+	})
+	return err
+}
+
+// UnmarshalJSONFrom implements json.UnmarshalerFrom.
+func (l *workspaceList) UnmarshalJSONFrom(dec *jsontext.Decoder) (err error) {
+	*l, err = jsonbound.Each(dec, func(i int, w *wireWorkspace) (Workspace, error) {
+		if i >= MaxWorkspaces {
+			return Workspace{}, errors.New("too many workspaces")
+		}
+		return w.check(i)
+	})
+	return err
+}
+
+// UnmarshalJSONFrom implements json.UnmarshalerFrom. A kind appears once, so
+// the closed vocabulary is the cap.
+func (l *cacheList) UnmarshalJSONFrom(dec *jsontext.Decoder) (err error) {
+	kinds := map[string]bool{}
+	*l, err = jsonbound.Each(dec, func(i int, w *wireCache) (Cache, error) {
+		cache, err := w.check(i)
+		if err != nil {
+			return Cache{}, err
+		}
+		if kinds[cache.Kind] {
+			return Cache{}, fmt.Errorf("caches[%d].kind is a duplicate", i)
+		}
+		kinds[cache.Kind] = true
+		return cache, nil
+	})
+	return err
+}
+
 // Decode reads one document. The error is always an *UnavailableError: an
 // unknown major is schema_major, and everything else, including a document the
 // vendored schema refuses, is source_unavailable.
@@ -153,11 +213,14 @@ type wireCache struct {
 // one that is. Trailing data and invalid UTF-8 are refused the same way. A
 // member the contract does not name is ignored.
 func Decode(body []byte) (*Document, error) {
+	if err := jsonbound.Check(body); err != nil {
+		return nil, unavailable(fmt.Errorf("decode: %w", err))
+	}
 	if err := checkVersion(body); err != nil {
 		return nil, err
 	}
 	var w wire
-	if err := json.Unmarshal(body, &w); err != nil {
+	if err := json.Unmarshal(body, &w, jsonbound.Option()); err != nil {
 		return nil, unavailable(fmt.Errorf("decode: %w", err))
 	}
 	doc, err := w.document()
@@ -173,7 +236,7 @@ func checkVersion(body []byte) error {
 	var head struct {
 		APIVersion string `json:"apiVersion"`
 	}
-	if err := json.Unmarshal(body, &head); err != nil {
+	if err := json.Unmarshal(body, &head, jsonbound.Option()); err != nil {
 		return unavailable(fmt.Errorf("decode: %w", err))
 	}
 	switch {
@@ -247,30 +310,13 @@ func stampOf(value *string) (time.Time, string, error) {
 	return at.UTC(), *value, nil
 }
 
-// checkRoots reads the roots and their members. The list is required: a scan
-// document that observed nothing still carries the roots that failed.
-func checkRoots(roots *[]wireRoot) ([]Root, error) {
+// checkRoots wants the roots, checked as they were read. The list is required:
+// a scan document that observed nothing still carries the roots that failed.
+func checkRoots(roots *rootList) ([]Root, error) {
 	if roots == nil {
 		return nil, errors.New("roots is missing")
 	}
-	if len(*roots) > MaxRoots {
-		return nil, errors.New("too many roots")
-	}
-	out := make([]Root, 0, len(*roots))
-	aliases := make(map[string]bool, len(*roots))
-	for i := range *roots {
-		root, err := (*roots)[i].root()
-		if err != nil {
-			// The index, not the value: a message never echoes a document.
-			return nil, fmt.Errorf("roots[%d]: %w", i, err)
-		}
-		if aliases[root.Alias] {
-			return nil, fmt.Errorf("roots[%d]: duplicate alias", i)
-		}
-		aliases[root.Alias] = true
-		out = append(out, root)
-	}
-	return out, nil
+	return *roots, nil
 }
 
 // root reads one root, in the order the contract requires.
@@ -340,69 +386,61 @@ func requiredMode(value *string) (string, error) {
 	return *value, nil
 }
 
-// checkWorkspaces reads the labelled workspaces. The member is required by the
+// checkWorkspaces wants the labelled workspaces. The member is required by the
 // contract; a cache mode carries an empty list.
-func checkWorkspaces(items *[]wireWorkspace) ([]Workspace, error) {
+func checkWorkspaces(items *workspaceList) ([]Workspace, error) {
 	if items == nil {
 		return nil, errors.New("workspaces is missing")
 	}
-	if len(*items) > MaxWorkspaces {
-		return nil, errors.New("too many workspaces")
-	}
-	out := make([]Workspace, 0, len(*items))
-	for i := range *items {
-		name := (*items)[i].Name
-		if name == nil {
-			return nil, fmt.Errorf("workspaces[%d].name is missing", i)
-		}
-		bytes, err := whole("workspaces["+strconv.Itoa(i)+"].bytes", (*items)[i].Bytes)
-		if err != nil {
-			return nil, err
-		}
-		if bytes < 0 {
-			return nil, fmt.Errorf("workspaces[%d].bytes is negative", i)
-		}
-		// A name outside the label pattern is refused; a pattern-valid address
-		// or tailnet name is accepted here and dropped at Project, as Cubit's
-		// own oracle does.
-		if !workspaceLabel(*name) {
-			return nil, fmt.Errorf("workspaces[%d].name is not a workspace label", i)
-		}
-		out = append(out, Workspace{Name: *name, Bytes: bytes})
-	}
-	return out, nil
+	return *items, nil
 }
 
-// checkCaches reads the cache areas. The member is required; a workspace mode
+// check reads one labelled workspace.
+func (w *wireWorkspace) check(i int) (Workspace, error) {
+	if w.Name == nil {
+		return Workspace{}, fmt.Errorf("workspaces[%d].name is missing", i)
+	}
+	bytes, err := whole("workspaces["+strconv.Itoa(i)+"].bytes", w.Bytes)
+	if err != nil {
+		return Workspace{}, err
+	}
+	if bytes < 0 {
+		return Workspace{}, fmt.Errorf("workspaces[%d].bytes is negative", i)
+	}
+	// A name outside the label pattern is refused; a pattern-valid address
+	// or tailnet name is accepted here and dropped at Project, as Cubit's
+	// own oracle does.
+	if !workspaceLabel(*w.Name) {
+		return Workspace{}, fmt.Errorf("workspaces[%d].name is not a workspace label", i)
+	}
+	return Workspace{Name: *w.Name, Bytes: bytes}, nil
+}
+
+// checkCaches wants the cache areas. The member is required; a workspace mode
 // carries an empty list.
-func checkCaches(items *[]wireCache) ([]Cache, error) {
+func checkCaches(items *cacheList) ([]Cache, error) {
 	if items == nil {
 		return nil, errors.New("caches is missing")
 	}
-	out := make([]Cache, 0, len(*items))
-	kinds := make(map[string]bool, len(*items))
-	for i := range *items {
-		kind := (*items)[i].Kind
-		if kind == nil {
-			return nil, fmt.Errorf("caches[%d].kind is missing", i)
-		}
-		if !slices.Contains(cacheKinds, *kind) {
-			return nil, fmt.Errorf("caches[%d].kind is not one of the contract's values", i)
-		}
-		if kinds[*kind] {
-			return nil, fmt.Errorf("caches[%d].kind is a duplicate", i)
-		}
-		kinds[*kind] = true
-		bytes, err := whole("caches["+strconv.Itoa(i)+"].bytes", (*items)[i].Bytes)
-		if err != nil {
-			return nil, err
-		}
-		if bytes < 0 {
-			return nil, fmt.Errorf("caches[%d].bytes is negative", i)
-		}
-		out = append(out, Cache{Kind: *kind, Bytes: bytes})
+	return *items, nil
+}
+
+// check reads one cache area.
+func (w *wireCache) check(i int) (Cache, error) {
+	if w.Kind == nil {
+		return Cache{}, fmt.Errorf("caches[%d].kind is missing", i)
 	}
-	return out, nil
+	if !slices.Contains(cacheKinds, *w.Kind) {
+		return Cache{}, fmt.Errorf("caches[%d].kind is not one of the contract's values", i)
+	}
+	bytes, err := whole("caches["+strconv.Itoa(i)+"].bytes", w.Bytes)
+	if err != nil {
+		return Cache{}, err
+	}
+	if bytes < 0 {
+		return Cache{}, fmt.Errorf("caches[%d].bytes is negative", i)
+	}
+	return Cache{Kind: *w.Kind, Bytes: bytes}, nil
 }
 
 // whole reads an integer exactly: no fraction, no exponent, no overflow. The
@@ -451,7 +489,7 @@ func nullableText(name string, raw jsontext.Value) (*string, error) {
 		return nil, nil
 	}
 	var value string
-	if err := json.Unmarshal(raw, &value); err != nil {
+	if err := json.Unmarshal(raw, &value, jsonbound.Option()); err != nil {
 		return nil, fmt.Errorf("%s is not a string", name)
 	}
 	return &value, nil
