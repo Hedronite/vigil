@@ -35,7 +35,12 @@ func TestAnySegmentDropsTheLabel(t *testing.T) {
 		"192.0.2.5/build", "build/192.0.2.7/debug", "build/192.0.2.9", "192.0.2.999/build",
 		"010.1.2.3/build", tailnet + "/build", "libs/" + tailnet + "/out", "build/" + tailnet,
 	}
-	kept := []string{"v1.2.3/build", "192.0.2.1000/build", "build/192.0.2.5.6", "1.2.3/build", "libs/ts.net"}
+	// The suffix only counts where a segment ends: one that goes on past it, or
+	// carries a trailer, is not a tailnet name.
+	kept := []string{
+		"v1.2.3/build", "192.0.2.1000/build", "build/192.0.2.5.6", "1.2.3/build", "libs/ts.net",
+		"host.example" + "." + "ts" + "." + "network/build", "build/x" + "." + "ts" + "." + "net-ci",
+	}
 	for _, name := range slices.Concat(dropped, kept) {
 		root := cubitdoc.Root{Alias: "a", Mode: "workspace-root", Success: true, Workspaces: []cubitdoc.Workspace{{Name: name, Bytes: 1}}}
 		host := cubitdoc.Project(&cubitdoc.Document{Host: "lab", Observed: true, GeneratedAtText: "2026-01-15T12:00:00Z", Roots: []cubitdoc.Root{root}})

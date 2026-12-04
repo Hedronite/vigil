@@ -80,6 +80,7 @@ func TestSummaryWorkspaceNamesArePerSegment(t *testing.T) {
 	}
 	kept := []string{
 		"v1.2.3/build", "192.0.2.1000/build", "build/192.0.2.5.6", "1.2.3/build", "libs/ts.net",
+		"host.example" + "." + "ts" + "." + "network/build", "build/x" + "." + "ts" + "." + "net-ci",
 		strings.Repeat("a", 64),
 	}
 	for _, name := range kept {
