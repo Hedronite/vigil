@@ -121,6 +121,11 @@ Wildcard addresses are refused in every spelling.
 
 ## 5. systemd
 
+Resident memory is steady at about 20–25 MiB with documents of ordinary size
+and about 360 MiB with every document at its 4 MiB cap
+([performance](performance.md)); size the host, or a `MemoryMax=`, for the
+second if a producer can reach the cap.
+
 `/etc/systemd/system/vigil.service`:
 
 ```ini

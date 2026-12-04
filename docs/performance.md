@@ -17,9 +17,10 @@ counts do not depend on load.
 | Budget | Result |
 | --- | --- |
 | one-shot `vigil summary` on the full fixture set under 200 ms, warm | met: worst 23.4 ms |
-| `GET /v0/summary` p99 under 50 ms with a full store, vendored documents | met: 0.5 to 2.6 ms |
-| `GET /v0/summary` p99 under 50 ms with a full store, every pushed document at its cap | met: 32.7 to 40.6 ms |
-| `GET /v0/summary` p99 under 50 ms, the authorities and Scry read from files at their cap | met: 32.2 to 40.4 ms |
+| `GET /v0/summary` p99 under 50 ms with a full store, vendored documents | met: 0.3 to 2.6 ms |
+| `GET /v0/summary` p99 under 50 ms with a full store, every pushed document at its cap | met: 19.6 to 40.6 ms |
+| `GET /v0/summary` p99 under 50 ms, the authorities and Scry read from files at their cap | met: 20.1 to 43.9 ms, and 25.3 to 42.9 ms while the files are unsettled |
+| the one read that follows a change to every file at the cap | **133 to 139 ms** ([below](#the-read-after-a-file-changes)) |
 | no goroutine growth after 10,000 requests | met: 24 before and after |
 | a body at the 4 MiB cap allocates at most 64 MiB while decoded | met: worst 47.5 MiB |
 
@@ -51,23 +52,35 @@ is still open when the goroutines are counted.
 | pushed | 23 KB | 59 MB | 50 MB (Cubit only) |
 | summary size | 17 KB | 6.3 MB | 6.3 MB |
 | requests | 10,000 | 1,000 | 1,000 |
-| p50 | 0.10 to 0.40 ms | 20 to 28 ms | 20 to 27 ms |
-| p99 | 0.53 to 2.6 ms | 32.7 to 40.6 ms | 32.2 to 40.4 ms |
+| p50 | 0.09 to 0.40 ms | 15 to 28 ms | 15 to 27 ms |
+| p99 | 0.28 to 2.6 ms | 19.6 to 40.6 ms | 20.1 to 43.9 ms |
 | worst | 15 ms | 112 ms | 88 ms |
-| resident set, steady | 21 to 23 MiB | 355 to 360 MiB | 336 to 355 MiB |
+| resident set, steady | 21 to 23 MiB | 345 to 360 MiB | 335 to 355 MiB |
 | goroutines, after 10 requests and after the load | 24, 24 | 24, 24 | 24, 24 |
 
-The cap cases leave 9 to 18 ms of the 50 ms budget on this busy host. Most of what remains is
+The cap cases leave 6 to 30 ms of the 50 ms budget on this busy host. Most of what remains is
 combining and writing a 6.3 MB summary, nearly all of it Simplex's host list.
 
 ## How reads stay inside the budget
 
 `serve` decodes a pushed document once, when it accepts it, and keeps what a
-summary takes from it; a file is decoded again only when its device, inode,
-size or modification time changes; and no read hashes a stored body again.
+summary takes from it; no read hashes a stored body again; and a file whose
+device, inode, size, modification and change times are unchanged is not opened.
+For a second after a file is written it is read and hashed on every request,
+and decoded only if its bytes differ: reads in that second take about 7 ms
+longer at the cap.
 Before this, a read decoded every Simplex and Augur document, and the Scry
 file, on every request: p99 was 162 to 194 ms with pushed documents at the cap
 and 267 ms with files at the cap.
+
+## The read after a file changes
+
+In file mode the first read after a document changes decodes it. With Simplex,
+Augur and Scry all replaced at the cap, that one read took 133 to 139 ms; each
+file costs about its reader's time below. A reader that asks less often than
+the producers write pays it on every read. Pushed documents do not have this
+cost, because they are decoded when they are accepted. At ordinary document
+sizes the whole read stays within a few milliseconds.
 
 ## Readers at the cap
 
