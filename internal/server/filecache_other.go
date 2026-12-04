@@ -1,6 +1,6 @@
-//go:build !unix
+//go:build !linux && !darwin
 
 package server
 
-// identify cannot tell one file from another here, so nothing is cached.
+// identify cannot read a change time here, so nothing is trusted unread.
 func identify(string) (identity, bool) { return identity{}, false }
