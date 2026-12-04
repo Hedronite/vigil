@@ -1,0 +1,54 @@
+# Changelog
+
+All notable changes to Vigil are recorded here. Vigil follows
+[Semantic Versioning](https://semver.org/); while the major version is 0, the
+`v0` documents change only by addition.
+
+## [0.1.0]
+
+The first release.
+
+### The summary
+
+- `vigil.summary/v0`: one document that combines what each authority published.
+  `overall` is the worst readable verdict after three caps (stale, missing
+  authority, declaration drift); with nothing readable it is null, never GREEN.
+- `vigil summary` prints it as a table or as JSON; the exit code is the verdict.
+  `vigil simplex summary`, its earlier name, answers byte for byte the same and
+  is kept through `v0.x`.
+- Authorities: Simplex's probe document and Augur's verdict, each by file or by
+  push. Vigil derives no severity of its own.
+- Data that never colours: Scry's cluster status and each host's Cubit disk
+  scan, with address-shaped and tailnet workspace names dropped.
+- Freshness from the document's own promise and Vigil's sighting, `clock_skew`,
+  and declaration drift with a grace window.
+
+### The listener
+
+- `vigil serve` on loopback by default; a wildcard bind is always refused and a
+  non-loopback bind needs a flag.
+- Read, signal, testimony and per-host Cubit tokens, each distinct. A token file
+  is opened once and must be a regular file, mode `0600` or tighter, owned by
+  the process user.
+- `POST /v0/testimony/{source}` authenticates before it looks at the source
+  name; documents are held newest-wins and projected once.
+- `POST /v0/signals` for short-lived notes that change no verdict.
+- A recovered panic logs the route and the panic's type only.
+
+### Backends
+
+- Named Prometheus and Grafana backends: `prom targets`, `prom query`,
+  `grafana health`, `sources`. No command takes a URL, a selector or PromQL.
+
+### Contracts and limits
+
+- Versioned schemas for every document, with the producers' contracts vendored
+  and checked against their sources.
+- Every reader is bounded: a 4 MiB body allocates at most 64 MiB while it is
+  decoded. Lists the summary echoes have caps.
+
+### Release
+
+- Reproducible archives for `linux/amd64`, `linux/arm64` and `darwin/arm64`,
+  with `SHA256SUMS` and build provenance.
+- A README, a deploy guide, a CLI page and measured performance budgets.

@@ -12,7 +12,7 @@ We acknowledge a report as soon as practical, and agree a disclosure date with y
 
 ## Supported versions
 
-Vigil has no tagged release yet. The `main` branch is the only supported line. After the first tag, the latest minor release and `main` are supported.
+The latest release and the `main` branch are supported. A fix lands on `main` and ships in the next release; older releases are not patched. Report through private vulnerability reporting, as described above.
 
 ## What counts
 
