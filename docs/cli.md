@@ -1,4 +1,4 @@
-# Vigil CLI (V2)
+# Vigil CLI
 
 One command surface, one document per command. `--json` prints the document
 alone on stdout; every failure prints one JSON line on stderr and nothing on
@@ -14,29 +14,33 @@ invents a second shape, and a table never prints a field the document lacks.
 | `--json` | print the document alone on stdout (no table, no decoration) |
 | `--now <RFC 3339>` | pin the clock; used by tests and deterministic renders |
 
-`vigil --help` output, captured from the binary:
+`vigil --help` output, captured from the binary (a test holds this block to it):
 
 ```
 Vigil reads named backends (Prometheus, Grafana) and authority documents
 through names in its config. No command takes a URL, a selector or PromQL.
+
 Usage:
   vigil [flags]
   vigil [command]
+
 Available Commands:
   grafana     Check the named Grafana backend
   help        Help about any command
   prom        Query the named Prometheus backend
-  simplex     Combine what Simplex published
   serve       Listen for vigil.summary/v0 over HTTP
   sources     List the configured backends and their reachability
+  summary     Print vigil.summary/v0 from what the mesh published
   validate    Validate config and optional overlay without probing
   version     Print the version, the commit and the Go runtime
+
 Flags:
       --config string    path to the vigil.config/v0 file
   -h, --help             help for vigil
       --json             print the document alone on stdout
       --now string       pin the clock to an RFC 3339 time (tests and deterministic renders)
       --overlay string   path to the vigil.overlay/v0 file (backend addresses)
+
 Use "vigil [command] --help" for more information about a command.
 ```
 
@@ -58,23 +62,24 @@ stderr:
 
 `code` is a stable machine code; `message` is optional human text and never
 carries a URL, a token or anything that distinguishes a missing credential
-from a wrong one. Codes on the V1 surface include `unreachable`, `timeout`,
+from a wrong one. Codes include `unreachable`, `timeout`,
 `body_cap`, `redirect_refused`, `http_status`, `series_cap`,
 `query_warnings`, `query_rejected`, `not_health`, `missing_host`,
 `unexpected_host`, `missing_config`, `missing_authority`, `interrupted` and
 `usage`. Stdout stays empty on every failure. A verdict is not a failure:
-`vigil simplex summary` prints its document when it exits 1, 2 or 4.
+`vigil summary` prints its document when it exits 1, 2 or 4.
 
-## vigil version (V0)
+## vigil version
 
-Prints the binary version, the commit and the Go runtime.
+Prints the binary version, the commit and the Go runtime. A release build
+prints its tag; any other build prints `v0-dev`.
 
 ```
 $ vigil version
 vigil v0-dev (commit 1a2b3c4d5e6f, go1.27.4)
 ```
 
-## vigil prom targets (V1)
+## vigil prom targets
 
 Lists the active scrape targets of the named prom backend. Table columns, in
 order:
@@ -92,7 +97,7 @@ map prints as `unmapped`. The decoder never reads a scrape URL, a last error
 or discovered labels, so an address in those fields cannot reach the output
 even by accident.
 
-## vigil prom query <name> (V1)
+## vigil prom query <name>
 
 Runs one named query from `vigil.config/v0`. The name is the only handle:
 there is no free-form path over HTTP or on the CLI, and `{{.host}}` is the
@@ -136,7 +141,7 @@ query was run for one host) and `EVALUATED_AT`. Every result is answered by
 the backend and vantage the config named; Vigil never fails over silently —
 if the configured backend cannot be reached the command exits 4 and says so.
 
-## vigil grafana health (V1)
+## vigil grafana health
 
 Calls `GET /api/health` on the named grafana backend with a 2s timeout, a
 16 KiB body cap and no redirects. Healthy means a 200 whose body reports the
@@ -157,7 +162,7 @@ STATE       ok
 CHECKED_AT  2026-11-14T09:00:00Z
 ```
 
-## vigil sources (V1)
+## vigil sources
 
 Lists one row per configured backend with its reachability. Table columns,
 in order:
@@ -175,19 +180,27 @@ in order:
 A prom row is checked through `/-/ready` and carries its vantage; a grafana
 row uses the health check. Rows are data: a down backend is a row state, and
 the command still exits 0. `last_ok` stays null — no state is kept between
-runs. This command lists backends only: the authority row is in
-`vigil simplex summary`, and informational rows arrive at V5.
+runs.
 
-## vigil simplex summary (V2)
+This command lists backends only, and stays that way: the summary's
+`sources[]` already is the per-source view, with one row for each authority,
+for Scry and for each Cubit host. Use `vigil summary` (or `GET /v0/sources`
+on a listener) to see them.
 
-Reads the document each configured authority publishes at its `path_ref` —
-Simplex's probe and Augur's verdict — and prints one `vigil.summary/v0`. It
+## vigil summary
+
+Reads the documents the mesh published at their `path_ref` — Simplex's probe,
+Augur's verdict and Scry's status — and prints one `vigil.summary/v0`. It
 reads files only: no backend is contacted, no program is run and nothing
 listens.
 
 ```
-vigil simplex summary --config FILE [--overlay FILE] [--json] [--now TIME]
+vigil summary --config FILE [--overlay FILE] [--json] [--now TIME]
 ```
+
+`vigil simplex summary` is the command's earlier name. It is not listed in the
+help, it is kept through `v0.x`, and it gives byte-identical stdout, stderr and
+exit codes. New scripts use `vigil summary`.
 
 | Flag | Meaning |
 | --- | --- |
@@ -196,7 +209,7 @@ vigil simplex summary --config FILE [--overlay FILE] [--json] [--now TIME]
 | `--json` | the document alone, one line |
 | `--now <RFC 3339>` | pin the clock; `generated_at`, every age and freshness come from it |
 
-What it evaluates in V2:
+What it evaluates:
 
 - Every configured authority appears in `verdicts[]` and `sources[]`, in
   config order. Simplex and Augur are read from their `path_ref`; an
@@ -205,8 +218,9 @@ What it evaluates in V2:
   `overall` is at least YELLOW. A `via: push` authority is read only while
   `serve` runs, so a one-shot run reports it `unavailable`. Backends add no
   rows. A configured `sources[]` entry with id `scry` adds one row of that
-  kind and the `scry{}` block, and never a verdict: `vigil sources` stays
-  backends-only.
+  kind and the `scry{}` block, and never a verdict. A pushed `cubit` source
+  adds one row for each configured host and the `cubit{}` block; a one-shot
+  run has no testimony, so each host reads `unavailable`.
 - Augur's `augur{}` block is the projection of its verdict: the count
   partition over every alert, the raising alerts (RED first, then oldest,
   then host and name, at most 50) and `omitted`. It is data only: it never
@@ -262,7 +276,7 @@ with `--json`:
 `3` on a missing `--config` or on config or overlay errors, and `5` on a
 wildcard `listen` address.
 
-## vigil serve (V3)
+## vigil serve
 
 ```
 vigil serve --config FILE [--overlay FILE] [--allow-nonloopback] [--now TIME]
@@ -271,19 +285,24 @@ vigil serve --config FILE [--overlay FILE] [--allow-nonloopback] [--now TIME]
 | Flag | Meaning |
 | --- | --- |
 | `--config PATH` | required; supplies `listen`, authorities, freshness and token locators |
-| `--overlay PATH` | optional; checked against the config when given, and never used to dial a backend in V3 G2 |
+| `--overlay PATH` | optional; checked against the config when given, and never used to dial a backend |
 | `--allow-nonloopback` | permit a `listen` address that is not loopback |
 | `--now <RFC 3339>` | pin the clock for every summary the listener returns |
 
 Starts the HTTP listener on the configured `listen` address (default
-`127.0.0.1:10082`). A missing read token file, a token file that others can
-read, an empty token, one token file that is also another token, a wildcard
+`127.0.0.1:10082`). A missing token file, one the token rules refuse (below),
+an empty token, one secret used for two routes, a wildcard
 `listen`, a non-loopback `listen` without `--allow-nonloopback`, or a bind
 failure exits **5** before any route opens, with one `vigil.error/v0` line on
 stderr and nothing on stdout. One secret may not open two doors: the read, the
 signal and the testimony tokens must each be a different file, and a shared one
 is `token_shared`. Each Cubit host's token must also differ from every other
 host's token and from those three, and each pushed Cubit host slug is at most 26 characters (a drift witness is `cubit-` plus the host).
+
+A token file must be a regular file, not a symlink, mode `0600` or tighter,
+owned by the user Vigil runs as, at most 4 KiB and not empty. It is opened once
+and read from that descriptor. The refusal of a file that exists names its path
+and the reason, never its content.
 
 Routes on `vigil serve`:
 
@@ -296,7 +315,7 @@ Routes on `vigil serve`:
 | `/v0/signals` | GET, POST | read token for GET; signal token for POST |
 | `/v0/testimony/{source}` | POST | the testimony token for a pushed authority (`simplex`, `augur`); the host's own token for a pushed `cubit` source |
 
-`GET /v0/summary` returns the same bytes as `vigil simplex summary --json` for
+`GET /v0/summary` returns the same bytes as `vigil summary --json` for
 the same config, overlay check, and clock. `GET /v0/hosts` returns the
 `hosts[]` slice from that summary; `GET /v0/hosts/{id}` returns one host or
 404; `GET /v0/sources` returns the summary `sources[]` slice only.
@@ -308,8 +327,10 @@ only; the read token on POST yields the same 401 as a missing credential).
 testimony token when the authority is configured `via: push` (`simplex` or
 `augur`), or that Cubit host's own token when `cubit` is pushed (`403`
 `host_mismatch` if the document names another host); success is **202** with
-`vigil.receipt/v0`. The read token is required on every other
-`/v0/*` route on any bind. Missing and wrong
+`vigil.receipt/v0`. The testimony route authenticates before it looks at
+`{source}`: a caller with no push token gets the same 401 for every name, and
+only a push-token holder is told `unknown_source`. The read token is required
+on every other `/v0/*` route on any bind. Missing and wrong
 credentials get byte-identical 401 bodies with no `WWW-Authenticate` header:
 
 ```json
@@ -321,7 +342,8 @@ Every other non-200 is a `vigil.error/v0` document (`not_found`,
 `unknown_source`, `stale_testimony`, `schema_major`, `source_unavailable`,
 `clock_skew`, `internal`). A testimony body dated later than the server clock
 plus `freshness.skew_budget` is **400** `clock_skew` and is not stored. Unknown paths are 404; the wrong method on a known path is 405.
-JSON only.
+JSON only. A recovered panic is a 500 `internal` and one line on stderr naming
+the route and the panic's type, never its value.
 
 SIGINT and SIGTERM stop the listener gracefully; the command exits **0**.
 
