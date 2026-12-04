@@ -1,10 +1,11 @@
-//go:build unix
+//go:build linux || darwin
 
 package server
 
 import (
 	"os"
 	"syscall"
+	"time"
 )
 
 // identify stats path, following a symlink as the document readers do. A path
@@ -18,8 +19,9 @@ func identify(path string) (identity, bool) {
 	if !ok {
 		return identity{}, false
 	}
+	seconds, nanos := changeTime(stat)
 	return identity{
 		device: uint64(stat.Dev), inode: uint64(stat.Ino),
-		size: info.Size(), modified: info.ModTime(),
+		size: info.Size(), modified: info.ModTime(), changed: time.Unix(seconds, nanos),
 	}, true
 }

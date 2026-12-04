@@ -158,6 +158,8 @@ type server struct {
 	base   string
 	tokens map[string]string
 	client *http.Client
+	// documents are the authority and source files serve reads.
+	documents []string
 }
 
 func secret(t *testing.T) string {
@@ -194,24 +196,29 @@ type load struct {
 // serveConfig writes the token files, the documents read by file and a config
 // with both authorities and sixteen pushed Cubit hosts. The authorities are
 // pushed, or read from files when the load says so.
-func serveConfig(t *testing.T, dir, address string, tokens map[string]string, tc load) string {
+func serveConfig(t *testing.T, dir, address string, s *server, tc load) string {
 	t.Helper()
 	now := time.Now().UTC().Format("2006-01-02T15:04:05Z")
 	simplex, augur := "    via: push\n", "    via: push\n"
 	status := repoFile(t, "testdata", "scry", "green", "status.json")
 	if tc.files {
 		simplexBody, augurBody := documents(t, tc.atCap, now)
-		simplex = "    path_ref: " + write(t, dir, "probe.json", simplexBody) + "\n"
-		augur = "    path_ref: " + write(t, dir, "verdict.json", augurBody) + "\n"
+		s.documents = []string{write(t, dir, "probe.json", simplexBody), write(t, dir, "verdict.json", augurBody)}
+		simplex = "    path_ref: " + s.documents[0] + "\n"
+		augur = "    path_ref: " + s.documents[1] + "\n"
 		if tc.atCap {
 			status = scryAtTheCap(t)
 		}
 	}
 	text := "apiVersion: vigil.config/v0\nlisten: \"" + address + "\"\nauthorities:\n  - id: simplex\n" + simplex + "  - id: augur\n" + augur
-	text += "sources:\n  - id: scry\n    path_ref: " + write(t, dir, "scry.json", status) + "\n  - id: cubit\n    via: push\n    hosts:\n"
+	scry := write(t, dir, "scry.json", status)
+	if tc.files {
+		s.documents = append(s.documents, scry)
+	}
+	text += "sources:\n  - id: scry\n    path_ref: " + scry + "\n  - id: cubit\n    via: push\n    hosts:\n"
 	token := func(name string) string {
-		tokens[name] = secret(t)
-		return write(t, dir, name+".token", []byte(tokens[name]))
+		s.tokens[name] = secret(t)
+		return write(t, dir, name+".token", []byte(s.tokens[name]))
 	}
 	for i := range cubitHosts {
 		text += "      - slug: " + slug(i) + "\n        token_file: " + token(slug(i)) + "\n"
@@ -228,7 +235,7 @@ func start(t *testing.T, binary string, tc load) *server {
 	dir := t.TempDir()
 	address := freeAddress(t)
 	s := &server{stderr: &bytes.Buffer{}, base: "http://" + address, tokens: map[string]string{}, client: &http.Client{Timeout: 30 * time.Second}}
-	config := serveConfig(t, dir, address, s.tokens, tc)
+	config := serveConfig(t, dir, address, s, tc)
 	s.cmd = exec.CommandContext(context.Background(), binary, "serve", "--config", config)
 	s.cmd.Env = append(os.Environ(), "GOTRACEBACK=all", "VIGIL_READ_TOKEN_FILE=", "VIGIL_SIGNAL_TOKEN_FILE=", "VIGIL_TESTIMONY_TOKEN_FILE=")
 	s.cmd.Stderr = s.stderr
@@ -344,6 +351,44 @@ func (s *server) gets(t *testing.T, n int) ([]time.Duration, int) {
 	return took, size
 }
 
+// unsettled marks every file just written and reads for most of the second
+// during which serve does not trust what it kept: each read opens and hashes
+// all of them. The writes themselves are what a producer does on its interval.
+func (s *server) unsettled(t *testing.T) []time.Duration {
+	t.Helper()
+	now := time.Now()
+	for _, path := range s.documents {
+		if err := os.Chtimes(path, now, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var took []time.Duration
+	for time.Since(now) < 900*time.Millisecond {
+		one, _ := s.gets(t, 1)
+		took = append(took, one...)
+	}
+	return took
+}
+
+// republish replaces every file with a document of other content by rename, as
+// a producer does, and times the one read that has to decode them.
+func (s *server) republish(t *testing.T, tc load) time.Duration {
+	t.Helper()
+	simplex, augur := documents(t, tc.atCap, time.Now().UTC().Add(time.Second).Format("2006-01-02T15:04:05Z"))
+	status := edited(t, scryAtTheCap(t), map[string]any{"generated_at": time.Now().UTC().Format("2006-01-02T15:04:05Z")})
+	for i, body := range [][]byte{simplex, augur, status} {
+		next := s.documents[i] + ".next"
+		if err := os.WriteFile(next, body, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(next, s.documents[i]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	took, _ := s.gets(t, 1)
+	return took[0]
+}
+
 // rss is the resident set of the process in KiB.
 func (s *server) rss(t *testing.T) int {
 	t.Helper()
@@ -400,6 +445,14 @@ func TestBudgetServe(t *testing.T) {
 			pushed := loaded.fill(t, tc)
 			loaded.gets(t, 10)
 			took, size := loaded.gets(t, tc.n)
+			if tc.files {
+				during := loaded.unsettled(t)
+				report(t, "GET /v0/summary while the files are unsettled", during)
+				if p99 := quantile(during, 0.99); p99 > getP99Budget {
+					t.Errorf("MISSED: p99 while unsettled %v, budget %v", p99, getP99Budget)
+				}
+				t.Logf("first read after all three files changed (decodes them): %v", loaded.republish(t, tc))
+			}
 			first := loaded.rss(t)
 			loaded.gets(t, tc.n/10)
 			steady := loaded.rss(t)
