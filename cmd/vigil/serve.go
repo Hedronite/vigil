@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"net"
 	"time"
 
 	"github.com/Hedronite/vigil/internal/exitcode"
@@ -64,9 +66,20 @@ func runServe(ctx context.Context, inv Invocation, allowNonLoopback bool) error 
 		AllowNonLoopback: allowNonLoopback, Build: build, SkewBudget: skew,
 		Signals: ring, Limiter: &signals.Limiter{}, Now: clock,
 	}); err != nil {
-		return exitcode.Newf(exitcode.Startup, "bind_failed", "the listener could not bind at "+cfg.Listen)
+		return serveFailure(err, cfg.Listen)
 	}
 	return nil
+}
+
+// serveFailure names why serve ended. Only a listener that could not open is
+// bind_failed. Anything else, such as a shutdown that outlived its deadline, is
+// serve_failed. Neither carries the error's own text.
+func serveFailure(err error, listen string) error {
+	var op *net.OpError
+	if errors.As(err, &op) && op.Op == "listen" {
+		return exitcode.Newf(exitcode.Startup, "bind_failed", "the listener could not bind at "+listen)
+	}
+	return exitcode.Newf(exitcode.Startup, "serve_failed", "serve stopped on an error")
 }
 
 func serveClock(inv Invocation) func() time.Time {

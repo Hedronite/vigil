@@ -3,6 +3,7 @@ package promclient_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -64,11 +65,14 @@ func serveBody(t *testing.T, body string) *httptest.Server {
 
 // fixtureConfig is one prometheus backend mapped to the test server, plus the
 // overlay that maps one address-shaped instance to a slug.
-// backendID is unique per test. The client registry is process-wide and keeps
-// the first configuration for an id, so two tests that share an id would share
-// a client pointed at the first test's server.
+// idsGiven counts the backend ids this test process has handed out.
+var idsGiven atomic.Int64
+
+// backendID is new on every call. The client registry is process-wide and keeps
+// the first configuration for an id, so an id that came back, from another test
+// or from the same test run again under -count, would reach an earlier server.
 func backendID(t *testing.T, suffix string) string {
-	name := strings.ToLower(strings.NewReplacer("/", "-", "_", "-", " ", "-", ".", "-").Replace(t.Name()))
+	name := fmt.Sprintf("%d-%s", idsGiven.Add(1), strings.ToLower(strings.NewReplacer("/", "-", "_", "-", " ", "-", ".", "-").Replace(t.Name())))
 	room := 31 - len("b-") - len(suffix)
 	if len(name) > room {
 		name = name[:room]
@@ -122,7 +126,7 @@ func TestTargetsMapping(t *testing.T) {
 	if *path != "/api/v1/targets" {
 		t.Errorf("path = %q", *path)
 	}
-	if doc.APIVersion != promclient.TargetsVersion || doc.Backend != backendID(t, "") || doc.Vantage != "lab" {
+	if doc.APIVersion != promclient.TargetsVersion || doc.Backend != cfg.Backends[0].ID || doc.Vantage != "lab" {
 		t.Errorf("document header = %+v", doc)
 	}
 	if doc.GeneratedAt != "2026-11-14T09:00:00Z" {
@@ -562,5 +566,20 @@ func TestHostPlaceholderTakesTheFirstInstance(t *testing.T) {
 	}
 	if len(doc.Series) != 1 || doc.Series[0].Host != ov.Hosts[1].Slug {
 		t.Fatalf("series = %+v", doc.Series)
+	}
+}
+
+// A fixture built again by the same test reaches its own server, not the one an
+// earlier call registered: what a second run under -count does.
+func TestAFixtureBuiltAgainReachesItsOwnServer(t *testing.T) {
+	for call := range 2 {
+		srv, path := serveFixture(t, "targets-mixed.json")
+		cfg, ov := fixtureConfig(t, srv.URL)
+		if _, err := promclient.Targets(context.Background(), cfg, ov, fixedNow); err != nil {
+			t.Fatalf("call %d: %v", call, err)
+		}
+		if *path != "/api/v1/targets" {
+			t.Fatalf("call %d did not reach its own server", call)
+		}
 	}
 }

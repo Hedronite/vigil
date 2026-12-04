@@ -22,7 +22,7 @@ counts do not depend on load.
 | `GET /v0/summary` p99 under 50 ms, the authorities and Scry read from files at their cap | met: 20.1 to 43.9 ms, and 25.3 to 42.9 ms while the files are unsettled |
 | the one read that follows a change to every file at the cap | **133 to 139 ms** ([below](#the-read-after-a-file-changes)) |
 | no goroutine growth after 10,000 requests | met: 24 before and after |
-| a body at the 4 MiB cap allocates at most 64 MiB while decoded | met: worst 56.9 MiB |
+| a body at the 4 MiB cap allocates at most 64 MiB while decoded | met: worst 57.0 MiB |
 
 ## One-shot summary
 
@@ -93,15 +93,23 @@ A valid document near 4 MiB, decoded once (`BenchmarkReaderAtTheCap`):
 | Scry | 29 to 45 ms | 4 MiB | under 50 |
 | Cubit | 51 to 69 ms | 13 MiB | 517,000 |
 
-The worst shape each reader was given, refused ones included
-(`BenchmarkDecodeAtTheCap` in each reader's package):
+The worst shape each reader was given, refused ones included. The times, and the
+Scry and Cubit allocations, are from `BenchmarkDecodeAtTheCap` in each reader's
+package. The Simplex and Augur allocations are from a denser list than that
+benchmark builds, the shortest distinct strings there are, which puts the most
+elements into 4 MiB; the benchmark's own longest lists allocate 55.0 and
+56.9 MiB.
 
 | Reader | Most allocated | Shape | Slowest |
 | --- | --- | --- | --- |
-| Simplex | 55.0 MiB | one host with very many reasons | 110 ms |
-| Augur | 56.9 MiB | one alert with very many replicas | 95 ms |
+| Simplex | 56.9 MiB | one host with very many reasons | 110 ms |
+| Augur | 57.0 MiB | one alert with very many replicas | 95 ms |
 | Scry | 24.1 MiB | unread members under `nodes` | 70 ms |
 | Cubit | 20.1 MiB | unread members in a root | 62 ms |
+
+The same dense lists refused at their last element, for a repeat or a bad
+string, allocate 47.6 MiB (Simplex) and 47.7 MiB (Augur), the most of any
+refused shape measured.
 
 ## Combining
 

@@ -4,6 +4,21 @@ All notable changes to Vigil are recorded here. Vigil follows
 [Semantic Versioning](https://semver.org/); while the major version is 0, the
 `v0` documents change only by addition.
 
+## [Unreleased]
+
+### Changed
+
+- `vigil serve` reports `bind_failed` only when the listener cannot open. Any
+  other error that ends it, such as a shutdown that outlives its five-second
+  deadline, is now `serve_failed`. The exit code is still 5.
+
+### Fixed
+
+- `docs/performance.md`: the most a reader allocates at the cap is 56.9 MiB for
+  Simplex and 57.0 MiB for Augur, and 47.7 MiB for a refused body.
+- The backend client tests pass when run repeatedly in one process, and the
+  documented limit of two concurrent push decodes is pinned by a test.
+
 ## [0.1.0]
 
 The first release.

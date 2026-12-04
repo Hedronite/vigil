@@ -3,6 +3,7 @@ package grafana_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -57,11 +58,14 @@ func serve(t *testing.T, status int, body string) *httptest.Server {
 	return srv
 }
 
-// backendID is unique per test. The client registry is process-wide and keeps
-// the first configuration for an id, so two tests that share an id would share
-// a client pointed at the first test's server.
+// idsGiven counts the backend ids this test process has handed out.
+var idsGiven atomic.Int64
+
+// backendID is new on every call. The client registry is process-wide and keeps
+// the first configuration for an id, so an id that came back, from another test
+// or from the same test run again under -count, would reach an earlier server.
 func backendID(t *testing.T, suffix string) string {
-	name := strings.ToLower(strings.NewReplacer("/", "-", "_", "-", " ", "-", ".", "-").Replace(t.Name()))
+	name := fmt.Sprintf("%d-%s", idsGiven.Add(1), strings.ToLower(strings.NewReplacer("/", "-", "_", "-", " ", "-", ".", "-").Replace(t.Name())))
 	room := 31 - len("b-") - len(suffix)
 	if len(name) > room {
 		name = name[:room]
@@ -118,7 +122,7 @@ func TestHealth(t *testing.T) {
 				if err != nil {
 					t.Fatalf("healthy backend returned %v", err)
 				}
-				if doc.State != reasons.StateOK || doc.Backend != backendID(t, "") || doc.DetailCode != nil {
+				if doc.State != reasons.StateOK || doc.Backend != cfg.Backends[0].ID || doc.DetailCode != nil {
 					t.Fatalf("document = %+v", doc)
 				}
 				validateHealth(t, doc)
@@ -268,5 +272,24 @@ func TestInFlightBound(t *testing.T) {
 
 	if got := atomic.LoadInt32(&peak); got > 2 {
 		t.Fatalf("peak in flight = %d, want at most 2", got)
+	}
+}
+
+// A fixture built again by the same test reaches its own server, not the one an
+// earlier call registered: what a second run under -count does.
+func TestAFixtureBuiltAgainReachesItsOwnServer(t *testing.T) {
+	healthy := serve(t, http.StatusOK, `{"database":"ok"}`)
+	cfg, ov := fixtureConfig(t, healthy.URL)
+	if _, err := grafana.Health(context.Background(), cfg, ov, fixedNow); err != nil {
+		t.Fatalf("first server: %v", err)
+	}
+	failing := serve(t, http.StatusInternalServerError, "")
+	cfg, ov = fixtureConfig(t, failing.URL)
+	_, err := grafana.Health(context.Background(), cfg, ov, fixedNow)
+	if err == nil {
+		t.Fatal("the second fixture was answered by the first server")
+	}
+	if _, got := code(t, err); got != reasons.HTTPStatus {
+		t.Fatalf("second server: %s, want %s", got, reasons.HTTPStatus)
 	}
 }
