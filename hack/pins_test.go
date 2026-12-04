@@ -4,6 +4,7 @@ package hack_test
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -142,6 +143,7 @@ func TestReleaseRunsOnlyForAVersionTagOnMain(t *testing.T) {
 		script = append(script, step.Uses+step.Run)
 	}
 	order := []string{
+		`test "$(git rev-parse HEAD)" = "$(git rev-parse "refs/tags/${TAG}^{commit}")"`,
 		"git merge-base --is-ancestor HEAD origin/main", "bash hack/release.sh", "bash hack/release-notes.sh",
 		"actions/attest-build-provenance@", "gh release create",
 	}
@@ -157,6 +159,11 @@ func TestReleaseRunsOnlyForAVersionTagOnMain(t *testing.T) {
 	}
 	if strings.Contains(strings.Join(script, "\n"), "--draft") {
 		t.Error("the release is a draft")
+	}
+	// The provenance is of the archives a user downloads.
+	attested := publish.Steps[at[slices.Index(order, "actions/attest-build-provenance@")]].With
+	if len(attested) != 1 || attested["subject-path"] != "dist/*.tar.gz" {
+		t.Errorf("the attestation is of %v", attested)
 	}
 }
 
@@ -207,6 +214,28 @@ func TestTheReleaseBuildFlags(t *testing.T) {
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("release.sh lacks %q", want)
+		}
+	}
+}
+
+// TestTheDownloadPagesVerifyOneArchiveOrAll: SHA256SUMS also lists the bare
+// binaries, which are not published, so the README and the release notes show
+// the form that checks what was downloaded beside the form that checks one.
+func TestTheDownloadPagesVerifyOneArchiveOrAll(t *testing.T) {
+	notes := exec.CommandContext(t.Context(), "bash", "hack/release-notes.sh", "v0.1.0")
+	notes.Dir = ".."
+	printed, err := notes.Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, page := range map[string]string{"README.md": read(t, "README.md"), "the release notes": string(printed)} {
+		for _, want := range []string{
+			"sha256sum -c --ignore-missing SHA256SUMS", "shasum -a 256 -c --ignore-missing SHA256SUMS",
+			"| sha256sum -c -", "| shasum -a 256 -c -",
+		} {
+			if !strings.Contains(page, want) {
+				t.Errorf("%s does not show %q", name, want)
+			}
 		}
 	}
 }
