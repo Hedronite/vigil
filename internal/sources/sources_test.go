@@ -3,6 +3,7 @@ package sources_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -55,11 +56,14 @@ func backends(t *testing.T, promStatus int, grafanaBody string) (promURL, grafan
 	return prom.URL, graf.URL
 }
 
-// backendID is unique per test. The client registry is process-wide and keeps
-// the first configuration for an id, so two tests that share an id would share
-// a client pointed at the first test's server.
+// idsGiven counts the backend ids this test process has handed out.
+var idsGiven atomic.Int64
+
+// backendID is new on every call. The client registry is process-wide and keeps
+// the first configuration for an id, so an id that came back, from another test
+// or from the same test run again under -count, would reach an earlier server.
 func backendID(t *testing.T, suffix string) string {
-	name := strings.ToLower(strings.NewReplacer("/", "-", "_", "-", " ", "-", ".", "-").Replace(t.Name()))
+	name := fmt.Sprintf("%d-%s", idsGiven.Add(1), strings.ToLower(strings.NewReplacer("/", "-", "_", "-", " ", "-", ".", "-").Replace(t.Name())))
 	room := 31 - len("b-") - len(suffix)
 	if len(name) > room {
 		name = name[:room]
@@ -240,5 +244,24 @@ func TestInFlightBound(t *testing.T) {
 
 	if got := atomic.LoadInt32(&peak); got > 2 {
 		t.Fatalf("peak in flight = %d, want at most 2", got)
+	}
+}
+
+// A fixture built again by the same test reaches its own servers, not the ones
+// an earlier call registered: what a second run under -count does.
+func TestAFixtureBuiltAgainReachesItsOwnServers(t *testing.T) {
+	for _, want := range []struct {
+		status int
+		state  string
+	}{{http.StatusOK, reasons.StateOK}, {http.StatusServiceUnavailable, reasons.StateUnavailable}} {
+		prom, graf := backends(t, want.status, `{"database":"ok"}`)
+		cfg, ov := cfgFor(t, prom, graf)
+		doc, err := sources.Sources(context.Background(), cfg, ov, fixedNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := doc.Sources[0].State; got != want.state {
+			t.Fatalf("prom answering %d reads %s, want %s", want.status, got, want.state)
+		}
 	}
 }
