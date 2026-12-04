@@ -10,10 +10,10 @@ import (
 // TopEntries caps top[] in a root.
 const TopEntries = 5
 
-// The schema's two not patterns on a workspace name, matched exactly. A name
-// the schema refuses never reaches the block, including a quad-shaped string
-// that is not a real address (a leading zero, an octet over 255) and that an
-// address parser would therefore accept.
+// The schema's two not patterns on a workspace name, applied to one segment of
+// it. A name the schema refuses never reaches the block, including a
+// quad-shaped segment that is not a real address (a leading zero, an octet over
+// 255) and that an address parser would therefore accept.
 var (
 	ipv4Shape    = regexp.MustCompile(`^([0-9]{1,3}\.){3}[0-9]{1,3}$`)
 	tailnetShape = regexp.MustCompile(`\.ts\.net$`)
@@ -116,18 +116,18 @@ func cachesOf(caches []Cache) []BlockCache {
 }
 
 // exportable reports whether a workspace label may leave Cubit: a relative
-// lowercase label of the contract's shape, and not an address or a tailnet
-// name. A name outside the label pattern is refused at Decode; this check
-// repeats the label rule so Project never has to trust its input.
+// lowercase label of the contract's shape, with no segment that is an address
+// or a tailnet name. One such segment drops the whole label. A name outside the
+// label pattern is refused at Decode; this check repeats the label rule so
+// Project never has to trust its input.
 func exportable(name string) bool {
 	if !workspaceLabel(name) {
 		return false
 	}
-	if ipv4Shape.MatchString(name) {
-		return false
-	}
-	if tailnetShape.MatchString(name) {
-		return false
+	for _, segment := range strings.Split(name, "/") {
+		if ipv4Shape.MatchString(segment) || tailnetShape.MatchString(segment) {
+			return false
+		}
 	}
 	return true
 }

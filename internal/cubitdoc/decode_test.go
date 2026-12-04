@@ -25,7 +25,7 @@ func rootDir(t *testing.T) string {
 
 // caseNames is every vendored Cubit oracle case.
 var caseNames = []string{
-	"caches", "failed-root", "full", "partial", "top-cut", "unobserved", "workspace-dropped",
+	"caches", "failed-root", "full", "partial", "top-cut", "unobserved", "workspace-dropped", "workspace-segment",
 }
 
 func caseFile(t *testing.T, name, file string) []byte {

@@ -114,6 +114,7 @@ func addCubitSeeds(f *testing.F) {
 		`{"apiVersion":"cubit.scan/v0","observed":true,"host":"lab","generated_at":"2026-01-15T12:00:00Z","roots":[{"alias":"p","mode":"sccache","bytes":1e3,"success":true,"partial":false,"workspaces":[],"caches":[]}]}`,
 		`{"apiVersion":"cubit.scan/v0","observed":true,"host":"lab","generated_at":"2026-01-15T12:00:00Z","roots":[{"alias":"p","mode":"sccache","bytes":7,"success":true,"partial":false,"workspaces":[{"name":"010.1.2.3","bytes":1},{"name":"999.1.1.1","bytes":1}],"caches":[]}]}`,
 		"{\"apiVersion\":\"cubit.scan/v0\",\"host\":\"\xff\"}",
+		`{"apiVersion":"cubit.scan/v0","observed":true,"host":"lab","generated_at":"2026-01-15T12:00:00Z","roots":[{"alias":"p","mode":"workspace-root","bytes":9,"success":true,"partial":false,"workspaces":[{"name":"192.0.2.5/build","bytes":3},{"name":"build/192.0.2.9","bytes":2},{"name":"v1.2.3/build","bytes":1}],"caches":[]}]}`,
 	} {
 		f.Add([]byte(seed))
 	}
@@ -178,8 +179,10 @@ func checkRootPromises(t *testing.T, root *cubitdoc.Root) {
 
 // FuzzCubitProject: for any document the decoder accepts, the projection always
 // satisfies the summary's cubit host item, carries a disk exactly when the
-// document observed, and carries no string from the input except the host, the
-// time, a root alias, a mode, a cache kind and a pattern-valid workspace name.
+// document observed, carries no string from the input except the host, the
+// time, a root alias, a mode, a cache kind and a pattern-valid workspace name,
+// and no name with a segment shaped like an address or ending in the tailnet
+// suffix.
 func FuzzCubitProject(f *testing.F) {
 	addCubitSeeds(f)
 	f.Fuzz(func(t *testing.T, body []byte) {
@@ -193,7 +196,25 @@ func FuzzCubitProject(f *testing.F) {
 			t.Fatalf("observed %v with disk %v", host.Observed, host.Disk)
 		}
 		noForeignStrings(t, body, host, doc)
+		noAddressSegment(t, host)
 	})
+}
+
+// noAddressSegment holds every name in the block to the per-segment rule.
+func noAddressSegment(t *testing.T, host cubitdoc.Host) {
+	t.Helper()
+	if host.Disk == nil {
+		return
+	}
+	for _, root := range host.Disk.Roots {
+		for _, top := range root.Top {
+			for _, segment := range strings.Split(top.Name, "/") {
+				if quadShape.MatchString(segment) || strings.HasSuffix(segment, tailnetSuffix) {
+					t.Fatalf("%q reached the block with the segment %q", top.Name, segment)
+				}
+			}
+		}
+	}
 }
 
 // noForeignStrings compares the block's strings with the input document's: a
@@ -263,12 +284,15 @@ func exportableF(name string) bool {
 			return false
 		}
 	}
-	if quadShape.MatchString(name) {
-		return false
+	for _, segment := range strings.Split(name, "/") {
+		if quadShape.MatchString(segment) || strings.HasSuffix(segment, tailnetSuffix) {
+			return false
+		}
 	}
-	const suffix = ".ts" + ".net"
-	return !strings.HasSuffix(name, suffix)
+	return true
 }
+
+const tailnetSuffix = ".ts" + ".net"
 
 // jsonStrings is every string value in a decoded JSON document. Object keys
 // are not values: a key names a member, and the contract's keys are fixed.
