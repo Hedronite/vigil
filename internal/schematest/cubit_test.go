@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -258,7 +259,8 @@ func TestCubitConfigShape(t *testing.T) {
 }
 
 // TestCubitConfigFixturesFailForTheirOwnRule: each invalid Cubit config fixture
-// is refused at the path its name says, not for a missing token block.
+// is refused at the path its name says and nowhere else, so it cannot also be
+// refused for a missing token block.
 func TestCubitConfigFixturesFailForTheirOwnRule(t *testing.T) {
 	root := repoRoot(t)
 	sch := compileSchema(t, filepath.Join(root, "schema", "vigil.config.v0.schema.json"))
@@ -282,23 +284,23 @@ func TestCubitConfigFixturesFailForTheirOwnRule(t *testing.T) {
 			if !errors.As(err, &verr) {
 				t.Fatalf("%T, want *jsonschema.ValidationError", err)
 			}
-			if !failureAt(verr, want) {
-				t.Fatalf("refused at another path, want %s: %v", want, err)
+			if got := failurePaths(verr); !slices.Equal(slices.Compact(got), []string{want}) {
+				t.Fatalf("refused at %q, want only %s: %v", got, want, err)
 			}
 		})
 	}
 }
 
-// failureAt reports whether one refusal in the tree is at the instance path.
-func failureAt(err *jsonschema.ValidationError, want string) bool {
-	path := "/" + strings.Join(err.InstanceLocation, "/")
-	if path == want {
-		return true
+// failurePaths are the instance paths of the refusals that have no cause of
+// their own, which are the rules that actually failed, sorted.
+func failurePaths(err *jsonschema.ValidationError) []string {
+	if len(err.Causes) == 0 {
+		return []string{"/" + strings.Join(err.InstanceLocation, "/")}
 	}
+	var paths []string
 	for _, cause := range err.Causes {
-		if failureAt(cause, want) {
-			return true
-		}
+		paths = append(paths, failurePaths(cause)...)
 	}
-	return false
+	slices.Sort(paths)
+	return paths
 }
