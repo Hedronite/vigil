@@ -160,6 +160,13 @@ jobs:
               # A missing file would make the search below find nothing.
               test -f "$bin"
               test -f "$bin.tar.gz"
+              # The archive carries its command as an executable, mode 0755.
+              entry="${name}_0.0.0-ci_${target}/${name}"
+              mode="$(tar -tzvf "$bin.tar.gz" | awk -v entry="$entry" '$NF == entry { print $1 }')"
+              if [[ "$mode" != "-rwxr-xr-x" ]]; then
+                echo "$bin.tar.gz: $entry has mode '$mode', want -rwxr-xr-x" >&2
+                exit 1
+              fi
               for path in "$PWD" "$HOME" "$RUNNER_TEMP"; do
                 if grep -a -q -F "$path" "$bin"; then
                   echo "$bin carries a build path" >&2
