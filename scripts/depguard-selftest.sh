@@ -17,12 +17,12 @@
 #   charm.land in a package outside oculi   -> depguard finding
 #   charm.land in cmd/vigil                 -> depguard finding
 #   charm.land in internal/oculi/feed       -> depguard finding
-#   charmbracelet in a package outside oculi-> depguard finding
+#   charmbracelet in a package outside it   -> depguard finding
 #   charm.land in a _test.go file outside   -> depguard finding
 #   charm.land in internal/oculi/ui         -> no depguard finding
 #   charm.land in cmd/oculi                 -> no depguard finding
 #
-# Exit: 0 all fifteen behave, 1 a rule is wrong, 2 setup failed.
+# Exit: 0 every case behaves, 1 a rule is wrong, 2 setup failed.
 
 set -u
 set -o pipefail
