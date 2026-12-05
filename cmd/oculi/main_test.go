@@ -345,6 +345,7 @@ func TestAMissingFileIsNamedByItsFlag(t *testing.T) {
 // code of each one and not the character, and the exit code is the document's.
 func TestOnceWritesFormatCharactersOut(t *testing.T) {
 	rlo, zwsp, zwj := string(rune(0x202E)), string(rune(0x200B)), string(rune(0x200D))
+	bom, shy := string(rune(0xFEFF)), string(rune(0x00AD))
 	var doc map[string]any
 	if err := json.Unmarshal(document(t, "simplex-green"), &doc); err != nil {
 		t.Fatal(err)
@@ -357,7 +358,7 @@ func TestOnceWritesFormatCharactersOut(t *testing.T) {
 	if !ok {
 		t.Fatalf("host: %v", hosts[0])
 	}
-	host["id"], host["reasons"] = "ed"+rlo+"ge", []any{"tcp" + zwsp + "ok"}
+	host["id"], host["reasons"] = "ed"+rlo+"ge", []any{"tcp" + zwsp + "ok", "dns" + bom + "co" + shy + "op"}
 	summaryBody, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)
@@ -382,12 +383,12 @@ func TestOnceWritesFormatCharactersOut(t *testing.T) {
 	if res.code != 0 || res.stderr != "" {
 		t.Fatalf("%d %q", res.code, res.stderr)
 	}
-	for _, want := range []string{"ed<U+202E>ge", "tcp<U+200B>ok", "by a<U+200D>b"} {
+	for _, want := range []string{"ed<U+202E>ge", "tcp<U+200B>ok", "dns<U+FEFF>co<U+00AD>op", "by a<U+200D>b"} {
 		if !strings.Contains(res.stdout, want) {
 			t.Errorf("no %q in:\n%s", want, res.stdout)
 		}
 	}
-	for _, raw := range []string{rlo, zwsp, zwj} {
+	for _, raw := range []string{rlo, zwsp, zwj, bom, shy} {
 		if strings.Contains(res.stdout, raw) {
 			t.Errorf("%+q reaches the output", raw)
 		}
