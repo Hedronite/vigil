@@ -32,6 +32,17 @@ linters:
           deny:
             - pkg: net/http
               desc: All HTTP goes through internal/httpx (GET only, no redirects, no proxy, capped, bounded).
+        # The terminal libraries belong to oculi's screen and command alone, so
+        # the vigil binary links none of them. Tests are held to it too.
+        terminal:
+          files:
+            - "!**/cmd/oculi/**"
+            - "!**/internal/oculi/ui/**"
+          deny:
+            - pkg: charm.land/
+              desc: Terminal libraries are for cmd/oculi and internal/oculi/ui only.
+            - pkg: github.com/charmbracelet/
+              desc: Terminal libraries are for cmd/oculi and internal/oculi/ui only.
 
 formatters:
   enable:

@@ -1,0 +1,24 @@
+OCULI  overall: RED   vantage lab: ok
+generated 2026-01-15T12:00:00Z   fetched 12:00:01Z, 5s ago
+  VERDICTS (2)  showing 1 of 2
+    simplex  ok          RED    age 15s    tcp_connect_refused
+  ALERTS (4)  showing 1 of 4  [3 more not carried]
+    RED    lab       InstanceDown            since 11:40:00Z
+  HOSTS (3)  showing 1 of 3
+    lab           RED    tcp_connect_refused
+  SOURCES (4)  showing 1 of 4
+    simplex             simplex  ok          age 15s
+  CUBIT DISK (4)  showing 1 of 4  [never colours overall]
+    edge          work            45.0 GiB   age 4m0s   ok
+> SIGNALS (256)  showing 10 of 256
+    11:04:16Z info   deploy      step              entry 0
+    11:04:15Z info   deploy      step              entry 1
+    11:04:14Z info   deploy      step              entry 2
+    11:04:13Z info   deploy      step              entry 3
+    11:04:12Z info   deploy      step              entry 4
+    11:04:11Z info   deploy      step              entry 5
+    11:04:10Z info   deploy      step              entry 6
+    11:04:09Z info   deploy      step              entry 7
+    11:04:08Z info   deploy      step              entry 8
+    11:04:07Z info   deploy      step              entry 9
+q quit  r refresh  tab focus  ? help

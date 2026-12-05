@@ -1,0 +1,10 @@
+OCULI  overall: RED   vantage lab: ok
+generated 2026-01-15T12:00:00Z   fetched 12:00:01Z, 5s ago
+
+KEYS
+  q      quit
+  r      fetch now, at most once every 10s
+  tab    give the next panel the room
+  ?      close this help
+
+q quit  r refresh  tab focus  ? help

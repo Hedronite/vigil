@@ -1,0 +1,40 @@
+OCULI  overall: YELLOW   vantage lab: ok
+generated 2026-01-15T12:00:00Z   fetched 12:00:01Z, 5s ago
+
+> VERDICTS (2)
+    simplex  ok          YELLOW age 15s    tcp_connect_refused
+    augur    ok          YELLOW age 30s    rule_matched
+
+  ALERTS (1)
+    YELLOW unmapped  NodeExporterDown        since 11:45:00Z
+
+  HOSTS (3)
+    edge          YELLOW tcp_connect_refused tcp_connect_ok
+    core          GREEN  tcp_connect_ok
+    lab           GREEN  tcp_connect_ok
+
+  SOURCES (5)
+    cubit/spoke         cubit    unavailable age -      source_unavailable
+    simplex             simplex  ok          age 15s
+    augur               augur    ok          age 30s
+    cubit/edge          cubit    ok          age 4m0s
+    cubit/lab           cubit    ok          age 5m0s
+
+  CUBIT DISK (5)  [never colours overall]
+    spoke         -               -          age -      not observed
+    edge          work            45.0 GiB   age 4m0s   ok
+    edge          home            1.5 GiB    age 4m0s   ok
+    lab           work            7.0 GiB    age 5m0s   ok
+    lab           cache           512.0 MiB  age 5m0s   ok
+
+  SIGNALS
+    no signals
+
+
+
+
+
+
+
+
+q quit  r refresh  tab focus  ? help

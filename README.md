@@ -22,6 +22,9 @@ over a loopback HTTP listener, to a person, an agent or Facet.
 - Not a runner: it never executes another program and holds no cluster
   credentials.
 
+`oculi`, a read-only terminal view of a running `vigil serve`, is in the same
+repository: see [docs/oculi.md](docs/oculi.md).
+
 ## The shape
 
 ```
