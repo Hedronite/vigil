@@ -67,3 +67,7 @@ place the build flags live: `CGO_ENABLED=0`, `-trimpath`, `-buildvcs=true`,
 `-ldflags "-s -w -buildid= -X main.version=<tag>"`, `GOAMD64=v1`,
 `GOARM64=v8.0`. The archive writer (`hack/mkarchive`) is standard library only,
 so a release adds no tool.
+
+It builds `vigil` and `oculi` for `linux/amd64`, `linux/arm64` and
+`darwin/arm64`, one archive for each command and target, all listed in one
+`SHA256SUMS`.

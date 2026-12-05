@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Build the release assets for one tag into ./dist: a stripped, reproducible
-# binary and a deterministic .tar.gz per target, plus SHA256SUMS over all of
-# them.
+# Build the release assets for one tag into ./dist: for vigil and for oculi, a
+# stripped, reproducible binary and a deterministic .tar.gz per target, plus one
+# SHA256SUMS over all of them.
 #
 #   hack/release.sh v0.1.0
 #
@@ -40,6 +40,9 @@ export CGO_ENABLED=0 GOFLAGS=-mod=readonly GOAMD64=v1 GOARM64=v8.0
 unset GOEXPERIMENT GOFIPS140 GOWORK GOOS GOARCH
 
 targets=("linux/amd64" "linux/arm64" "darwin/arm64")
+# Each is ./cmd/<name> and gets its own archive. Both are built, stamped and
+# checked the same way.
+commands=("vigil" "oculi")
 
 {
   echo "release.sh: tag=${tag} commit=${commit}"
@@ -55,16 +58,18 @@ go build -o "$work/mkarchive" ./hack/mkarchive
 for t in "${targets[@]}"; do
   os="${t%/*}"
   arch="${t#*/}"
-  name="vigil_${ver}_${os}_${arch}"
-  GOOS="$os" GOARCH="$arch" go build -trimpath -buildvcs=true -ldflags="-s -w -buildid= -X main.version=${tag}" -o "dist/${name}" ./cmd/vigil
+  for cmd in "${commands[@]}"; do
+    name="${cmd}_${ver}_${os}_${arch}"
+    GOOS="$os" GOARCH="$arch" go build -trimpath -buildvcs=true -ldflags="-s -w -buildid= -X main.version=${tag}" -o "dist/${name}" "./cmd/${cmd}"
 
-  info="$(go version -m "dist/${name}")"
-  grep -q "vcs.revision=${commit}\$" <<<"$info" || die "${name}: vcs.revision is not ${commit}"
-  grep -q "vcs.modified=false\$" <<<"$info" || die "${name}: vcs.modified is not false"
-  grep -q "CGO_ENABLED=0\$" <<<"$info" || die "${name}: not a cgo-free build"
+    info="$(go version -m "dist/${name}")"
+    grep -q "vcs.revision=${commit}\$" <<<"$info" || die "${name}: vcs.revision is not ${commit}"
+    grep -q "vcs.modified=false\$" <<<"$info" || die "${name}: vcs.modified is not false"
+    grep -q "CGO_ENABLED=0\$" <<<"$info" || die "${name}: not a cgo-free build"
 
-  "$work/mkarchive" -out "dist/${name}.tar.gz" -dir "$name" -mtime "$mtime" -exec vigil \
-    "vigil=dist/${name}" "LICENSE=LICENSE" "README.md=README.md"
+    "$work/mkarchive" -out "dist/${name}.tar.gz" -dir "$name" -mtime "$mtime" -exec "$cmd" \
+      "${cmd}=dist/${name}" "LICENSE=LICENSE" "README.md=README.md"
+  done
 done
 
 if command -v sha256sum >/dev/null 2>&1; then
