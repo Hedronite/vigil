@@ -66,29 +66,29 @@ $ printf '%s\n' http://vigil.example.invalid:7777 > ~/.config/vigil/url
   worst rows come first, and `>` marks the focused panel.
 - A Cubit host that sources call stale keeps its last figures; its rows read
   `stale`. Cubit never colours the overall label.
-- Every colour has its word beside it. Setting `NO_COLOR`, to any value, turns
-  colour off.
+- Every colour has its word beside it. Setting `NO_COLOR` to anything but the
+  empty string turns colour off ([no-color.org](https://no-color.org)).
 - Below 80x24 the screen is one line saying so. A line too long for the screen
   loses whole words from its end and ends in `…`.
 
 ## `--once`
 
 One frame, every row at full length, no alternate screen. It is coloured only
-when stdout is a terminal and `NO_COLOR` is unset.
+when stdout is a terminal and `NO_COLOR` is unset or empty.
 
 | Exit | Meaning |
 | --- | --- |
 | 0 | `overall` GREEN |
 | 1 | `overall` YELLOW |
-| 2 | `overall` RED; also an `--interval` under the floor |
-| 3 | usage or configuration: a bad argument, a refused file, or HTTP 401 |
+| 2 | `overall` RED |
+| 3 | usage or configuration: a bad argument, an `--interval` under the floor, a refused file, or HTTP 401 |
 | 4 | `overall` null, or no answer: unreachable, timeout, any other HTTP status |
 | 6 | internal, or an answer that is not a `vigil.summary/v0` |
 
 0, 1, 2 and the null 4 print the frame. A failure prints one `oculi:` line on
-stderr and nothing on stdout, so **an exit with empty stdout is a failure, never
-a colour**: that holds for exit 2 too. A failed signal fetch does not change the
-code; the frame says so in the signals title.
+stderr and nothing on stdout, and never exits 0, 1 or 2. Take a colour only from
+a frame on stdout. A failed signal fetch does not change the code; the frame
+says so in the signals title.
 
 Without `--once`, `oculi` needs a terminal on stdout and exits 0 when you quit.
 

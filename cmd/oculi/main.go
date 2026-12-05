@@ -30,9 +30,6 @@ var (
 	commit  = ""
 )
 
-// exitInterval is the exit code for an interval under the floor.
-const exitInterval = 2
-
 const usageText = `Usage:
   oculi [flags]     show the summary and the signals until q
   oculi --once      print one frame and exit with the summary's code
@@ -50,7 +47,7 @@ type host struct {
 	stdout, stderr io.Writer
 	// terminal says whether stdout is one.
 	terminal bool
-	lookup   func(string) (string, bool)
+	getenv   func(string) string
 	unset    func(string) error
 	// screen runs the program until it quits.
 	screen func(tea.Model) error
@@ -62,7 +59,7 @@ func main() {
 		stdout:   os.Stdout,
 		stderr:   os.Stderr,
 		terminal: term.IsTerminal(os.Stdout.Fd()),
-		lookup:   os.LookupEnv,
+		getenv:   os.Getenv,
 		unset:    os.Unsetenv,
 		screen:   program,
 	})
@@ -97,11 +94,10 @@ func run(ctx context.Context, args []string, h host) (code int) {
 	case err != nil:
 		return h.fail(exitcode.Usage, err.Error())
 	}
+	// An interval under the floor and a refused file are both usage errors: no
+	// failure exits with a verdict's code.
 	source, err := feed.Open(opts)
-	switch {
-	case errors.Is(err, feed.ErrInterval):
-		return h.fail(exitInterval, err.Error())
-	case err != nil:
+	if err != nil {
 		return h.fail(exitcode.Usage, err.Error())
 	}
 	if once {
@@ -166,11 +162,9 @@ func (h host) fail(code int, why string) int {
 	return code
 }
 
-// colour is on for a terminal unless NO_COLOR is set, whatever it holds.
-func (h host) colour() bool {
-	_, off := h.lookup("NO_COLOR")
-	return h.terminal && !off
-}
+// colour is on for a terminal unless NO_COLOR holds something. An empty one
+// counts as unset, as no-color.org has it.
+func (h host) colour() bool { return h.terminal && h.getenv("NO_COLOR") == "" }
 
 // once fetches once and prints the frame, with the code vigil summary gives
 // that document.

@@ -90,7 +90,7 @@ func command(t *testing.T, s setup, args ...string) result {
 	var res result
 	h := host{
 		stdout: &out, stderr: &errOut, terminal: s.terminal,
-		lookup: func(name string) (string, bool) { v, ok := s.env[name]; return v, ok },
+		getenv: func(name string) string { return s.env[name] },
 		unset: func(name string) error {
 			res.unset = append(res.unset, name)
 			if s.unset != nil {
@@ -218,27 +218,67 @@ func TestExitCodes(t *testing.T) {
 	}
 }
 
-// TestColourNeedsATerminalAndNoNOCOLOR: NO_COLOR turns colour off whatever it
-// holds.
-func TestColourNeedsATerminalAndNoNOCOLOR(t *testing.T) {
+// noColor is each way NO_COLOR can stand, and whether a terminal then has
+// colour: only a value that is not empty turns it off.
+var noColor = map[string]struct {
+	env    map[string]string
+	colour bool
+}{
+	"unset":     {nil, true},
+	"empty":     {map[string]string{"NO_COLOR": ""}, true},
+	"1":         {map[string]string{"NO_COLOR": "1"}, false},
+	"0":         {map[string]string{"NO_COLOR": "0"}, false},
+	"yes":       {map[string]string{"NO_COLOR": "yes"}, false},
+	"false":     {map[string]string{"NO_COLOR": "false"}, false},
+	"a space":   {map[string]string{"NO_COLOR": " "}, false},
+	"elsewhere": {map[string]string{"COLOR": "0"}, true},
+}
+
+// TestOnceIsColouredOnlyForATerminalWithoutNOCOLOR covers both sides of
+// NO_COLOR, on a terminal and on a pipe.
+func TestOnceIsColouredOnlyForATerminalWithoutNOCOLOR(t *testing.T) {
 	base := served(t, http.StatusOK, document(t, "simplex-green"))
 	args := append(filesFor(t, t.TempDir(), base, token), "--once")
-	for name, tc := range map[string]struct {
-		terminal bool
-		env      map[string]string
-		colour   bool
-	}{
-		"terminal":           {true, nil, true},
-		"pipe":               {false, nil, false},
-		"NO_COLOR=1":         {true, map[string]string{"NO_COLOR": "1"}, false},
-		"NO_COLOR=yes":       {true, map[string]string{"NO_COLOR": "yes"}, false},
-		"NO_COLOR empty":     {true, map[string]string{"NO_COLOR": ""}, false},
-		"another variable":   {true, map[string]string{"COLOR": "0"}, true},
-		"NO_COLOR on a pipe": {false, map[string]string{"NO_COLOR": "1"}, false},
-	} {
-		res := command(t, setup{terminal: tc.terminal, env: tc.env}, args...)
-		if got := strings.Contains(res.stdout, "\x1b["); got != tc.colour || res.code != 0 {
-			t.Errorf("%s: colour %v, exit %d", name, got, res.code)
+	for name, tc := range noColor {
+		for _, terminal := range []bool{true, false} {
+			res := command(t, setup{terminal: terminal, env: tc.env}, args...)
+			want := tc.colour && terminal
+			if got := strings.Contains(res.stdout, "\x1b["); got != want || res.code != 0 {
+				t.Errorf("%s, terminal %v: colour %v, exit %d", name, terminal, got, res.code)
+			}
+		}
+	}
+}
+
+// paintedScreen runs the program's first fetch, against nothing, and says
+// whether the line about its failure is coloured.
+func paintedScreen(t *testing.T, m tea.Model) bool {
+	t.Helper()
+	m, _ = m.Update(tea.WindowSizeMsg{Width: 80, Height: 24})
+	batch, ok := m.Init()().(tea.BatchMsg)
+	if !ok || len(batch) == 0 {
+		t.Fatalf("Init = %T", batch)
+	}
+	m, _ = m.Update(batch[0]())
+	content := m.View().Content
+	if !strings.Contains(content, "fetch failed: ") {
+		t.Fatalf("no failure on screen:\n%s", content)
+	}
+	return strings.Contains(content, "\x1b[")
+}
+
+// TestTheScreenFollowsNOCOLORAsOnceDoes: the full-screen program is given the
+// same answer.
+func TestTheScreenFollowsNOCOLORAsOnceDoes(t *testing.T) {
+	args := filesFor(t, t.TempDir(), "http://127.0.0.1:1", token)
+	for name, tc := range noColor {
+		var painted bool
+		res := command(t, setup{terminal: true, env: tc.env, screen: func(m tea.Model) error {
+			painted = paintedScreen(t, m)
+			return nil
+		}}, args...)
+		if res.code != 0 || painted != tc.colour {
+			t.Errorf("%s: colour %v, exit %d", name, painted, res.code)
 		}
 	}
 }
@@ -250,8 +290,13 @@ func TestTheIntervalFloor(t *testing.T) {
 	}
 	for _, low := range []string{"9999ms", "0", "-1s"} {
 		res := once(t, base, "--interval", low)
-		if res.code != 2 || res.stdout != "" || res.stderr != "oculi: the interval is under the 10s floor\n" {
+		if res.code != 3 || res.stdout != "" || res.stderr != "oculi: the interval is under the 10s floor\n" {
 			t.Errorf("%s: %d %q %q", low, res.code, res.stdout, res.stderr)
+		}
+		// The screen is refused the same way, before it starts.
+		args := append(filesFor(t, t.TempDir(), base, token), "--interval", low)
+		if res := command(t, setup{terminal: true}, args...); res.code != 3 || len(res.screens) != 0 {
+			t.Errorf("%s without --once: %d, %d screens", low, res.code, len(res.screens))
 		}
 	}
 }
