@@ -311,38 +311,32 @@ func signalWithNote(t *testing.T, note string) []byte {
 	}})
 }
 
-func TestFormatCharactersAreRefused(t *testing.T) {
+// TestFormatCharactersAreRead: none refuses a summary or a signal list, and
+// each reaches the screen's side as it was sent.
+func TestFormatCharactersAreRead(t *testing.T) {
 	if len(formats()) != 19 {
 		t.Fatalf("%d characters listed", len(formats()))
 	}
 	for _, r := range formats() {
-		bad := "ed" + string(r) + "ge"
-		if failure := edit(t, func(d map[string]any) { first(t, d, "hosts")["id"] = bad }); failure == nil || failure.Reason != BadDocument {
+		sent := "ed" + string(r) + "ge"
+		doc := maximalDocument(t)
+		first(t, doc, "hosts")["id"] = sent
+		if read, failure := decodeSummary(encode(t, doc)); failure != nil || read.Hosts[0].ID != sent {
 			t.Errorf("summary %U: %v", r, failure)
 		}
-		if list, failure := decodeSignals(signalWithNote(t, bad)); list != nil || failure == nil || failure.Reason != SignalsDecode {
+		if list, failure := decodeSignals(signalWithNote(t, sent)); failure != nil || len(list) != 1 || list[0].Note != sent {
 			t.Errorf("signal %U: %v", r, failure)
-		}
-	}
-	// Neighbours of those ranges that are not format characters are read.
-	for _, r := range []rune{0x200A, 0x2010, 0x202F, 0x205F, 0x2065, 0x2070, 0x00AC, 0x00E9, 0x1F600} {
-		fine := "ed" + string(r) + "ge"
-		if failure := edit(t, func(d map[string]any) { first(t, d, "hosts")["id"] = fine }); failure != nil {
-			t.Errorf("summary %U refused: %v", r, failure)
-		}
-		if _, failure := decodeSignals(signalWithNote(t, fine)); failure != nil {
-			t.Errorf("signal %U refused: %v", r, failure)
 		}
 	}
 }
 
-// TestNoStringOfTheSummaryMayHoldOne puts a direction override in place of
-// every string of the document in turn, drawn or not.
-func TestNoStringOfTheSummaryMayHoldOne(t *testing.T) {
+// TestNoStringOfTheSummaryMayHoldAControlCharacter puts one beside every
+// string of the document in turn, drawn or not.
+func TestNoStringOfTheSummaryMayHoldAControlCharacter(t *testing.T) {
 	doc := maximalDocument(t)
 	planted := 0
 	eachString(doc, func(old string, set func(string)) {
-		set(old + string(rune(0x202E)))
+		set(old + string(rune(0x9B)))
 		if _, failure := decodeSummary(encode(t, doc)); failure == nil || failure.Reason != BadDocument {
 			t.Errorf("in place of %q: %v", old, failure)
 		}

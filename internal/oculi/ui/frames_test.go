@@ -13,6 +13,7 @@ import (
 	"sync"
 	"testing"
 	"time"
+	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
@@ -121,7 +122,13 @@ func newRig(t *testing.T, summary, signals []byte) rig {
 // fetched is a rig that has one good answer, five seconds old.
 func fetched(t *testing.T, document string, signals []byte) rig {
 	t.Helper()
-	r := newRig(t, file(t, "testdata", document+".json"), signals)
+	return answered(t, document, file(t, "testdata", document+".json"), signals)
+}
+
+// answered is fetched for a summary given as bytes.
+func answered(t *testing.T, document string, summary, signals []byte) rig {
+	t.Helper()
+	r := newRig(t, summary, signals)
 	r.feed.Poll(t.Context())
 	snap := r.feed.Snapshot()
 	if snap.Summary.Value == nil || snap.Signals.Failure != nil {
@@ -161,6 +168,7 @@ func states(t *testing.T) map[string]func(t *testing.T) rig {
 		"declaration-drift": of("drift", "four"),
 		"empty-ring":        of("green", "empty"),
 		"scry-punctuation":  of("scry-punctuation", "four"),
+		"format-characters": withFormats,
 		"fetch-error":       lost(25 * time.Second),
 		"stale":             lost(56 * time.Second),
 		"never-fetched": func(t *testing.T) rig {
@@ -381,6 +389,81 @@ func TestTheFixturesAreValidSummaries(t *testing.T) {
 		if err := schema.Validate(doc); err != nil {
 			t.Errorf("%s: %v", path, err)
 		}
+	}
+}
+
+// withFormats is a rig whose host id, reasons and newest signal note hold
+// format characters. They are put in here and not kept in files, so no
+// invisible character sits in the tree.
+func withFormats(t *testing.T) rig {
+	t.Helper()
+	rlo, zwsp, zwj := string(rune(0x202E)), string(rune(0x200B)), string(rune(0x200D))
+	var doc map[string]any
+	if err := json.Unmarshal(file(t, "testdata", "green.json"), &doc); err != nil {
+		t.Fatal(err)
+	}
+	object(t, array(t, doc["hosts"])[0])["id"] = rlo + "core" + zwsp
+	object(t, array(t, doc["hosts"])[1])["reasons"] = []any{"tcp" + zwsp + "ok", "tcp" + zwj + "up" + rlo}
+	var ring []any
+	if err := json.Unmarshal(ringOf(t, "four"), &ring); err != nil {
+		t.Fatal(err)
+	}
+	object(t, ring[3])["note"] = "shipped by " + string(rune(0x1F468)) + zwj + string(rune(0x1F4BB)) + " " + rlo + "txt_exe" + zwsp
+	summary, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	signals, err := json.Marshal(ring)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return answered(t, "format characters", summary, signals)
+}
+
+func object(t *testing.T, v any) map[string]any {
+	t.Helper()
+	m, ok := v.(map[string]any)
+	if !ok {
+		t.Fatalf("%v is not an object", v)
+	}
+	return m
+}
+
+func array(t *testing.T, v any) []any {
+	t.Helper()
+	a, ok := v.([]any)
+	if !ok {
+		t.Fatalf("%v is not an array", v)
+	}
+	return a
+}
+
+// TestFormatCharactersAreWrittenOut: in a host id, a reason and a signal note,
+// on the screen at both sizes and in the one-shot frame, each shows as its
+// code and none reaches the output itself. Nothing is refused for holding one.
+func TestFormatCharactersAreWrittenOut(t *testing.T) {
+	r := states(t)["format-characters"](t)
+	snap := r.feed.Snapshot()
+	if snap.Summary.Failure != nil || snap.Signals.Failure != nil {
+		t.Fatalf("refused: %v %v", snap.Summary.Failure, snap.Signals.Failure)
+	}
+	frames := map[string]string{"one-shot": ui.Frame(snap, ui.Screen{}), "coloured": ui.Frame(snap, ui.Screen{Color: true})}
+	for _, size := range sizes {
+		frames[fmt.Sprintf("%dx%d", size.Width, size.Height)] = view(t, r, false, size.Width, size.Height)
+	}
+	for name, frame := range frames {
+		if i := strings.IndexFunc(frame, func(c rune) bool { return unicode.Is(unicode.Cf, c) }); i >= 0 {
+			t.Errorf("%s: a format character reaches the output at byte %d", name, i)
+		}
+		for _, want := range []string{"<U+202E>core<U+200B>", "tcp<U+200B>ok tcp<U+200D>up<U+202E>"} {
+			if !strings.Contains(frame, want) {
+				t.Errorf("%s: no %q in:\n%s", name, want, frame)
+			}
+		}
+	}
+	note := "shipped by " + string(rune(0x1F468)) + "<U+200D>" + string(rune(0x1F4BB)) + " <U+202E>txt_exe<U+200B>"
+	if !strings.Contains(frames["one-shot"], note) {
+		t.Errorf("the note is not written out:\n%s", frames["one-shot"])
 	}
 }
 

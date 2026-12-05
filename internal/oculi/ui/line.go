@@ -1,8 +1,10 @@
 package ui
 
 import (
+	"fmt"
 	"image/color"
 	"strings"
+	"unicode"
 
 	"charm.land/lipgloss/v2"
 )
@@ -38,9 +40,31 @@ type line []span
 func text(s string) line { return line{{text: s}} }
 
 // pad is a column: the word in its tone, then spaces up to width, at least one.
+// The width counted is of the word as it will be written.
 func pad(s string, width int, t tone) line {
+	s = written(s)
 	return line{{s, t}, {text: strings.Repeat(" ", max(1, width-lipgloss.Width(s)))}}
 }
+
+// written is a string as the screen shows it. A format character draws nothing
+// itself and changes how the rest reads, so each is spelled out as <U+XXXX>:
+// the reader sees that it is there and the terminal does not act on it.
+func written(s string) string {
+	if strings.IndexFunc(s, isFormat) < 0 {
+		return s
+	}
+	var b strings.Builder
+	for _, r := range s {
+		if isFormat(r) {
+			fmt.Fprintf(&b, "<U+%04X>", r)
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
+}
+
+func isFormat(r rune) bool { return unicode.Is(unicode.Cf, r) }
 
 func join(parts ...line) line {
 	var out line
@@ -63,6 +87,13 @@ const ellipsis = "…"
 // draw is the line at most width cells wide, zero for no limit. A line that
 // does not fit loses whole words from its end and says so.
 func (l line) draw(width int, colour bool) string {
+	// Every line on the screen and in the one-shot frame passes here, so this
+	// is where each span is written out, before anything is measured.
+	spans := make(line, len(l))
+	for i, s := range l {
+		spans[i] = span{written(s.text), s.tone}
+	}
+	l = spans
 	full := strings.TrimRight(l.plain(), " ")
 	keep, tail := len(full), ""
 	if width > 0 && lipgloss.Width(full) > width {

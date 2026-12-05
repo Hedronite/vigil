@@ -64,6 +64,33 @@ func TestAMegabyteRowIsCutWithinItsBudget(t *testing.T) {
 	}
 }
 
+// TestWidthsCountTheCodeThatIsWritten: a column and a cut are measured on what
+// is written, so an escaped word keeps its column and never overruns.
+func TestWidthsCountTheCodeThatIsWritten(t *testing.T) {
+	zwj, tag := string(rune(0x200D)), string(rune(0xE0001))
+	for in, want := range map[string]string{
+		"plain": "plain", "": "", zwj: "<U+200D>", zwj + "a": "<U+200D>a",
+		"a" + zwj + "b" + tag: "a<U+200D>b<U+E0001>",
+	} {
+		if got := written(in); got != want || written(got) != got {
+			t.Errorf("written(%+q) = %q, want %q", in, got, want)
+		}
+	}
+	row := join(pad("a"+zwj, 12, plain), text("next"+zwj+" word"))
+	if got, want := row.draw(0, false), "a<U+200D>   next<U+200D> word"; got != want {
+		t.Errorf("row = %q, want %q", got, want)
+	}
+	for width := 8; width <= 30; width++ {
+		got := row.draw(width, false)
+		if cells := lipgloss.Width(got); cells > width {
+			t.Errorf("width %d: %d cells: %q", width, cells, got)
+		}
+		if strings.Contains(got, "<U+200") && strings.Count(got, "<") != strings.Count(got, ">") {
+			t.Errorf("width %d: a code is cut: %q", width, got)
+		}
+	}
+}
+
 func TestColourIsOnlyOnTheWord(t *testing.T) {
 	l := line{{text: "a "}, {"RED", red}, {"", green}, {text: " b"}}
 	got := l.draw(0, true)

@@ -126,19 +126,17 @@ good answer.
 | `bad_document` | `bad_document` | the summary is not a `vigil.summary/v0`: not JSON, an unknown or repeated member, a missing list, an unknown colour or state, or a character refused below |
 | `signals_decode` | `signals_decode` (signals title) | the list is refused whole: an element is not a `vigil.signal/v0`, or there are more than 256 |
 
-**Refused characters.** A summary or signal list is refused whole when any of its
-strings holds:
+**Characters.** A summary or signal list is refused whole when any of its
+strings holds a control character or a line or paragraph separator. Everything
+shown comes from those strings, and this keeps a terminal escape sequence from
+reaching your screen. The last good answer stays.
 
-- a control character;
-- a format character (Unicode category Cf): zero-width spaces and joiners,
-  direction marks, overrides and isolates, the byte order mark, the soft hyphen;
-- a line or paragraph separator.
-
-Everything shown comes from those strings, and this keeps an escape sequence or
-reordered text from reaching your screen. The last good answer stays. Ordinary
-punctuation and letters outside ASCII are read as sent. An emoji made with a
-zero-width joiner counts, so one in a signal's note refuses the signal list
-until that signal expires.
+Format characters (Unicode category Cf: zero-width spaces and joiners,
+direction marks, overrides and isolates, the byte order mark, the soft hyphen)
+are not refused. On the screen and in `--once` each is written out as its code,
+for example `<U+202E>`, so none of them can hide or reorder what you read. An
+emoji made with joiners therefore shows its parts with `<U+200D>` between them.
+Ordinary punctuation and letters outside ASCII are shown as sent.
 
 ## In a Rex pane
 

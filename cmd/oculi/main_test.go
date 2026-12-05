@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"net/http"
@@ -336,6 +337,59 @@ func TestAMissingFileIsNamedByItsFlag(t *testing.T) {
 		res := command(t, setup{}, append(args, flag, "/no/such/"+token, "--once")...)
 		if res.code != 3 || res.stdout != "" || !strings.Contains(res.stderr, "cannot be opened") || !strings.Contains(res.stderr, flag+", default ") {
 			t.Errorf("%s: %d %q", flag, res.code, res.stderr)
+		}
+	}
+}
+
+// TestOnceWritesFormatCharactersOut: the frame an agent captures carries the
+// code of each one and not the character, and the exit code is the document's.
+func TestOnceWritesFormatCharactersOut(t *testing.T) {
+	rlo, zwsp, zwj := string(rune(0x202E)), string(rune(0x200B)), string(rune(0x200D))
+	var doc map[string]any
+	if err := json.Unmarshal(document(t, "simplex-green"), &doc); err != nil {
+		t.Fatal(err)
+	}
+	hosts, ok := doc["hosts"].([]any)
+	if !ok || len(hosts) == 0 {
+		t.Fatalf("hosts: %v", doc["hosts"])
+	}
+	host, ok := hosts[0].(map[string]any)
+	if !ok {
+		t.Fatalf("host: %v", hosts[0])
+	}
+	host["id"], host["reasons"] = "ed"+rlo+"ge", []any{"tcp" + zwsp + "ok"}
+	summaryBody, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ring, err := json.Marshal([]any{map[string]any{
+		"apiVersion": "vigil.signal/v0", "source": "deploy", "kind": "step", "severity": "info", "note": "by a" + zwj + "b",
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body := summaryBody
+		if r.URL.Path == "/v0/signals" {
+			body = ring
+		}
+		if _, err := w.Write(body); err != nil {
+			return
+		}
+	}))
+	t.Cleanup(srv.Close)
+	res := once(t, srv.URL)
+	if res.code != 0 || res.stderr != "" {
+		t.Fatalf("%d %q", res.code, res.stderr)
+	}
+	for _, want := range []string{"ed<U+202E>ge", "tcp<U+200B>ok", "by a<U+200D>b"} {
+		if !strings.Contains(res.stdout, want) {
+			t.Errorf("no %q in:\n%s", want, res.stdout)
+		}
+	}
+	for _, raw := range []string{rlo, zwsp, zwj} {
+		if strings.Contains(res.stdout, raw) {
+			t.Errorf("%+q reaches the output", raw)
 		}
 	}
 }

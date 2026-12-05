@@ -95,11 +95,10 @@ func oneCleanValue(body []byte) bool {
 	}
 }
 
-// unprintable is a control character, a format character or a line or
-// paragraph separator. Format characters draw nothing themselves and change
-// how the rest reads: zero-width marks, direction overrides and isolates, and
-// the byte order mark.
-func unprintable(r rune) bool { return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp) }
+// unprintable is a control character or a line or paragraph separator, which
+// could carry an escape sequence or break the layout. Format characters are
+// read: the screen writes them out where it shows them.
+func unprintable(r rune) bool { return unicode.In(r, unicode.Cc, unicode.Zl, unicode.Zp) }
 
 // sound holds the document to the schema where a wrong value would be shown as
 // an answer: the colours, the states, the lists that must be there, and a disk
