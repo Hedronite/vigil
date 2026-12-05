@@ -5,7 +5,26 @@
     "goos": "linux",
     "tags": []
   },
-  "judged_laws": 16,
+  "judged": [
+    "G-02",
+    "G-07",
+    "G-08",
+    "G-11",
+    "G-12",
+    "G-16",
+    "G-17",
+    "G-18",
+    "G-19",
+    "G-25",
+    "G-26",
+    "G-33",
+    "G-34",
+    "G-37",
+    "G-38",
+    "G-40",
+    "G-42"
+  ],
+  "judged_laws": 17,
   "ledger": {
     "functions": {
       "github.com/Hedronite/vigil/cmd/vigil.newRoot": 12,
@@ -71,6 +90,9 @@
       },
       "G-19": {
         "internal/httpx/httpx.go": 2
+      },
+      "G-42": {
+        "internal/server/server.go": 2
       }
     }
   },
@@ -116,6 +138,7 @@
     {"from": null, "key": "G-16:internal/server/signals_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 6},
     {"from": null, "key": "G-16:internal/server/testimony_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 2},
     {"from": null, "key": "G-17:internal/server/server.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 1},
-    {"from": null, "key": "G-19:internal/httpx/httpx.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 2}
+    {"from": null, "key": "G-19:internal/httpx/httpx.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 2},
+    {"from": null, "key": "G-42:internal/server/server.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "Re-pin Go-TOPS to the M6c kit", "to": 2}
   ]
 }
