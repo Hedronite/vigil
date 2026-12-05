@@ -68,12 +68,19 @@ func TestAMegabyteRowIsCutWithinItsBudget(t *testing.T) {
 // is written, so an escaped word keeps its column and never overruns.
 func TestWidthsCountTheCodeThatIsWritten(t *testing.T) {
 	zwj, tag := string(rune(0x200D)), string(rune(0xE0001))
+	// The byte order mark, and a soft hyphen: a code under 0x1000 still takes
+	// four digits.
+	bom, shy := string(rune(0xFEFF)), string(rune(0x00AD))
 	for in, want := range map[string]string{
 		"plain": "plain", "": "", zwj: "<U+200D>", zwj + "a": "<U+200D>a",
 		"a" + zwj + "b" + tag: "a<U+200D>b<U+E0001>",
+		bom + "a" + shy + "b": "<U+FEFF>a<U+00AD>b",
 	} {
 		if got := written(in); got != want || written(got) != got {
 			t.Errorf("written(%+q) = %q, want %q", in, got, want)
+		}
+		if got := text(in).draw(0, false); got != want {
+			t.Errorf("the screen line of %+q = %q, want %q", in, got, want)
 		}
 	}
 	row := join(pad("a"+zwj, 12, plain), text("next"+zwj+" word"))
