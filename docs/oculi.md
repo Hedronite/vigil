@@ -7,7 +7,9 @@ data and the live signals, redrawn as they change.
 It reads two routes, `GET /v0/summary` and `GET /v0/signals`, with the read
 token. It posts nothing, acknowledges nothing and writes no file.
 
-No release carries `oculi` yet. Build it from this repository with
+`oculi` ships with the next tagged release, as
+`oculi_<version>_<os>_<arch>.tar.gz` beside the `vigil` archives and in the same
+`SHA256SUMS`. Until then, build it from this repository with
 `go build ./cmd/oculi`.
 
 ## Usage
@@ -22,7 +24,7 @@ oculi version     print the version, the commit and the Go runtime
 | --- | --- |
 | `--url-file PATH` | the base URL; default `~/.config/vigil/url` |
 | `--token-file PATH` | the read token; default `~/.config/vigil/read.token` |
-| `--interval D` | the time between fetches, for example `45s`; default `30s`, at least `10s` |
+| `--interval D` | the time between fetches, for example `45s`; default `30s`, from `10s` to `10m` |
 | `--once` | fetch once, print, exit |
 
 ## The two files
@@ -31,12 +33,16 @@ Each must be a regular file (not a symlink), owned by you, of mode exactly
 `0600`, and hold one line of printable ASCII without spaces. One newline at the
 end is trimmed. `oculi` takes the token from the file only: never from a flag
 or an environment variable. A refused file is named in the error and its
-content never is.
+content never is. When a file cannot be opened at all, the error names its flag
+and default location and not the path you typed, which may have been the token.
 
 ```console
 $ umask 077
 $ printf '%s\n' http://vigil.example.invalid:7777 > ~/.config/vigil/url
 ```
+
+The token goes with every request. Use a plain `http://` URL only over loopback
+or an encrypted network; anywhere else it can be read on the way.
 
 ## Keys
 
@@ -54,6 +60,9 @@ $ printf '%s\n' http://vigil.example.invalid:7777 > ~/.config/vigil/url
   `STALE`.
 - The second line gives the summary's own time and the time and age of the last
   good fetch.
+- A row's `age` counts from now: how old it was when the summary was built,
+  plus how long the summary has been on screen. A time later than the summary's
+  own reads `clock skew`.
 - A failed fetch keeps the last good answer on screen and adds a line saying
   why (below).
 - Once the last good answer is older than twice the interval, a `STALE` banner
@@ -114,14 +123,20 @@ good answer.
 | `redirect_refused` | `redirect_refused 302` (the status) | the server answered with a redirect |
 | `http_status` | `http_status 401` (the status) | any other answer outside 2xx; 401 means the token was refused |
 | `schema_major` | `schema_major` | the summary has another `apiVersion` |
-| `bad_document` | `bad_document` | the summary is not a `vigil.summary/v0`: not JSON, an unknown or repeated member, a missing list, an unknown colour or state, or a control character |
+| `bad_document` | `bad_document` | the summary is not a `vigil.summary/v0`: not JSON, an unknown or repeated member, a missing list, an unknown colour or state, or a character refused below |
 | `signals_decode` | `signals_decode` (signals title) | the list is refused whole: an element is not a `vigil.signal/v0`, or there are more than 256 |
 
-**Control characters.** A summary or signal list holding a control character or
-a line or paragraph separator in any string is refused whole. Everything shown
-comes from those strings, and this keeps a terminal escape sequence from
-reaching your screen. The last good answer stays. Ordinary punctuation and
-letters outside ASCII are not control characters and are read as sent.
+**Characters.** A summary or signal list is refused whole when any of its
+strings holds a control character or a line or paragraph separator. Everything
+shown comes from those strings, and this keeps a terminal escape sequence from
+reaching your screen. The last good answer stays.
+
+Format characters (Unicode category Cf: zero-width spaces and joiners,
+direction marks, overrides and isolates, the byte order mark, the soft hyphen)
+are not refused. On the screen and in `--once` each is written out as its code,
+for example `<U+202E>`, so none of them can hide or reorder what you read. An
+emoji made with joiners therefore shows its parts with `<U+200D>` between them.
+Ordinary punctuation and letters outside ASCII are shown as sent.
 
 ## In a Rex pane
 

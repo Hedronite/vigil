@@ -52,13 +52,14 @@ func panels(snap feed.Snapshot) []panel {
 	if doc == nil {
 		doc = &feed.Document{}
 	}
-	out := []panel{verdictPanel(doc)}
+	held := snap.Summary.Age
+	out := []panel{verdictPanel(doc, held)}
 	if a := doc.Augur; a != nil && len(a.Alerts)+a.Omitted > 0 {
 		out = append(out, alertPanel(a))
 	}
-	out = append(out, hostPanel(doc), sourcePanel(doc))
+	out = append(out, hostPanel(doc), sourcePanel(doc, held))
 	if doc.Cubit != nil {
-		out = append(out, cubitPanel(doc))
+		out = append(out, cubitPanel(doc, held))
 	}
 	out = append(out, signalPanel(snap.Signals))
 	if snap.Summary.Value == nil {
@@ -69,7 +70,17 @@ func panels(snap feed.Snapshot) []panel {
 	return out
 }
 
-func verdictPanel(doc *feed.Document) panel {
+// ageColumn is a row's age, in the colour of a warning when it has none to
+// give because the clocks disagree.
+func ageColumn(said string) line {
+	t := plain
+	if said == skewed {
+		t = yellow
+	}
+	return pad(said, 12, t)
+}
+
+func verdictPanel(doc *feed.Document, held time.Duration) panel {
 	p := panel{title: "VERDICTS", empty: "none"}
 	for _, v := range doc.Verdicts {
 		severity := "-"
@@ -78,7 +89,7 @@ func verdictPanel(doc *feed.Document) panel {
 		}
 		p.rows = append(p.rows, join(
 			pad(v.Source, 9, plain), pad(v.State, 12, stateTone(v.State)), pad(severity, 7, severityTone(severity)),
-			pad("age "+age(doc.GeneratedAt, v.ObservedAt), 11, plain), text(strings.Join(v.Reasons, " "))))
+			ageColumn(age(doc.GeneratedAt, v.ObservedAt, held)), text(strings.Join(v.Reasons, " "))))
 	}
 	return p
 }
@@ -126,7 +137,7 @@ func attention(state string) int {
 	return slices.Index([]string{reasons.StateUnavailable, reasons.StateStale, reasons.StateOK}, state)
 }
 
-func sourcePanel(doc *feed.Document) panel {
+func sourcePanel(doc *feed.Document, held time.Duration) panel {
 	p := panel{title: "SOURCES", empty: "none reported"}
 	rows := slices.Clone(doc.Sources)
 	slices.SortStableFunc(rows, func(a, b summary.Source) int { return cmp.Compare(attention(a.State), attention(b.State)) })
@@ -141,7 +152,7 @@ func sourcePanel(doc *feed.Document) panel {
 		}
 		p.rows = append(p.rows, join(
 			pad(name, 20, plain), pad(s.Kind, 9, plain), pad(s.State, 12, stateTone(s.State)),
-			pad("age "+age(doc.GeneratedAt, s.ObservedAt), 11, plain), text(detail)))
+			ageColumn(age(doc.GeneratedAt, s.ObservedAt, held)), text(detail)))
 	}
 	return p
 }
@@ -165,12 +176,12 @@ type disk struct {
 	line line
 }
 
-func cubitPanel(doc *feed.Document) panel {
+func cubitPanel(doc *feed.Document, held time.Duration) panel {
 	p := panel{title: "CUBIT DISK", note: "never colours overall", empty: "no hosts"}
 	stale := staleHosts(doc)
 	var rows []disk
 	for _, h := range doc.Cubit.Hosts {
-		rows = append(rows, diskRows(h, slices.Contains(stale, h.Host), age(doc.GeneratedAt, published(h.GeneratedAt)))...)
+		rows = append(rows, diskRows(h, slices.Contains(stale, h.Host), age(doc.GeneratedAt, published(h.GeneratedAt), held))...)
 	}
 	slices.SortStableFunc(rows, func(a, b disk) int { return cmp.Compare(a.rank, b.rank) })
 	for _, r := range rows {
@@ -188,13 +199,13 @@ func published(s string) *string {
 
 // diskRows is one line for each root of a host, or one saying it was not
 // observed.
-func diskRows(h cubitdoc.Host, stale bool, old string) []disk {
+func diskRows(h cubitdoc.Host, stale bool, aged string) []disk {
 	row := func(rank int, root, bytes, status string) disk {
 		t := plain
 		if rank == 0 {
 			t = yellow
 		}
-		return disk{rank, join(pad(h.Host, 14, plain), pad(root, 16, plain), pad(bytes, 11, plain), pad("age "+old, 11, plain), line{{status, t}})}
+		return disk{rank, join(pad(h.Host, 14, plain), pad(root, 16, plain), pad(bytes, 11, plain), ageColumn(aged), line{{status, t}})}
 	}
 	if !h.Observed {
 		return []disk{row(0, "-", "-", "not observed")}

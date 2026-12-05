@@ -38,7 +38,7 @@ const usageText = `Usage:
 Flags:
   --url-file PATH     the base URL (default ~/.config/vigil/url)
   --token-file PATH   the read token (default ~/.config/vigil/read.token)
-  --interval D        time between fetches, at least 10s (default 30s)
+  --interval D        time between fetches, 10s to 10m (default 30s)
   --once              fetch once, print, exit
 `
 
@@ -94,7 +94,7 @@ func run(ctx context.Context, args []string, h host) (code int) {
 	case err != nil:
 		return h.fail(exitcode.Usage, err.Error())
 	}
-	// An interval under the floor and a refused file are both usage errors: no
+	// An interval out of range and a refused file are both usage errors: no
 	// failure exits with a verdict's code.
 	source, err := feed.Open(opts)
 	if err != nil {

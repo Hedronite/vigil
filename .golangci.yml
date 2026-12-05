@@ -32,17 +32,47 @@ linters:
           deny:
             - pkg: net/http
               desc: All HTTP goes through internal/httpx (GET only, no redirects, no proxy, capped, bounded).
-        # The terminal libraries belong to oculi's screen and command alone, so
-        # the vigil binary links none of them. Tests are held to it too.
+        # Every module oculi links and vigil does not belongs to oculi's screen
+        # and command alone. A test in cmd/oculi derives that set and holds this
+        # list to it. Tests are held to the rule too. The exempt paths start at
+        # the directory of this file, so a deeper directory of the same name is
+        # not exempt.
         terminal:
           files:
-            - "!**/cmd/oculi/**"
-            - "!**/internal/oculi/ui/**"
+            - "!${config-path}/cmd/oculi/**"
+            - "!${config-path}/internal/oculi/ui/**"
           deny:
             - pkg: charm.land/
-              desc: Terminal libraries are for cmd/oculi and internal/oculi/ui only.
+              desc: &terminal Terminal libraries are for cmd/oculi and internal/oculi/ui only.
             - pkg: github.com/charmbracelet/
-              desc: Terminal libraries are for cmd/oculi and internal/oculi/ui only.
+              desc: *terminal
+            - pkg: github.com/clipperhouse/displaywidth
+              desc: *terminal
+            - pkg: github.com/clipperhouse/uax29/
+              desc: *terminal
+            - pkg: github.com/lucasb-eyer/go-colorful
+              desc: *terminal
+            - pkg: github.com/mattn/go-runewidth
+              desc: *terminal
+            - pkg: github.com/muesli/cancelreader
+              desc: *terminal
+            - pkg: github.com/rivo/uniseg
+              desc: *terminal
+            - pkg: github.com/xo/terminfo
+              desc: *terminal
+            - pkg: golang.org/x/sync
+              desc: *terminal
+            - pkg: golang.org/x/sys
+              desc: *terminal
+        # The screen is oculi's own. Anything else that imported it would link
+        # the terminal libraries behind it.
+        screen:
+          files:
+            - "!${config-path}/cmd/oculi/**"
+            - "!${config-path}/internal/oculi/**"
+          deny:
+            - pkg: github.com/Hedronite/vigil/internal/oculi/ui
+              desc: The screen is imported by cmd/oculi and internal/oculi only.
 
 formatters:
   enable:

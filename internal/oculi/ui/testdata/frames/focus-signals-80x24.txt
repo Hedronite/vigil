@@ -1,15 +1,15 @@
 OCULI  overall: RED   vantage lab: ok
 generated 2026-01-15T12:00:00Z   fetched 12:00:01Z, 5s ago
   VERDICTS (2)  showing 1 of 2
-    simplex  ok          RED    age 15s    tcp_connect_refused
+    simplex  ok          RED    age 20s     tcp_connect_refused
   ALERTS (4)  showing 1 of 4  [3 more not carried]
     RED    lab       InstanceDown            since 11:40:00Z
   HOSTS (3)  showing 1 of 3
     lab           RED    tcp_connect_refused
   SOURCES (4)  showing 1 of 4
-    simplex             simplex  ok          age 15s
+    simplex             simplex  ok          age 20s
   CUBIT DISK (4)  showing 1 of 4  [never colours overall]
-    edge          work            45.0 GiB   age 4m0s   ok
+    edge          work            45.0 GiB   age 4m5s    ok
 > SIGNALS (256)  showing 10 of 256
     11:04:16Z info   deploy      step              entry 0
     11:04:15Z info   deploy      step              entry 1

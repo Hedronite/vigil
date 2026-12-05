@@ -20,7 +20,6 @@ package httpx
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -297,7 +296,9 @@ func (c *Client) request(ctx context.Context, req Request) (*http.Request, error
 	u.RawQuery = req.Query.Encode()
 	hr, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), http.NoBody)
 	if err != nil {
-		return nil, fmt.Errorf("build the request: %w", err)
+		// Get answers invalid_path and keeps nothing of this error, which
+		// carries the URL.
+		return nil, err
 	}
 	hr.Header.Set("Accept", "application/json")
 	hr.Header.Set("User-Agent", "vigil")

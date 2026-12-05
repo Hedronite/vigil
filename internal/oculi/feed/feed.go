@@ -18,6 +18,9 @@ const (
 	// Floor is the shortest interval, and the shortest time between the start
 	// of one fetch and a refresh.
 	Floor = 10 * time.Second
+	// Ceiling is the longest interval. An answer is current for twice the
+	// interval, so a long one would pass old data off as current.
+	Ceiling = 10 * time.Minute
 )
 
 // The two routes the feed reads. It reads no other and writes none.
@@ -26,8 +29,8 @@ const (
 	signalsPath = "/v0/signals"
 )
 
-// ErrInterval refuses an interval under the floor.
-var ErrInterval = errors.New("the interval is under the 10s floor")
+// ErrInterval refuses an interval under the floor or over the ceiling.
+var ErrInterval = errors.New("the interval is not between 10s and 10m")
 
 // The reasons the feed adds to the ones in internal/reasons.
 const (
@@ -60,7 +63,7 @@ type Options struct {
 	// URLFile and TokenFile name the base URL and the read token. DefaultFiles
 	// gives the usual ones. The token comes from nowhere else.
 	URLFile, TokenFile string
-	// Interval is the time between polls, at least Floor.
+	// Interval is the time between polls, from Floor to Ceiling.
 	Interval time.Duration
 	// Timeout bounds one request; zero keeps the httpx default.
 	Timeout time.Duration
@@ -143,20 +146,20 @@ type Feed struct {
 // Open checks the interval, reads the two files and builds the feed. It makes
 // no request.
 func Open(opts Options) (*Feed, error) {
-	if opts.Interval < Floor {
+	if opts.Interval < Floor || opts.Interval > Ceiling {
 		return nil, ErrInterval
 	}
-	base, err := readLine("url file", opts.URLFile)
+	base, err := readLine(urlFileName, opts.URLFile)
 	if err != nil {
 		return nil, err
 	}
-	token, err := readLine("token file", opts.TokenFile)
+	token, err := readLine(tokenFileName, opts.TokenFile)
 	if err != nil {
 		return nil, err
 	}
 	client, err := httpx.New(httpx.Config{Base: base, Timeout: opts.Timeout})
 	if err != nil {
-		return nil, &FileError{What: "url file", Path: opts.URLFile, Err: ErrURL}
+		return nil, &FileError{What: urlFileName, Path: opts.URLFile, Err: ErrURL}
 	}
 	now := opts.Now
 	if now == nil {

@@ -3,6 +3,7 @@ package feed
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -10,16 +11,17 @@ import (
 	"time"
 )
 
-func TestTheIntervalHasAFloor(t *testing.T) {
-	if DefaultInterval != 30*time.Second || Floor != 10*time.Second {
-		t.Fatalf("default %v, floor %v", DefaultInterval, Floor)
+func TestTheIntervalHasAFloorAndACeiling(t *testing.T) {
+	if DefaultInterval != 30*time.Second || Floor != 10*time.Second || Ceiling != 10*time.Minute {
+		t.Fatalf("default %v, floor %v, ceiling %v", DefaultInterval, Floor, Ceiling)
 	}
 	for _, tc := range []struct {
 		interval time.Duration
 		ok       bool
 	}{
 		{-time.Second, false}, {0, false}, {Floor - time.Nanosecond, false},
-		{Floor, true}, {time.Hour, true},
+		{Floor, true}, {time.Minute, true}, {Ceiling, true},
+		{Ceiling + time.Nanosecond, false}, {time.Hour, false}, {math.MaxInt64, false},
 	} {
 		opts := options(t, "http://127.0.0.1:1", newClock())
 		opts.Interval = tc.interval
@@ -206,7 +208,7 @@ func release(t *testing.T, guard context.Context, ch chan<- struct{}) {
 // TestStaleAtTwiceTheInterval: a success is current until it is older than
 // twice the interval, for each part by its own time.
 func TestStaleAtTwiceTheInterval(t *testing.T) {
-	for _, interval := range []time.Duration{Floor, DefaultInterval} {
+	for _, interval := range []time.Duration{Floor, DefaultInterval, Ceiling} {
 		s, clk := newStub(t), newClock()
 		opts := options(t, s.srv.URL, clk)
 		opts.Interval = interval
