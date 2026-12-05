@@ -35,7 +35,7 @@ content never is.
 
 ```console
 $ umask 077
-$ printf '%s\n' http://127.0.0.1:7777 > ~/.config/vigil/url
+$ printf '%s\n' http://vigil.example.invalid:7777 > ~/.config/vigil/url
 ```
 
 ## Keys
@@ -120,7 +120,8 @@ good answer.
 **Control characters.** A summary or signal list holding a control character or
 a line or paragraph separator in any string is refused whole. Everything shown
 comes from those strings, and this keeps a terminal escape sequence from
-reaching your screen. The last good answer stays.
+reaching your screen. The last good answer stays. Ordinary punctuation and
+letters outside ASCII are not control characters and are read as sent.
 
 ## In a Rex pane
 

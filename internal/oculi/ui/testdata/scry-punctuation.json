@@ -1,0 +1,186 @@
+{
+  "apiVersion": "vigil.summary/v0",
+  "generated_at": "2026-01-15T12:00:00Z",
+  "overall": "GREEN",
+  "verdicts": [
+    {
+      "source": "simplex",
+      "state": "ok",
+      "severity": "GREEN",
+      "reasons": [],
+      "observed_at": "2026-01-15T11:59:45Z"
+    },
+    {
+      "source": "augur",
+      "state": "ok",
+      "severity": "GREEN",
+      "reasons": [
+        "watchdog_only"
+      ],
+      "observed_at": "2026-01-15T11:59:30Z"
+    }
+  ],
+  "vantage": {
+    "id": "lab",
+    "status": "ok"
+  },
+  "hosts": [
+    {
+      "id": "core",
+      "severity": "GREEN",
+      "reasons": [
+        "tcp_connect_ok"
+      ],
+      "source": "simplex"
+    },
+    {
+      "id": "edge",
+      "severity": "GREEN",
+      "reasons": [
+        "tcp_connect_ok"
+      ],
+      "source": "simplex"
+    },
+    {
+      "id": "lab",
+      "severity": "GREEN",
+      "reasons": [
+        "tcp_connect_ok"
+      ],
+      "source": "simplex"
+    }
+  ],
+  "sources": [
+    {
+      "id": "simplex",
+      "kind": "simplex",
+      "state": "ok",
+      "observed_at": "2026-01-15T11:59:45Z",
+      "last_ok": "2026-01-15T11:59:45Z"
+    },
+    {
+      "id": "augur",
+      "kind": "augur",
+      "state": "ok",
+      "observed_at": "2026-01-15T11:59:30Z",
+      "last_ok": "2026-01-15T11:59:30Z"
+    },
+    {
+      "id": "cubit",
+      "kind": "cubit",
+      "state": "ok",
+      "observed_at": "2026-01-15T11:56:00Z",
+      "last_ok": "2026-01-15T11:56:00Z",
+      "host": "edge"
+    },
+    {
+      "id": "cubit",
+      "kind": "cubit",
+      "state": "ok",
+      "observed_at": "2026-01-15T11:55:00Z",
+      "last_ok": "2026-01-15T11:55:00Z",
+      "host": "lab"
+    },
+    {
+      "id": "scry",
+      "kind": "scry",
+      "state": "ok",
+      "observed_at": "2026-01-15T11:57:00Z",
+      "last_ok": "2026-01-15T11:57:00Z"
+    }
+  ],
+  "augur": {
+    "apiVersion": "augur.vigil-block/v0",
+    "generated_at": "2026-01-15T11:59:00Z",
+    "policy_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+    "watchdog": {
+      "seen": true,
+      "last_seen": "2026-01-15T11:58:00Z"
+    },
+    "alertmanager_last_ok": "2026-01-15T11:59:00Z",
+    "counts": {
+      "total": 0,
+      "raising": {
+        "RED": 0,
+        "YELLOW": 0
+      },
+      "expected": 0,
+      "suppressed": 0
+    },
+    "alerts": [],
+    "omitted": 0
+  },
+  "cubit": {
+    "hosts": [
+      {
+        "host": "edge",
+        "observed": true,
+        "generated_at": "2026-01-15T11:56:00Z",
+        "disk": {
+          "roots": [
+            {
+              "alias": "work",
+              "mode": "workspace-root",
+              "bytes": 48318382080,
+              "success": true,
+              "partial": false,
+              "top": [],
+              "caches": []
+            },
+            {
+              "alias": "home",
+              "mode": "cargo-home",
+              "bytes": 1610612736,
+              "success": true,
+              "partial": false,
+              "top": [],
+              "caches": []
+            }
+          ]
+        }
+      },
+      {
+        "host": "lab",
+        "observed": true,
+        "generated_at": "2026-01-15T11:55:00Z",
+        "disk": {
+          "roots": [
+            {
+              "alias": "work",
+              "mode": "workspace-root",
+              "bytes": 7516192768,
+              "success": true,
+              "partial": false,
+              "top": [],
+              "caches": []
+            },
+            {
+              "alias": "cache",
+              "mode": "sccache",
+              "bytes": 536870912,
+              "success": true,
+              "partial": false,
+              "top": [],
+              "caches": []
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "scry": {
+    "observed": true,
+    "generated_at": "2026-01-15T11:57:00Z",
+    "cluster_alias": "lab",
+    "severity": "YELLOW",
+    "reasons": [
+      "readyz: etcd not ready (1/3 members); see the node's log - retrying, 50% done?"
+    ],
+    "counts": {
+      "nodes_total": 3,
+      "nodes_ready": 2,
+      "readyz_pass": 0,
+      "readyz_fail": 1
+    }
+  }
+}

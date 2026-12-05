@@ -160,6 +160,7 @@ func states(t *testing.T) map[string]func(t *testing.T) rig {
 		"augur-stale":       of("augur-stale", "four"),
 		"declaration-drift": of("drift", "four"),
 		"empty-ring":        of("green", "empty"),
+		"scry-punctuation":  of("scry-punctuation", "four"),
 		"fetch-error":       lost(25 * time.Second),
 		"stale":             lost(56 * time.Second),
 		"never-fetched": func(t *testing.T) rig {
@@ -348,12 +349,31 @@ func TestTheFixturesAreValidSummaries(t *testing.T) {
 		t.Fatalf("fixtures: %v %v", paths, err)
 	}
 	for _, path := range paths {
-		var doc any
+		var doc map[string]any
 		if err := json.Unmarshal(file(t, path), &doc); err != nil {
 			t.Fatal(err)
+		}
+		// One fixture's Scry reason is wider than today's reason pattern, on
+		// purpose. With a plain code in its place it is a valid summary.
+		if filepath.Base(path) == "scry-punctuation.json" {
+			scry, ok := doc["scry"].(map[string]any)
+			if !ok || schema.Validate(doc) == nil {
+				t.Fatalf("%s: no free-text reason to stand in for", path)
+			}
+			scry["reasons"] = []any{"readyz_failed"}
 		}
 		if err := schema.Validate(doc); err != nil {
 			t.Errorf("%s: %v", path, err)
 		}
+	}
+}
+
+// TestOrdinaryPunctuationIsNotRefused: only control characters and line
+// separators refuse a document, so a reason written as a sentence is read.
+func TestOrdinaryPunctuationIsNotRefused(t *testing.T) {
+	snap := fetched(t, "scry-punctuation", ringOf(t, "empty")).feed.Snapshot()
+	const want = "readyz: etcd not ready (1/3 members); see the node's log - retrying, 50% done?"
+	if got := snap.Summary.Value.Scry.Reasons; len(got) != 1 || got[0] != want {
+		t.Errorf("reasons = %q", got)
 	}
 }
