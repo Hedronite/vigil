@@ -143,19 +143,29 @@ jobs:
           diff -u dist/SHA256SUMS "$RUNNER_TEMP/second/dist/SHA256SUMS"
           cat dist/SHA256SUMS
 
-      - name: The binary reports its tag and commit and carries no build path
+      - name: The binaries report their tag and commit and carry no build path
         shell: bash
         run: |
           set -euo pipefail
-          out="$(dist/vigil_0.0.0-ci_linux_amd64 version)"
-          echo "$out"
-          [[ "$out" == "vigil v0.0.0-ci (commit $(git rev-parse HEAD | cut -c1-12), $(awk '$1=="toolchain"{print $2}' go.mod))" ]]
-          for bin in dist/vigil_0.0.0-ci_linux_amd64 dist/vigil_0.0.0-ci_linux_arm64 dist/vigil_0.0.0-ci_darwin_arm64; do
-            for path in "$PWD" "$HOME" "$RUNNER_TEMP"; do
-              if grep -a -q -F "$path" "$bin"; then
-                echo "$bin carries a build path" >&2
-                exit 1
-              fi
+          commit="$(git rev-parse HEAD | cut -c1-12)"
+          toolchain="$(awk '$1=="toolchain"{print $2}' go.mod)"
+          # Six binaries and their six archives, all in the one sums file.
+          test "$(wc -l < dist/SHA256SUMS)" -eq 12
+          for name in vigil oculi; do
+            out="$(dist/${name}_0.0.0-ci_linux_amd64 version)"
+            echo "$out"
+            [[ "$out" == "${name} v0.0.0-ci (commit ${commit}, ${toolchain})" ]]
+            for target in linux_amd64 linux_arm64 darwin_arm64; do
+              bin="dist/${name}_0.0.0-ci_${target}"
+              # A missing file would make the search below find nothing.
+              test -f "$bin"
+              test -f "$bin.tar.gz"
+              for path in "$PWD" "$HOME" "$RUNNER_TEMP"; do
+                if grep -a -q -F "$path" "$bin"; then
+                  echo "$bin carries a build path" >&2
+                  exit 1
+                fi
+              done
             done
           done
 

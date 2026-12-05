@@ -201,6 +201,15 @@ func TestReproducibleBuildsTheCommitUnderReview(t *testing.T) {
 	if strings.Count(script, "bash hack/release.sh") != 2 {
 		t.Error("the job does not build twice")
 	}
+	// Both commands, on every target, are reported, present and searched.
+	for _, want := range []string{
+		`-eq 12`, "for name in vigil oculi; do", "for target in linux_amd64 linux_arm64 darwin_arm64; do",
+		`"${name} v0.0.0-ci (commit ${commit}, ${toolchain})"`, `test -f "$bin"`, `grep -a -q -F "$path" "$bin"`,
+	} {
+		if !strings.Contains(script, want) {
+			t.Errorf("the job does not check %q", want)
+		}
+	}
 }
 
 // TestTheReleaseBuildFlags: the flags and targets are the ones the pack names,
@@ -209,8 +218,9 @@ func TestTheReleaseBuildFlags(t *testing.T) {
 	script := read(t, "hack", "release.sh")
 	for _, want := range []string{
 		`-ldflags="-s -w -buildid= -X main.version=${tag}"`, "-trimpath", "CGO_ENABLED=0",
-		`targets=("linux/amd64" "linux/arm64" "darwin/arm64")`, `name="vigil_${ver}_${os}_${arch}"`,
-		`"vigil=dist/${name}" "LICENSE=LICENSE" "README.md=README.md"`,
+		`targets=("linux/amd64" "linux/arm64" "darwin/arm64")`, `commands=("vigil" "oculi")`,
+		`name="${cmd}_${ver}_${os}_${arch}"`, `-o "dist/${name}" "./cmd/${cmd}"`,
+		`"${cmd}=dist/${name}" "LICENSE=LICENSE" "README.md=README.md"`,
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("release.sh lacks %q", want)

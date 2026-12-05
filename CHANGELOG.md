@@ -19,6 +19,9 @@ All notable changes to Vigil are recorded here. Vigil follows
   release carries it yet.
 - The internal HTTP client can send a bearer token, in the `Authorization`
   header only. The requests of the existing commands are unchanged.
+- `hack/release.sh` also builds `oculi` for `linux/amd64`, `linux/arm64` and
+  `darwin/arm64`, as `oculi_<version>_<os>_<arch>.tar.gz` listed in the same
+  `SHA256SUMS`. The `vigil` archives are built as before.
 
 ### Changed
 
