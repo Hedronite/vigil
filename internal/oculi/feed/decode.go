@@ -77,8 +77,8 @@ func strict(body []byte, out any) error {
 }
 
 // oneCleanValue wants exactly one JSON value, no repeated member name, and no
-// string that holds a control character or a line separator: every string here
-// can reach a terminal.
+// string that holds a character unprintable refuses: every string here can
+// reach a terminal.
 func oneCleanValue(body []byte) bool {
 	if jsonbound.Check(body) != nil {
 		return false
@@ -95,7 +95,11 @@ func oneCleanValue(body []byte) bool {
 	}
 }
 
-func unprintable(r rune) bool { return unicode.IsControl(r) || r == ' ' || r == ' ' }
+// unprintable is a control character, a format character or a line or
+// paragraph separator. Format characters draw nothing themselves and change
+// how the rest reads: zero-width marks, direction overrides and isolates, and
+// the byte order mark.
+func unprintable(r rune) bool { return unicode.In(r, unicode.Cc, unicode.Cf, unicode.Zl, unicode.Zp) }
 
 // sound holds the document to the schema where a wrong value would be shown as
 // an answer: the colours, the states, the lists that must be there, and a disk

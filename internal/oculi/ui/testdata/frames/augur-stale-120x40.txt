@@ -2,8 +2,8 @@ OCULI  overall: YELLOW   vantage lab: ok
 generated 2026-01-15T12:00:00Z   fetched 12:00:01Z, 5s ago
 
 > VERDICTS (2)
-    simplex  ok          GREEN  age 15s
-    augur    stale       GREEN  age 40m0s  watchdog_only source_stale
+    simplex  ok          GREEN  age 20s
+    augur    stale       GREEN  age 40m5s   watchdog_only source_stale
 
   HOSTS (3)
     core          GREEN  tcp_connect_ok
@@ -11,16 +11,16 @@ generated 2026-01-15T12:00:00Z   fetched 12:00:01Z, 5s ago
     lab           GREEN  tcp_connect_ok
 
   SOURCES (4)
-    augur               augur    stale       age 40m0s  source_stale
-    simplex             simplex  ok          age 15s
-    cubit/edge          cubit    ok          age 4m0s
-    cubit/lab           cubit    ok          age 5m0s
+    augur               augur    stale       age 40m5s   source_stale
+    simplex             simplex  ok          age 20s
+    cubit/edge          cubit    ok          age 4m5s
+    cubit/lab           cubit    ok          age 5m5s
 
   CUBIT DISK (4)  [never colours overall]
-    edge          work            45.0 GiB   age 4m0s   ok
-    edge          home            1.5 GiB    age 4m0s   ok
-    lab           work            7.0 GiB    age 5m0s   ok
-    lab           cache           512.0 MiB  age 5m0s   ok
+    edge          work            45.0 GiB   age 4m5s    ok
+    edge          home            1.5 GiB    age 4m5s    ok
+    lab           work            7.0 GiB    age 5m5s    ok
+    lab           cache           512.0 MiB  age 5m5s    ok
 
   SIGNALS (4)
     11:59:30Z notice deploy      deploy_rollback   rolling back

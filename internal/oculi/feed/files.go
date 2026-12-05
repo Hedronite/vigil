@@ -24,22 +24,34 @@ var (
 	ErrURL        = errors.New("does not hold a usable http or https base URL")
 )
 
-// FileError refuses the url file or the token file. It names which and where,
+// The two files, as an error names them.
+const (
+	urlFileName   = "url file"
+	tokenFileName = "token file"
+)
+
+// whereFrom is how each file is chosen: by its flag, or the usual place.
+var whereFrom = map[string]string{
+	urlFileName:   "--url-file, default ~/.config/vigil/url",
+	tokenFileName: "--token-file, default ~/.config/vigil/read.token",
+}
+
+// FileError refuses the url file or the token file. It names which and why,
 // and never what the file holds.
 type FileError struct {
 	// What is "url file" or "token file".
 	What string
-	// Path is the path as given.
+	// Path is the file that was refused. It is empty when nothing could be
+	// opened: what was typed there may be the token itself.
 	Path string
 	// Err is why.
 	Err error
 }
 
-// Error implements error. A path with no separator is left out: it may be a
-// token typed where the path of its file belongs.
+// Error implements error.
 func (e *FileError) Error() string {
-	if !strings.ContainsRune(e.Path, filepath.Separator) {
-		return e.What + ": " + e.Err.Error()
+	if e.Path == "" {
+		return e.What + " cannot be opened: " + e.Err.Error() + " (" + whereFrom[e.What] + ")"
 	}
 	return e.What + " " + e.Path + ": " + e.Err.Error()
 }
@@ -60,21 +72,22 @@ func DefaultFiles() (urlFile, tokenFile string, err error) {
 // readLine reads the one line a file holds. The file is opened once, without
 // following a symlink, and checked and read through that descriptor.
 func readLine(what, path string) (string, error) {
-	line, err := lineOf(path)
+	f, err := openNoFollow(path)
+	switch {
+	case isSymlink(err):
+		return "", &FileError{What: what, Path: path, Err: ErrSymlink}
+	case err != nil:
+		return "", &FileError{What: what, Err: bare(err)}
+	}
+	line, err := lineOf(f)
 	if err != nil {
 		return "", &FileError{What: what, Path: path, Err: err}
 	}
 	return line, nil
 }
 
-func lineOf(path string) (line string, err error) {
-	f, err := openNoFollow(path)
-	if isSymlink(err) {
-		return "", ErrSymlink
-	}
-	if err != nil {
-		return "", bare(err)
-	}
+// lineOf checks and reads an open file, and closes it.
+func lineOf(f *os.File) (line string, err error) {
 	defer func() {
 		if closeErr := f.Close(); closeErr != nil {
 			line, err = "", bare(closeErr)
@@ -90,8 +103,8 @@ func lineOf(path string) (line string, err error) {
 	return oneLine(f)
 }
 
-// bare drops the path from a file system error, which FileError decides
-// whether to show.
+// bare drops the path from a file system error: FileError says what may be
+// shown.
 func bare(err error) error {
 	var pe *fs.PathError
 	if errors.As(err, &pe) {

@@ -254,7 +254,7 @@ func TestWhatTheSchemaRefusesAndTheScreenWouldReadAsAnAnswer(t *testing.T) {
 // TestControlCharactersNeverReachTheScreen: no string the feed holds can carry
 // a terminal sequence.
 func TestControlCharactersNeverReachTheScreen(t *testing.T) {
-	for _, bad := range []string{"\x1b[2J", "a\x07", "a\nb", "a\u007f", "a\u0085", "a\u009b", "a ", "a "} {
+	for _, bad := range []string{"\x1b[2J", "a\x07", "a\nb", "a\u007f", "a\u0085", "a\u009b", "a" + string(rune(0x2028)), "a" + string(rune(0x2029))} {
 		if failure := edit(t, func(d map[string]any) { first(t, d, "hosts")["id"] = bad }); failure == nil || failure.Reason != BadDocument {
 			t.Errorf("summary %q: %v", bad, failure)
 		}
@@ -265,6 +265,95 @@ func TestControlCharactersNeverReachTheScreen(t *testing.T) {
 	}
 	if failure := edit(t, func(d map[string]any) { first(t, d, "hosts")["id"] = "café ~" }); failure != nil {
 		t.Errorf("printable text refused: %v", failure)
+	}
+}
+
+// eachString calls visit for every string value under v, with a way to put
+// another in its place.
+func eachString(v any, visit func(old string, set func(string))) {
+	switch x := v.(type) {
+	case map[string]any:
+		for _, name := range slices.Sorted(maps.Keys(x)) {
+			if old, ok := x[name].(string); ok {
+				visit(old, func(s string) { x[name] = s })
+				continue
+			}
+			eachString(x[name], visit)
+		}
+	case []any:
+		for i, item := range x {
+			if old, ok := item.(string); ok {
+				visit(old, func(s string) { x[i] = s })
+				continue
+			}
+			eachString(item, visit)
+		}
+	}
+}
+
+// formats are every character of the three ranges of invisible marks and
+// direction controls, then the byte order mark, a soft hyphen, a word joiner,
+// an Arabic number sign and a language tag.
+func formats() []rune {
+	var out []rune
+	for _, span := range [][2]rune{{0x200B, 0x200F}, {0x202A, 0x202E}, {0x2066, 0x2069}} {
+		for r := span[0]; r <= span[1]; r++ {
+			out = append(out, r)
+		}
+	}
+	return append(out, 0xFEFF, 0x00AD, 0x2060, 0x0600, 0xE0001)
+}
+
+func signalWithNote(t *testing.T, note string) []byte {
+	t.Helper()
+	return encode(t, []any{map[string]any{
+		"apiVersion": "vigil.signal/v0", "source": "deploy", "kind": "k", "severity": "info", "note": note,
+	}})
+}
+
+func TestFormatCharactersAreRefused(t *testing.T) {
+	if len(formats()) != 19 {
+		t.Fatalf("%d characters listed", len(formats()))
+	}
+	for _, r := range formats() {
+		bad := "ed" + string(r) + "ge"
+		if failure := edit(t, func(d map[string]any) { first(t, d, "hosts")["id"] = bad }); failure == nil || failure.Reason != BadDocument {
+			t.Errorf("summary %U: %v", r, failure)
+		}
+		if list, failure := decodeSignals(signalWithNote(t, bad)); list != nil || failure == nil || failure.Reason != SignalsDecode {
+			t.Errorf("signal %U: %v", r, failure)
+		}
+	}
+	// Neighbours of those ranges that are not format characters are read.
+	for _, r := range []rune{0x200A, 0x2010, 0x202F, 0x205F, 0x2065, 0x2070, 0x00AC, 0x00E9, 0x1F600} {
+		fine := "ed" + string(r) + "ge"
+		if failure := edit(t, func(d map[string]any) { first(t, d, "hosts")["id"] = fine }); failure != nil {
+			t.Errorf("summary %U refused: %v", r, failure)
+		}
+		if _, failure := decodeSignals(signalWithNote(t, fine)); failure != nil {
+			t.Errorf("signal %U refused: %v", r, failure)
+		}
+	}
+}
+
+// TestNoStringOfTheSummaryMayHoldOne puts a direction override in place of
+// every string of the document in turn, drawn or not.
+func TestNoStringOfTheSummaryMayHoldOne(t *testing.T) {
+	doc := maximalDocument(t)
+	planted := 0
+	eachString(doc, func(old string, set func(string)) {
+		set(old + string(rune(0x202E)))
+		if _, failure := decodeSummary(encode(t, doc)); failure == nil || failure.Reason != BadDocument {
+			t.Errorf("in place of %q: %v", old, failure)
+		}
+		set(old)
+		planted++
+	})
+	if planted < 60 {
+		t.Errorf("only %d strings", planted)
+	}
+	if _, failure := decodeSummary(encode(t, doc)); failure != nil {
+		t.Errorf("restored: %v", failure)
 	}
 }
 

@@ -81,13 +81,19 @@ func (l line) draw(width int, colour bool) string {
 }
 
 // wordsWithin is how many bytes of s, ending where a word ends, fit in width
-// cells.
+// cells. Each stretch up to the next word's end is measured once, so a long
+// line costs what its length does.
 func wordsWithin(s string, width int) int {
-	best := 0
-	for i := range len(s) {
-		if s[i] == ' ' && s[i-min(i, 1)] != ' ' && lipgloss.Width(s[:i]) <= width {
-			best = i
+	best, used := 0, 0
+	for i := 1; i < len(s); i++ {
+		if s[i] != ' ' || s[i-1] == ' ' {
+			continue
 		}
+		used += lipgloss.Width(s[best:i])
+		if used > width {
+			break
+		}
+		best = i
 	}
 	return best
 }

@@ -265,6 +265,22 @@ func TestAStaleAnswerHasNoCurrentColour(t *testing.T) {
 	}
 }
 
+// TestRowAgesGrowWhileTheyAreShown: a row's age is of now, not of the moment
+// the summary was fetched.
+func TestRowAgesGrowWhileTheyAreShown(t *testing.T) {
+	r := fetched(t, "cubit-stale", ringOf(t, "empty"))
+	shown := func() string { return ui.Frame(r.feed.Snapshot(), ui.Screen{}) }
+	// Fetched five seconds ago: fifteen seconds old when built, twenty now.
+	first := shown()
+	r.clock.advance(40 * time.Second)
+	later := shown()
+	for _, want := range [][2]string{{"age 20s", "age 1m0s"}, {"age 20m5s", "age 20m45s"}} {
+		if !strings.Contains(first, want[0]) || !strings.Contains(later, want[1]) || strings.Contains(later, want[0]) {
+			t.Errorf("%v: the ages did not move:\n%s\n--- later\n%s", want, first, later)
+		}
+	}
+}
+
 // regexpColoured is the text of each coloured run.
 func regexpColoured(s string) []string {
 	var out []string

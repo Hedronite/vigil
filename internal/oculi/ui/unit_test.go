@@ -1,11 +1,13 @@
 package ui
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/Hedronite/vigil/internal/cubitdoc"
@@ -42,6 +44,26 @@ func TestALineLosesWholeWords(t *testing.T) {
 	}
 }
 
+// TestAMegabyteRowIsCutWithinItsBudget: cutting costs what the row's length
+// does, so a row of a megabyte is done long before the budget.
+func TestAMegabyteRowIsCutWithinItsBudget(t *testing.T) {
+	row := strings.Repeat("word ", (1<<20)/5)
+	for _, width := range []int{80, 1 << 19, 1<<20 - 100} {
+		guard, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		done := make(chan string, 1)
+		go func() { done <- text(row).draw(width, false) }()
+		select {
+		case got := <-done:
+			if cells := lipgloss.Width(got); cells > width || cells < width-6 || !strings.HasSuffix(got, " word …") {
+				t.Errorf("width %d: %d cells", width, cells)
+			}
+		case <-guard.Done():
+			t.Fatalf("width %d: not cut within the budget", width)
+		}
+		cancel()
+	}
+}
+
 func TestColourIsOnlyOnTheWord(t *testing.T) {
 	l := line{{text: "a "}, {"RED", red}, {"", green}, {text: " b"}}
 	got := l.draw(0, true)
@@ -70,27 +92,49 @@ func TestDurationsAndSizes(t *testing.T) {
 	}
 }
 
-func TestAgeIsByTheServersClock(t *testing.T) {
+func TestARowsAgeCountsFromNow(t *testing.T) {
 	at := func(s string) *string { return &s }
 	generated := "2026-01-15T12:00:00Z"
 	for name, tc := range map[string]struct {
 		observed *string
+		held     time.Duration
 		want     string
 	}{
-		"none":       {nil, "-"},
-		"earlier":    {at("2026-01-15T11:59:00Z"), "1m0s"},
-		"ahead":      {at("2026-01-15T12:00:05Z"), "0s"},
-		"unreadable": {at("then"), "-"},
+		"none":              {nil, time.Minute, "age -"},
+		"just fetched":      {at("2026-01-15T11:59:00Z"), 0, "age 1m0s"},
+		"held a while":      {at("2026-01-15T11:59:00Z"), 30 * time.Second, "age 1m30s"},
+		"seen as built":     {at(generated), 5 * time.Second, "age 5s"},
+		"later than built":  {at("2026-01-15T12:00:00.5Z"), 0, "clock skew"},
+		"still later":       {at("2026-01-15T12:00:05Z"), time.Hour, "clock skew"},
+		"unreadable":        {at("then"), time.Minute, "age -"},
+		"as old as it gets": {at("0001-01-01T00:00:00Z"), time.Hour, "age 106751d"},
 	} {
-		if got := age(generated, tc.observed); got != tc.want {
+		if got := age(generated, tc.observed, tc.held); got != tc.want {
 			t.Errorf("%s: %q, want %q", name, got, tc.want)
 		}
 	}
-	if got := age("now", at(generated)); got != "-" {
+	if got := age("now", at(generated), 0); got != "age -" {
 		t.Errorf("no generated time: %q", got)
 	}
 	if got := since("as published"); got != "as published" {
 		t.Errorf("since = %q", got)
+	}
+}
+
+// TestClockSkewIsSaidOnTheRow: a time after the summary's own is named on each
+// kind of row, in a warning's colour.
+func TestClockSkewIsSaidOnTheRow(t *testing.T) {
+	late := "2026-01-15T12:00:07Z"
+	doc := &feed.Document{
+		GeneratedAt: "2026-01-15T12:00:00Z",
+		Verdicts:    []summary.Verdict{{Source: "simplex", State: "ok", ObservedAt: &late}},
+		Sources:     []summary.Source{{ID: "simplex", Kind: "simplex", State: "ok", ObservedAt: &late}},
+		Cubit:       &summary.CubitHosts{Hosts: []cubitdoc.Host{{Host: "lab", GeneratedAt: late}}},
+	}
+	snap := feed.Snapshot{Summary: feed.Part[*feed.Document]{Value: doc, Age: time.Minute}}
+	frame := Frame(snap, Screen{Color: true})
+	if n := strings.Count(frame, "\x1b[33mclock skew\x1b["); n != 3 {
+		t.Errorf("clock skew on %d rows:\n%s", n, ansi.Strip(frame))
 	}
 }
 

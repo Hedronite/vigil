@@ -15,8 +15,8 @@ All notable changes to Vigil are recorded here. Vigil follows
   that does not match its schema, names the reason for every failed fetch, and
   puts a STALE banner in place of the colour once an answer is older than
   twice the polling interval. `oculi --once` prints one frame and exits with
-  the summary's code. The terminal libraries are linked into `oculi` only. No
-  release carries it yet.
+  the summary's code. The terminal libraries are linked into `oculi` only.
+  `oculi` ships with the next tagged release.
 - The internal HTTP client can send a bearer token, in the `Authorization`
   header only. The requests of the existing commands are unchanged.
 - `hack/release.sh` also builds `oculi` for `linux/amd64`, `linux/arm64` and

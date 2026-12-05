@@ -21,6 +21,15 @@
 #   charm.land in a _test.go file outside   -> depguard finding
 #   charm.land in internal/oculi/ui         -> no depguard finding
 #   charm.land in cmd/oculi                 -> no depguard finding
+#   the oculi screen in another package     -> depguard finding
+#   the oculi screen in cmd/vigil           -> depguard finding
+#   the oculi screen in cmd/oculi           -> no depguard finding
+#   the oculi screen in internal/oculi/feed -> no depguard finding
+#   a module oculi adds, not a Charm one    -> depguard finding
+#   golang.org/x/sys in cmd/vigil           -> depguard finding
+#   charm.land in a nested cmd/oculi        -> depguard finding
+#   charm.land in a nested oculi/ui         -> depguard finding
+#   the screen in a nested cmd/oculi        -> depguard finding
 #
 # Exit: 0 every case behaves, 1 a rule is wrong, 2 setup failed.
 
@@ -37,6 +46,8 @@ cp go.mod .golangci.yml "$tmp/tree/" || exit 2
 [ -f go.sum ] && cp go.sum "$tmp/tree/"
 mkdir -p "$tmp/tree/internal/probe" "$tmp/tree/internal/httpx" "$tmp/tree/internal/server"
 mkdir -p "$tmp/tree/cmd/vigil" "$tmp/tree/cmd/oculi" "$tmp/tree/internal/oculi/ui" "$tmp/tree/internal/oculi/feed"
+# Directories that end like the exempt ones without being them.
+mkdir -p "$tmp/tree/internal/probe/cmd/oculi" "$tmp/tree/internal/probe/internal/oculi/ui"
 cd "$tmp/tree" || exit 2
 
 mod=$(awk '$1=="module"{print $2}' go.mod)
@@ -77,6 +88,7 @@ expect_clean() { # label
 reset() {
 	rm -f internal/probe/*.go internal/httpx/*.go internal/server/*.go
 	rm -f cmd/vigil/*.go cmd/oculi/*.go internal/oculi/ui/*.go internal/oculi/feed/*.go
+	rm -f internal/probe/cmd/oculi/*.go internal/probe/internal/oculi/ui/*.go
 }
 
 reset
@@ -148,6 +160,50 @@ expect_clean "charm.land in internal/oculi/ui"
 reset
 printf 'package main\n\nimport _ "%s"\n\nfunc main() {}\n' "$tea" >cmd/oculi/main.go
 expect_clean "charm.land in cmd/oculi"
+
+screen="$mod/internal/oculi/ui"
+stub() { printf 'package ui\n' >internal/oculi/ui/stub.go; }
+
+reset
+stub
+printf 'package probe\n\nimport _ "%s"\n' "$screen" >internal/probe/probe.go
+expect_hit "the oculi screen in another package"
+
+reset
+stub
+printf 'package main\n\nimport _ "%s"\n\nfunc main() {}\n' "$screen" >cmd/vigil/main.go
+expect_hit "the oculi screen in cmd/vigil"
+
+reset
+stub
+printf 'package main\n\nimport _ "%s"\n\nfunc main() {}\n' "$screen" >cmd/oculi/main.go
+expect_clean "the oculi screen in cmd/oculi"
+
+reset
+stub
+printf 'package feed\n\nimport _ "%s"\n' "$screen" >internal/oculi/feed/probe.go
+expect_clean "the oculi screen in internal/oculi/feed"
+
+reset
+printf 'package probe\n\nimport _ "github.com/rivo/uniseg"\n' >internal/probe/probe.go
+expect_hit "a module oculi adds, not a Charm one"
+
+reset
+printf 'package main\n\nimport _ "golang.org/x/sys/unix"\n\nfunc main() {}\n' >cmd/vigil/main.go
+expect_hit "golang.org/x/sys in cmd/vigil"
+
+reset
+printf 'package oculi\n\nimport _ "%s"\n' "$tea" >internal/probe/cmd/oculi/probe.go
+expect_hit "charm.land in a nested cmd/oculi"
+
+reset
+printf 'package ui\n\nimport _ "%s"\n' "$tea" >internal/probe/internal/oculi/ui/probe.go
+expect_hit "charm.land in a nested oculi/ui"
+
+reset
+stub
+printf 'package oculi\n\nimport _ "%s"\n' "$screen" >internal/probe/cmd/oculi/probe.go
+expect_hit "the screen in a nested cmd/oculi"
 
 # The real tree must be clean under the same rules.
 reset

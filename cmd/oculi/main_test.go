@@ -283,20 +283,22 @@ func TestTheScreenFollowsNOCOLORAsOnceDoes(t *testing.T) {
 	}
 }
 
-func TestTheIntervalFloor(t *testing.T) {
+func TestTheIntervalRange(t *testing.T) {
 	base := served(t, http.StatusOK, document(t, "simplex-green"))
-	if res := once(t, base, "--interval", "10s"); res.code != 0 {
-		t.Errorf("10s: %d %q", res.code, res.stderr)
+	for _, fine := range []string{"10s", "10m"} {
+		if res := once(t, base, "--interval", fine); res.code != 0 {
+			t.Errorf("%s: %d %q", fine, res.code, res.stderr)
+		}
 	}
-	for _, low := range []string{"9999ms", "0", "-1s"} {
-		res := once(t, base, "--interval", low)
-		if res.code != 3 || res.stdout != "" || res.stderr != "oculi: the interval is under the 10s floor\n" {
-			t.Errorf("%s: %d %q %q", low, res.code, res.stdout, res.stderr)
+	for _, out := range []string{"9999ms", "0", "-1s", "10m1ms", "1h", "2562047h"} {
+		res := once(t, base, "--interval", out)
+		if res.code != 3 || res.stdout != "" || res.stderr != "oculi: the interval is not between 10s and 10m\n" {
+			t.Errorf("%s: %d %q %q", out, res.code, res.stdout, res.stderr)
 		}
 		// The screen is refused the same way, before it starts.
-		args := append(filesFor(t, t.TempDir(), base, token), "--interval", low)
+		args := append(filesFor(t, t.TempDir(), base, token), "--interval", out)
 		if res := command(t, setup{terminal: true}, args...); res.code != 3 || len(res.screens) != 0 {
-			t.Errorf("%s without --once: %d, %d screens", low, res.code, len(res.screens))
+			t.Errorf("%s without --once: %d, %d screens", out, res.code, len(res.screens))
 		}
 	}
 }
@@ -324,6 +326,17 @@ func TestFileRefusalsAreUsageErrors(t *testing.T) {
 	res := command(t, setup{}, append(args, "--once")...)
 	if res.code != 3 || res.stdout != "" || !strings.Contains(res.stderr, "token file") || !strings.Contains(res.stderr, "mode is not 0600") {
 		t.Errorf("%d %q %q", res.code, res.stdout, res.stderr)
+	}
+}
+
+// TestAMissingFileIsNamedByItsFlag: a token typed as a path is not repeated.
+func TestAMissingFileIsNamedByItsFlag(t *testing.T) {
+	args := filesFor(t, t.TempDir(), "http://127.0.0.1:1", token)
+	for _, flag := range []string{"--token-file", "--url-file"} {
+		res := command(t, setup{}, append(args, flag, "/no/such/"+token, "--once")...)
+		if res.code != 3 || res.stdout != "" || !strings.Contains(res.stderr, "cannot be opened") || !strings.Contains(res.stderr, flag+", default ") {
+			t.Errorf("%s: %d %q", flag, res.code, res.stderr)
+		}
 	}
 }
 

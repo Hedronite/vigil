@@ -16,11 +16,11 @@ var planted = strings.Repeat("q9x", 12)
 
 // files is the two inputs, each of which the same refusals apply to.
 var files = []struct {
-	name, good string
-	point      func(*Options, string)
+	name, good, flag string
+	point            func(*Options, string)
 }{
-	{"url", "http://" + planted + ".invalid", func(o *Options, p string) { o.URLFile = p }},
-	{"read.token", planted, func(o *Options, p string) { o.TokenFile = p }},
+	{"url", "http://" + planted + ".invalid", "--url-file", func(o *Options, p string) { o.URLFile = p }},
+	{"read.token", planted, "--token-file", func(o *Options, p string) { o.TokenFile = p }},
 }
 
 // refused opens the feed with one file replaced and wants that file refused:
@@ -86,8 +86,49 @@ func TestWhatIsNotARegularFileIsRefused(t *testing.T) {
 			}
 			refused(t, file.point, path, ErrNotRegular)
 		})
-		t.Run(file.name+" missing", func(t *testing.T) {
-			refused(t, file.point, filepath.Join(t.TempDir(), "absent"), fs.ErrNotExist)
+	}
+}
+
+// unopened opens the feed with one path nothing can be opened at, and wants an
+// error that names the flag and shows none of what was typed.
+func unopened(t *testing.T, flag string, point func(*Options, string), path string, want error) {
+	t.Helper()
+	opts := options(t, "http://127.0.0.1:1", newClock())
+	point(&opts, path)
+	f, err := Open(opts)
+	var fe *FileError
+	if f != nil || !errors.As(err, &fe) || !errors.Is(err, want) {
+		t.Fatalf("Open = %v, %v; want a *FileError for %v", f, err, want)
+	}
+	shown := fmt.Sprintf("%v %+v %#v", err, err, *fe)
+	if strings.Contains(shown, path) || strings.Contains(shown, planted) {
+		t.Errorf("the error shows what was typed: %s", shown)
+	}
+	if !strings.Contains(shown, flag) || !strings.Contains(shown, "default ~/.config/vigil/") {
+		t.Errorf("error %q does not say where the file is chosen", err)
+	}
+}
+
+// TestAFileThatCannotBeOpenedIsNamedByItsFlag: a path nothing opens at may be
+// the token typed in the wrong place, with or without a separator in it.
+func TestAFileThatCannotBeOpenedIsNamedByItsFlag(t *testing.T) {
+	for _, file := range files {
+		for name, path := range map[string]string{
+			"missing":              filepath.Join(t.TempDir(), planted),
+			"a token with slashes": planted + "/" + planted + "==",
+			"a bare token":         planted,
+		} {
+			t.Run(file.name+" "+name, func(t *testing.T) {
+				unopened(t, file.flag, file.point, path, fs.ErrNotExist)
+			})
+		}
+		t.Run(file.name+" unreadable", func(t *testing.T) {
+			path := write(t, t.TempDir(), planted, file.good, 0)
+			unopened(t, file.flag, file.point, path, fs.ErrPermission)
+		})
+		t.Run(file.name+" under a file", func(t *testing.T) {
+			path := filepath.Join(write(t, t.TempDir(), "plain", "x", 0o600), planted)
+			unopened(t, file.flag, file.point, path, syscall.ENOTDIR)
 		})
 	}
 }
@@ -164,24 +205,6 @@ func TestEveryPrintableByteIsAccepted(t *testing.T) {
 	f.Poll(t.Context())
 	if got := s.requests(); len(got) == 0 || got[0].auth != "Bearer "+all.String() {
 		t.Errorf("requests = %+v", got)
-	}
-}
-
-// TestAPathWithNoSeparatorIsNotEchoed: a token typed where its file's path
-// belongs must not reach the screen.
-func TestAPathWithNoSeparatorIsNotEchoed(t *testing.T) {
-	opts := options(t, "http://127.0.0.1:1", newClock())
-	opts.TokenFile = planted
-	_, err := Open(opts)
-	if err == nil || !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("Open: %v, want a missing file", err)
-	}
-	shown := fmt.Sprint(err)
-	if strings.Contains(shown, planted) {
-		t.Errorf("error %q echoes what may be a token", err)
-	}
-	if !strings.Contains(shown, "token file") {
-		t.Errorf("error %q does not say which file", err)
 	}
 }
 
