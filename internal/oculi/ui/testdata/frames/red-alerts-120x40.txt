@@ -1,0 +1,40 @@
+OCULI  overall: RED   vantage lab: ok
+generated 2026-01-15T12:00:00Z   fetched 12:00:01Z, 5s ago
+
+> VERDICTS (2)
+    simplex  ok          RED    age 15s    tcp_connect_refused
+    augur    ok          RED    age 30s    rule_matched
+
+  ALERTS (4)  [3 more not carried]
+    RED    lab       InstanceDown            since 11:40:00Z
+    RED    edge      DiskAlmostFull          since 11:50:00Z
+    YELLOW edge      DiskFilling             since 11:30:00Z
+    YELLOW unmapped  NodeExporterDown        since 11:45:00Z
+
+  HOSTS (3)
+    lab           RED    tcp_connect_refused
+    edge          YELLOW tcp_connect_refused tcp_connect_ok
+    core          GREEN  tcp_connect_ok
+
+  SOURCES (4)
+    simplex             simplex  ok          age 15s
+    augur               augur    ok          age 30s
+    cubit/edge          cubit    ok          age 4m0s
+    cubit/lab           cubit    ok          age 5m0s
+
+  CUBIT DISK (4)  [never colours overall]
+    edge          work            45.0 GiB   age 4m0s   ok
+    edge          home            1.5 GiB    age 4m0s   ok
+    lab           work            7.0 GiB    age 5m0s   ok
+    lab           cache           512.0 MiB  age 5m0s   ok
+
+  SIGNALS (4)
+    11:59:30Z notice deploy      deploy_rollback   rolling back
+    11:58:00Z info   deploy      deploy_finish
+    11:52:00Z notice deploy      deploy_hold       two hosts held
+    11:40:00Z info   deploy      deploy_start      rolling out
+
+
+
+
+q quit  r refresh  tab focus  ? help

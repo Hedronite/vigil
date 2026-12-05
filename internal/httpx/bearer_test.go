@@ -191,6 +191,23 @@ func TestNoErrorCarriesTheBearer(t *testing.T) {
 		mustCode(t, err, reasons.Unreachable)
 		noToken(t, err, testBearer)
 	})
+	// Both refusals made before anything is sent: a path that is not allowed,
+	// and a base the request cannot be built from.
+	t.Run("invalid path", func(t *testing.T) {
+		_, err := bearerGet(t, echoing(http.StatusOK), Config{}, Request{Path: "/v0/\u00e9", Bearer: testBearer})
+		mustCode(t, err, "invalid_path")
+		noToken(t, err, testBearer)
+	})
+	t.Run("request that cannot be built", func(t *testing.T) {
+		c, err := New(Config{Base: "http://example.invalid"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.base.Host = "not a host"
+		_, err = c.Get(t.Context(), req)
+		mustCode(t, err, "invalid_path")
+		noToken(t, err, testBearer)
+	})
 	// net/http refuses a header value with a line break; what it says about it
 	// is dropped like any other transport error.
 	t.Run("value no header can hold", func(t *testing.T) {

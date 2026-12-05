@@ -14,8 +14,15 @@
 #   net/http/httputil in a non-test file   -> depguard finding (subpackages too)
 #   net/http in internal/httpx (non-test)   -> no depguard finding
 #   net/http in a _test.go file             -> no depguard finding
+#   charm.land in a package outside oculi   -> depguard finding
+#   charm.land in cmd/vigil                 -> depguard finding
+#   charm.land in internal/oculi/feed       -> depguard finding
+#   charmbracelet in a package outside it   -> depguard finding
+#   charm.land in a _test.go file outside   -> depguard finding
+#   charm.land in internal/oculi/ui         -> no depguard finding
+#   charm.land in cmd/oculi                 -> no depguard finding
 #
-# Exit: 0 all eight behave, 1 a rule is wrong, 2 setup failed.
+# Exit: 0 every case behaves, 1 a rule is wrong, 2 setup failed.
 
 set -u
 set -o pipefail
@@ -29,6 +36,7 @@ mkdir "$tmp/tree"
 cp go.mod .golangci.yml "$tmp/tree/" || exit 2
 [ -f go.sum ] && cp go.sum "$tmp/tree/"
 mkdir -p "$tmp/tree/internal/probe" "$tmp/tree/internal/httpx" "$tmp/tree/internal/server"
+mkdir -p "$tmp/tree/cmd/vigil" "$tmp/tree/cmd/oculi" "$tmp/tree/internal/oculi/ui" "$tmp/tree/internal/oculi/feed"
 cd "$tmp/tree" || exit 2
 
 mod=$(awk '$1=="module"{print $2}' go.mod)
@@ -60,13 +68,16 @@ expect_hit() { # label
 }
 expect_clean() { # label
 	if lint_has_depguard; then
-		echo "depguard-selftest FAIL: $1 was rejected but tests may use it"
+		echo "depguard-selftest FAIL: $1 was rejected but is allowed there"
 		fail=1
 	else
 		echo "depguard-selftest ok: $1 allowed"
 	fi
 }
-reset() { rm -f internal/probe/*.go internal/httpx/*.go internal/server/*.go; }
+reset() {
+	rm -f internal/probe/*.go internal/httpx/*.go internal/server/*.go
+	rm -f cmd/vigil/*.go cmd/oculi/*.go internal/oculi/ui/*.go internal/oculi/feed/*.go
+}
 
 reset
 printf 'package probe\n\nimport _ "os/exec"\n' >internal/probe/probe.go
@@ -107,7 +118,39 @@ printf 'package probe\n' >internal/probe/probe.go
 printf 'package probe\n\nimport _ "net/http"\n' >internal/probe/probe_test.go
 expect_clean "net/http in a _test.go file"
 
+tea=charm.land/bubbletea/v2
+
+reset
+printf 'package probe\n\nimport _ "%s"\n' "$tea" >internal/probe/probe.go
+expect_hit "charm.land in a package outside oculi"
+
+reset
+printf 'package main\n\nimport _ "%s"\n\nfunc main() {}\n' "$tea" >cmd/vigil/main.go
+expect_hit "charm.land in cmd/vigil"
+
+reset
+printf 'package feed\n\nimport _ "charm.land/lipgloss/v2"\n' >internal/oculi/feed/probe.go
+expect_hit "charm.land in internal/oculi/feed"
+
+reset
+printf 'package probe\n\nimport _ "github.com/charmbracelet/x/term"\n' >internal/probe/probe.go
+expect_hit "charmbracelet in a package outside oculi"
+
+reset
+printf 'package probe\n' >internal/probe/probe.go
+printf 'package probe\n\nimport _ "%s"\n' "$tea" >internal/probe/probe_test.go
+expect_hit "charm.land in a _test.go file outside oculi"
+
+reset
+printf 'package ui\n\nimport _ "%s"\n' "$tea" >internal/oculi/ui/probe.go
+expect_clean "charm.land in internal/oculi/ui"
+
+reset
+printf 'package main\n\nimport _ "%s"\n\nfunc main() {}\n' "$tea" >cmd/oculi/main.go
+expect_clean "charm.land in cmd/oculi"
+
 # The real tree must be clean under the same rules.
+reset
 cd "$root" || exit 2
 if lint_has_depguard; then
 	echo "depguard-selftest FAIL: the real tree violates depguard"

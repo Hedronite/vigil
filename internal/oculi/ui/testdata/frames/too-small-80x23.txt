@@ -1,0 +1,1 @@
+oculi: 80x23 is too small, needs 80x24

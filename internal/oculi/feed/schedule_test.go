@@ -1,6 +1,7 @@
 package feed
 
 import (
+	"context"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -135,7 +136,9 @@ func (h *held) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 // TestOneFetchIsInFlightAtATime: while one runs, neither a due poll nor a
-// refresh starts another, and its two requests do not overlap.
+// refresh starts another, and its two requests do not overlap. The guard
+// bounds every wait, so a lock that does not hold fails here at once and not
+// at the test binary's timeout.
 func TestOneFetchIsInFlightAtATime(t *testing.T) {
 	h := &held{entered: make(chan struct{}), release: make(chan struct{})}
 	srv := httptest.NewServer(h)
@@ -145,20 +148,31 @@ func TestOneFetchIsInFlightAtATime(t *testing.T) {
 	if f.Snapshot().Fetching {
 		t.Error("fetching before any call")
 	}
-	done := make(chan bool)
-	go func() { done <- f.Poll(t.Context()) }()
-	<-h.entered
+	guard, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+	t.Cleanup(cancel)
+	done := make(chan bool, 1)
+	go func() { done <- f.Poll(guard) }()
+	await(t, guard, h.entered, "the first request")
 	clk.advance(time.Hour)
-	if f.Poll(t.Context()) || f.Refresh(t.Context()) {
-		t.Error("a second fetch started while one was running")
+	second := make(chan bool, 1)
+	go func() { second <- f.Poll(guard) || f.Refresh(guard) }()
+	select {
+	case ran := <-second:
+		if ran {
+			t.Error("a second fetch started while one was running")
+		}
+	case <-h.entered:
+		t.Fatal("a second request reached the listener while one was in flight")
+	case <-guard.Done():
+		t.Fatal("the second call did not return")
 	}
 	if !f.Snapshot().Fetching {
 		t.Error("not shown as fetching")
 	}
-	h.release <- struct{}{}
-	<-h.entered
-	h.release <- struct{}{}
-	if !<-done {
+	release(t, guard, h.release)
+	await(t, guard, h.entered, "the signals request")
+	release(t, guard, h.release)
+	if !await(t, guard, done, "the end of the fetch") {
 		t.Error("the running fetch reports it did not fetch")
 	}
 	if f.Snapshot().Fetching {
@@ -166,6 +180,26 @@ func TestOneFetchIsInFlightAtATime(t *testing.T) {
 	}
 	if h.peak.Load() != 1 || h.total.Load() != 2 {
 		t.Errorf("peak %d, total %d; want 1 and 2", h.peak.Load(), h.total.Load())
+	}
+}
+
+// await receives from ch, or fails the test when the guard ends first.
+func await[T any](t *testing.T, guard context.Context, ch <-chan T, what string) (got T) {
+	t.Helper()
+	select {
+	case got = <-ch:
+	case <-guard.Done():
+		t.Fatalf("no sign of %s", what)
+	}
+	return got
+}
+
+func release(t *testing.T, guard context.Context, ch chan<- struct{}) {
+	t.Helper()
+	select {
+	case ch <- struct{}{}:
+	case <-guard.Done():
+		t.Fatal("no request waits to be released")
 	}
 }
 
