@@ -1,0 +1,130 @@
+{
+  "apiVersion": "vigil.summary/v0",
+  "generated_at": "2026-01-15T12:00:00Z",
+  "overall": "YELLOW",
+  "verdicts": [
+    {
+      "source": "simplex",
+      "state": "ok",
+      "severity": "GREEN",
+      "reasons": [],
+      "observed_at": "2026-01-15T11:59:30Z",
+      "received_at": "2026-01-15T11:59:31Z",
+      "valid_for": 60,
+      "declaration": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "source": "augur",
+      "state": "unavailable",
+      "severity": null,
+      "reasons": ["source_unavailable"],
+      "observed_at": null
+    }
+  ],
+  "vantage": { "id": "lab", "status": "ok" },
+  "hosts": [
+    { "id": "edge", "severity": "YELLOW", "reasons": ["tcp_connect_refused"], "source": "simplex" }
+  ],
+  "sources": [
+    {
+      "id": "simplex",
+      "kind": "simplex",
+      "state": "ok",
+      "observed_at": "2026-01-15T11:59:30Z",
+      "last_ok": "2026-01-15T11:59:30Z",
+      "received_at": "2026-01-15T11:59:31Z",
+      "valid_for": 60,
+      "declaration": "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "prom",
+      "kind": "prom",
+      "state": "stale",
+      "observed_at": "2026-01-15T11:00:00Z",
+      "last_ok": null,
+      "detail_code": "source_stale",
+      "vantage": "lab"
+    },
+    {
+      "id": "cubit",
+      "kind": "cubit",
+      "host": "lab",
+      "state": "ok",
+      "observed_at": "2026-01-15T11:55:00Z",
+      "last_ok": "2026-01-15T11:55:00Z"
+    }
+  ],
+  "augur": {
+    "apiVersion": "augur.vigil-block/v0",
+    "generated_at": "2026-01-15T11:59:00Z",
+    "policy_sha256": "2222222222222222222222222222222222222222222222222222222222222222",
+    "watchdog": { "seen": true, "last_seen": "2026-01-15T11:58:00Z" },
+    "alertmanager_last_ok": "2026-01-15T11:59:00Z",
+    "counts": { "total": 1, "raising": { "RED": 0, "YELLOW": 1 }, "expected": 0, "suppressed": 0 },
+    "alerts": [
+      {
+        "name": "DiskFilling",
+        "host": "edge",
+        "severity": "YELLOW",
+        "starts_at": "2026-01-15T11:45:00Z",
+        "rule_id": "disk-filling",
+        "replicas": ["core"],
+        "reasons": ["rule_matched"]
+      }
+    ],
+    "omitted": 0
+  },
+  "cubit": {
+    "hosts": [
+      { "host": "edge", "observed": false },
+      {
+        "host": "lab",
+        "observed": true,
+        "generated_at": "2026-01-15T11:55:00Z",
+        "disk": {
+          "roots": [
+            {
+              "alias": "work",
+              "mode": "workspace-root",
+              "bytes": 4096,
+              "success": true,
+              "partial": false,
+              "top": [{ "name": "app", "bytes": 4096 }],
+              "caches": []
+            },
+            {
+              "alias": "home",
+              "mode": "cargo-home",
+              "bytes": 1024,
+              "success": true,
+              "partial": true,
+              "top": [],
+              "caches": [{ "kind": "registry-src", "bytes": 1024 }]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "scry": {
+    "observed": true,
+    "generated_at": "2026-01-15T11:50:00Z",
+    "cluster_alias": "lab",
+    "severity": "GREEN",
+    "reasons": [],
+    "counts": { "nodes_total": 2, "nodes_ready": 2, "readyz_pass": 1, "readyz_fail": 0 }
+  },
+  "declaration": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+  "declaration_drift": {
+    "reference": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+    "in_grace": false,
+    "drifted": false,
+    "undeclared": ["augur"],
+    "by_declaration": [
+      {
+        "declaration": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+        "subjects": ["simplex"]
+      }
+    ]
+  }
+}

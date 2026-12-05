@@ -6,6 +6,17 @@ All notable changes to Vigil are recorded here. Vigil follows
 
 ## [Unreleased]
 
+### Added
+
+- Groundwork for `oculi`, a read-only terminal view of a running Vigil. Its
+  feed reads the base URL and the read token from two 0600 files, fetches
+  `GET /v0/summary` and `GET /v0/signals` and nothing else, refuses a summary
+  or a signal list that does not match its schema, gives every failed fetch a
+  named reason, and marks an answer stale once it is older than twice the
+  polling interval. No command is added yet.
+- The internal HTTP client can send a bearer token, in the `Authorization`
+  header only. The requests of the existing commands are unchanged.
+
 ### Changed
 
 - `vigil serve` reports `bind_failed` only when the listener cannot open. Any
