@@ -5,7 +5,26 @@
     "goos": "linux",
     "tags": []
   },
-  "judged_laws": 16,
+  "judged": [
+    "G-02",
+    "G-07",
+    "G-08",
+    "G-11",
+    "G-12",
+    "G-16",
+    "G-17",
+    "G-18",
+    "G-19",
+    "G-25",
+    "G-26",
+    "G-33",
+    "G-34",
+    "G-37",
+    "G-38",
+    "G-40",
+    "G-42"
+  ],
+  "judged_laws": 17,
   "ledger": {
     "functions": {
       "github.com/Hedronite/vigil/cmd/vigil.newRoot": 12,
@@ -71,7 +90,24 @@
       },
       "G-19": {
         "internal/httpx/httpx.go": 2
+      },
+      "G-42": {
+        "internal/server/server.go": 2
       }
+    },
+    "survivors": {
+      "cmd/vigil/main.go": 5,
+      "cmd/vigil/summary.go": 2,
+      "cmd/vigil/wire.go": 3,
+      "internal/config/config.go": 19,
+      "internal/grafana/grafana.go": 3,
+      "internal/httpx/httpx.go": 11,
+      "internal/promclient/promclient.go": 18,
+      "internal/render/render.go": 2,
+      "internal/scrydoc/decode.go": 1,
+      "internal/simplexdoc/read.go": 1,
+      "internal/sources/sources.go": 2,
+      "internal/summary/authority.go": 2
     }
   },
   "regressions": [
@@ -116,6 +152,12 @@
     {"from": null, "key": "G-16:internal/server/signals_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 6},
     {"from": null, "key": "G-16:internal/server/testimony_test.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 2},
     {"from": null, "key": "G-17:internal/server/server.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 1},
-    {"from": null, "key": "G-19:internal/httpx/httpx.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 2}
+    {"from": null, "key": "G-19:internal/httpx/httpx.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "M5 G7: record held law findings at judged_laws 16", "to": 2},
+    {"from": null, "key": "G-42:internal/server/server.go", "kind": "laws", "owner": "@VirtualMachinist", "reason": "Re-pin Go-TOPS to the M6c kit", "to": 2}
+  ],
+  "survivors_timed_out": [
+    "internal/httpx/httpx.go:capTimeout:CONDITIONALS_NEGATION:3b024eb4572d17731301f76a77be8937b66182e9e183297e9378af5f8a683996",
+    "internal/oculi/ui/layout.go:fitted:CONDITIONALS_NEGATION:c2d769de4e89e5d3f43e0cebac807c6ae40c2aa6756e54d985069b9d14c74566",
+    "internal/server/server.go:validateRunOptions:CONDITIONALS_NEGATION:4702db1556d21affc99670083c923d36c5ee9f569558f2f155d6d5fb4ecd7c03"
   ]
 }
