@@ -221,6 +221,8 @@ func TestTheReleaseBuildFlags(t *testing.T) {
 		`targets=("linux/amd64" "linux/arm64" "darwin/arm64")`, `commands=("vigil" "oculi")`,
 		`name="${cmd}_${ver}_${os}_${arch}"`, `-o "dist/${name}" "./cmd/${cmd}"`,
 		`"${cmd}=dist/${name}" "LICENSE=LICENSE" "README.md=README.md"`,
+		// Each archive marks its own command executable.
+		`-exec "$cmd"`,
 	} {
 		if !strings.Contains(script, want) {
 			t.Errorf("release.sh lacks %q", want)
