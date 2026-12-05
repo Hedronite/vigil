@@ -11,6 +11,8 @@
 //     flight per Client.
 //   - Errors carry a stable detail code and nothing else: no URL, no address,
 //     no text from the backend.
+//   - The one thing a caller may add to a request is a bearer token. It goes in
+//     the Authorization header and nowhere else.
 //
 // depguard denies net/http everywhere else outside tests.
 package httpx
@@ -18,6 +20,7 @@ package httpx
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -67,6 +70,9 @@ type Request struct {
 	Timeout time.Duration
 	// MaxBody overrides the Client default cap; zero keeps it.
 	MaxBody int64
+	// Bearer is a token sent as "Authorization: Bearer <token>". Empty sends no
+	// Authorization header. It never enters the URL and no Error carries it.
+	Bearer string
 }
 
 // Response is a completed call with a body inside its cap. Any status other
@@ -248,15 +254,10 @@ func (c *Client) Get(ctx context.Context, req Request) (*Response, error) {
 		return nil, ctxError(ctx)
 	}
 
-	u := c.base
-	u.Path += req.Path
-	u.RawQuery = req.Query.Encode()
-	hr, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), http.NoBody)
+	hr, err := c.request(ctx, req)
 	if err != nil {
 		return nil, &Error{Code: "invalid_path"}
 	}
-	hr.Header.Set("Accept", "application/json")
-	hr.Header.Set("User-Agent", "vigil")
 
 	resp, err := c.hc.Do(hr)
 	if err != nil {
@@ -285,6 +286,25 @@ func (c *Client) Get(ctx context.Context, req Request) (*Response, error) {
 		ContentType: resp.Header.Get("Content-Type"),
 		Body:        body,
 	}, nil
+}
+
+// request is the one request a call puts on the wire: a GET of the base plus
+// the fixed path and the encoded query, with Vigil's headers and, when the
+// caller gave one, the bearer token.
+func (c *Client) request(ctx context.Context, req Request) (*http.Request, error) {
+	u := c.base
+	u.Path += req.Path
+	u.RawQuery = req.Query.Encode()
+	hr, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), http.NoBody)
+	if err != nil {
+		return nil, fmt.Errorf("build the request: %w", err)
+	}
+	hr.Header.Set("Accept", "application/json")
+	hr.Header.Set("User-Agent", "vigil")
+	if req.Bearer != "" {
+		hr.Header.Set("Authorization", "Bearer "+req.Bearer)
+	}
+	return hr, nil
 }
 
 func ctxError(ctx context.Context) error {
