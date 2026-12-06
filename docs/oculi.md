@@ -7,10 +7,10 @@ data and the live signals, redrawn as they change.
 It reads two routes, `GET /v0/summary` and `GET /v0/signals`, with the read
 token. It posts nothing, acknowledges nothing and writes no file.
 
-`oculi` ships with the next tagged release, as
-`oculi_<version>_<os>_<arch>.tar.gz` beside the `vigil` archives and in the same
-`SHA256SUMS`. Until then, build it from this repository with
-`go build ./cmd/oculi`.
+`oculi` ships in every release from `v0.1.1`, as
+`oculi_<version>_<os>_<arch>.tar.gz` beside the `vigil` archives, in the same
+`SHA256SUMS` and with its own build provenance attestation. To build it from
+this repository instead, use `go build ./cmd/oculi`.
 
 ## Usage
 

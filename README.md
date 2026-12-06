@@ -73,6 +73,10 @@ vigil v0.1.0 (commit 1a2b3c4d5e6f, go1.27.4)
 The archive holds `vigil`, `LICENSE` and `README.md`. Vigil is a static binary
 with no runtime dependencies.
 
+From `v0.1.1`, each release also carries `oculi`, the read-only terminal view,
+as `oculi_<version>_<os>_<arch>.tar.gz`, checked the same way. See
+[docs/oculi.md](docs/oculi.md).
+
 To build from source instead, with the Go release `go.mod` names:
 
 ```console

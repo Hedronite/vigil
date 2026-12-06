@@ -4,7 +4,7 @@ All notable changes to Vigil are recorded here. Vigil follows
 [Semantic Versioning](https://semver.org/); while the major version is 0, the
 `v0` documents change only by addition.
 
-## [Unreleased]
+## [0.1.1]
 
 ### Added
 
@@ -16,7 +16,7 @@ All notable changes to Vigil are recorded here. Vigil follows
   puts a STALE banner in place of the colour once an answer is older than
   twice the polling interval. `oculi --once` prints one frame and exits with
   the summary's code. The terminal libraries are linked into `oculi` only.
-  `oculi` ships with the next tagged release.
+  `oculi` ships in this release, beside the `vigil` archives.
 - The internal HTTP client can send a bearer token, in the `Authorization`
   header only. The requests of the existing commands are unchanged.
 - `hack/release.sh` also builds `oculi` for `linux/amd64`, `linux/arm64` and
