@@ -47,16 +47,16 @@ each binary links.
 | --- | --- | --- |
 | golangci-lint | `v2.15.0` | `ci.yml`; `go-tops.yml` and `go-tops-deep.yml` install it by checksum for the gate, whose copy is pinned by checksum in `go-tops.lock` |
 | govulncheck | `v1.9.0` | `ci.yml` |
-| Go-TOPS | protocol `0.5.0` | `go-tops.yaml`, `go-tops.lock`, `tools/go.mod` |
+| Go-TOPS | protocol `1.0.0` | `go-tops.yaml`, `go-tops.lock`, `tools/go.mod` |
 
 ## Actions
 
 | Action | Release | Commit | Used in |
 | --- | --- | --- | --- |
-| `actions/checkout` | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` | `ci.yml`, `go-tops.yml`, `go-tops-deep.yml`, `release.yml` |
+| `actions/checkout` | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` | `ci.yml`, `go-tops.yml`, `go-tops-deep.yml`, `go-tops-release.yml`, `release.yml` |
 | `actions/setup-go` | v7.0.0 | `b7ad1dad31e06c5925ef5d2fc7ad053ef454303e` | `ci.yml`, `release.yml` |
-| `actions/setup-go` | v7.1.0 | `d8cbb8045d7f43706b9177cceb36c1f91a6644d5` | `go-tops.yml`, `go-tops-deep.yml` |
-| `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | `ci.yml`, `go-tops.yml`, `go-tops-deep.yml` |
+| `actions/setup-go` | v7.1.0 | `d8cbb8045d7f43706b9177cceb36c1f91a6644d5` | `go-tops.yml`, `go-tops-deep.yml`, `go-tops-release.yml` |
+| `actions/upload-artifact` | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` | `ci.yml`, `go-tops.yml`, `go-tops-deep.yml`, `go-tops-release.yml` |
 | `actions/download-artifact` | v8.0.2 | `9000827ccba6bdab643e8b6fd33ac0654aef8333` | `go-tops-deep.yml` |
 | `actions/attest-build-provenance` | v4.2.2 | `4d101475d8b20a2381f78447822ac1eab6504dd8` | `release.yml` |
 
