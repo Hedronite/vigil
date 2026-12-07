@@ -12,6 +12,10 @@ import (
 	"github.com/Hedronite/vigil/internal/summary"
 )
 
+// serveShutdownTimeout shortens the shutdown deadline for tests; zero keeps the
+// server's five seconds.
+var serveShutdownTimeout time.Duration
+
 func runServe(ctx context.Context, inv Invocation, allowNonLoopback bool) error {
 	cfg, err := loadSummaryConfig(inv)
 	if err != nil {
@@ -64,7 +68,8 @@ func runServe(ctx context.Context, inv Invocation, allowNonLoopback bool) error 
 		TestimonyToken: testimonyHash, Testimony: testimony, Config: cfg, State: st,
 		CubitTokens:      cubitTokens,
 		AllowNonLoopback: allowNonLoopback, Build: build, SkewBudget: skew,
-		Signals: ring, Limiter: &signals.Limiter{}, Now: clock,
+		ShutdownTimeout: serveShutdownTimeout,
+		Signals:         ring, Limiter: &signals.Limiter{}, Now: clock,
 	}); err != nil {
 		return serveFailure(err, cfg.Listen)
 	}
@@ -72,14 +77,19 @@ func runServe(ctx context.Context, inv Invocation, allowNonLoopback bool) error 
 }
 
 // serveFailure names why serve ended. Only a listener that could not open is
-// bind_failed. Anything else, such as a shutdown that outlived its deadline, is
-// serve_failed. Neither carries the error's own text.
+// bind_failed. An error after the listener opened, such as a shutdown that
+// outlived its deadline, is serve_failed and says serve stopped; one before it,
+// from validation or the bind, says serve did not start. Neither carries the
+// error's own text.
 func serveFailure(err error, listen string) error {
 	var op *net.OpError
 	if errors.As(err, &op) && op.Op == "listen" {
 		return exitcode.Newf(exitcode.Startup, "bind_failed", "the listener could not bind at "+listen)
 	}
-	return exitcode.Newf(exitcode.Startup, "serve_failed", "serve stopped on an error")
+	if errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &op) && op.Op == "accept") {
+		return exitcode.Newf(exitcode.Startup, "serve_failed", "serve stopped on an error")
+	}
+	return exitcode.Newf(exitcode.Startup, "serve_failed", "serve did not start on an error")
 }
 
 func serveClock(inv Invocation) func() time.Time {

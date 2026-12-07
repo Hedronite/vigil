@@ -14,6 +14,23 @@ All notable changes to Vigil are recorded here. Vigil follows
   byte from the block, and Oculi shows it beside the alert name. A summary
   without a target is unchanged, byte for byte.
 
+### Changed
+
+- `vigil serve` authenticates every `/v0/*` path before it answers 404, so an
+  unauthenticated probe of an unknown path gets the same byte-identical 401 as
+  a known route; a read-token holder gets `404 not_found`, and `/healthz` stays
+  open. The `Authorization: Bearer` scheme is accepted case-insensitively with
+  exactly one ASCII space before the token.
+- A signal `note` refuses Unicode format characters (`Cf`) and `U+FEFF`, as it
+  already refused C0, DEL, C1 and `U+2028`/`U+2029`.
+- A `vigil serve` failure before the listener opens says serve did not start; a
+  failure after it says serve stopped. Both remain `serve_failed` at exit 5.
+- `oculi` clears `UV_DEBUG` alongside `TEA_TRACE` and `TEA_DEBUG`.
+- `scripts/fuzz.sh` requires `FuzzCheckAgreesWithTheDecoder`.
+- `docs/deploy.md` shows the archive check before `sudo`, `IPAccounting=yes`,
+  `ReadOnlyPaths=-/var/lib/simplex -/var/lib/augur`, and `--noproxy '*'` on the
+  testimony posts.
+
 ## [0.1.1]
 
 ### Added

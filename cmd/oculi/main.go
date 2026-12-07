@@ -208,7 +208,7 @@ func (h host) watch(ctx context.Context, source *feed.Feed) int {
 	if !h.terminal {
 		return h.fail(exitcode.Usage, "stdout is not a terminal; use --once")
 	}
-	for _, name := range []string{"TEA_TRACE", "TEA_DEBUG"} {
+	for _, name := range []string{"TEA_TRACE", "TEA_DEBUG", "UV_DEBUG"} {
 		if err := h.unset(name); err != nil {
 			return h.fail(exitcode.Internal, "cannot clear "+name)
 		}

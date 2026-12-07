@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/Hedronite/vigil/internal/config"
@@ -48,6 +49,9 @@ type Options struct {
 	// testimony token. The token selects the host; a token that matches no host
 	// is refused before the body is read.
 	CubitTokens map[string][32]byte
+	// ShutdownTimeout is how long a shutdown may take; zero uses the default
+	// five seconds. Tests shorten it.
+	ShutdownTimeout time.Duration
 	// SkewBudget is how far a pushed generated_at may lead the server clock.
 	// The testimony route refuses anything later; it is the same budget
 	// freshness uses.
@@ -59,6 +63,15 @@ func (o Options) now() time.Time {
 		return o.Now().UTC()
 	}
 	return time.Now().UTC()
+}
+
+// shutdownTimeout is the deadline a cancelled Run allows. Zero, or a negative
+// value, keeps the default.
+func (o Options) shutdownTimeout() time.Duration {
+	if o.ShutdownTimeout > 0 {
+		return o.ShutdownTimeout
+	}
+	return shutdownTimeout
 }
 
 func validateRunOptions(opts Options) error {
@@ -113,7 +126,7 @@ func Run(ctx context.Context, opts Options) error {
 	}()
 	select {
 	case <-ctx.Done():
-		stop, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+		stop, cancel := context.WithTimeout(context.Background(), opts.shutdownTimeout())
 		defer cancel()
 		return srv.Shutdown(stop)
 	case err := <-errCh:
@@ -136,7 +149,7 @@ func routes(opts Options) http.Handler {
 	mux.Handle("/v0/sources", auth(sourcesJSON(opts.Build)))
 	mux.Handle("/v0/signals", signalRoutes(opts))
 	mux.Handle("/v0/testimony/{source}", testimonyRoutes(opts))
-	return recoverHTTP(notFound(mux))
+	return recoverHTTP(notFound(opts.ReadToken, mux))
 }
 
 func (o Options) needsTestimonyToken() bool {
@@ -153,14 +166,22 @@ func allowGET(next http.Handler) http.Handler {
 	})
 }
 
-func notFound(mux *http.ServeMux) http.Handler {
+// notFound is the handler every unmatched path reaches. An unknown /v0/* path
+// authenticates before it is told the path is unknown, so an unauthenticated
+// prober learns nothing about which routes exist and gets the same 401 as a
+// known route. An authenticated caller, and every path outside /v0/, gets 404.
+func notFound(readToken [32]byte, mux *http.ServeMux) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, pattern := mux.Handler(r)
-		if pattern == "" {
-			writeAPI(w, http.StatusNotFound, "not_found")
+		if pattern != "" {
+			mux.ServeHTTP(w, r)
 			return
 		}
-		mux.ServeHTTP(w, r)
+		if strings.HasPrefix(r.URL.Path, "/v0/") && !tokenAuthorized(bearerToken(r.Header.Get("Authorization")), readToken) {
+			unauthorized(w)
+			return
+		}
+		writeAPI(w, http.StatusNotFound, "not_found")
 	})
 }
 
@@ -172,9 +193,7 @@ func health(w http.ResponseWriter, _ *http.Request) {
 func withAuth(want [32]byte, next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !tokenAuthorized(bearerToken(r.Header.Get("Authorization")), want) {
-			w.Header().Set("Content-Type", "application/json")
-			w.WriteHeader(http.StatusUnauthorized)
-			writeBody(w, []byte(UnauthorizedBody))
+			unauthorized(w)
 			return
 		}
 		next(w, r)

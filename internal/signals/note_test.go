@@ -3,6 +3,7 @@ package signals
 import (
 	"strings"
 	"testing"
+	"unicode"
 )
 
 func TestNoteByteLimits(t *testing.T) {
@@ -32,18 +33,42 @@ func TestNoteByteLimits(t *testing.T) {
 }
 
 func TestNoteRefusals(t *testing.T) {
-	if NoteOK(string(rune(0x1f))) {
-		t.Fatal("C0 control below 0x20 should be refused")
+	bad := map[string]rune{
+		"C0 below 0x20":          0x1f,
+		"DEL":                    0x7f,
+		"C1 high bound":          0x9f,
+		"zero-width space":       0x200b,
+		"left-to-right mark":     0x200e,
+		"right-to-left override": 0x202e,
+		"word joiner":            0x2060,
+		"line separator":         0x2028,
+		"paragraph separator":    0x2029,
+		"byte-order mark":        0xfeff,
 	}
-	if NoteOK(string(rune(0x9f))) {
-		t.Fatal("C1 high bound should be refused")
+	for name, r := range bad {
+		t.Run(name, func(t *testing.T) {
+			if NoteOK("a" + string(r) + "b") {
+				t.Fatalf("%U should be refused", r)
+			}
+		})
 	}
-	bad := []string{
-		"a\u0000b", "a\u007fb", "a\u0080b", "a\u2028b", "a\u2029b",
-	}
-	for _, note := range bad {
-		if NoteOK(note) {
-			t.Fatalf("note %q should be refused", note)
+}
+
+// FuzzNoteRefusesFormatRunes: an accepted note never carries a format character
+// or a byte-order mark, whatever else it holds.
+func FuzzNoteRefusesFormatRunes(f *testing.F) {
+	f.Add("note")
+	f.Add("a\u202eb")
+	f.Add("a\u200bb")
+	f.Add("a\ufeffb")
+	f.Fuzz(func(t *testing.T, note string) {
+		if len(note) > MaxNoteBytes || !NoteOK(note) {
+			return
 		}
-	}
+		for _, r := range note {
+			if unicode.Is(unicode.Cf, r) || r == '\uFEFF' {
+				t.Fatalf("accepted note holds %U", r)
+			}
+		}
+	})
 }
