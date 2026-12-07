@@ -4,7 +4,7 @@ All notable changes to Vigil are recorded here. Vigil follows
 [Semantic Versioning](https://semver.org/); while the major version is 0, the
 `v0` documents change only by addition.
 
-## [Unreleased]
+## [0.1.2]
 
 ### Added
 
@@ -30,6 +30,7 @@ All notable changes to Vigil are recorded here. Vigil follows
 - `docs/deploy.md` shows the archive check before `sudo`, `IPAccounting=yes`,
   `ReadOnlyPaths=-/var/lib/simplex -/var/lib/augur`, and `--noproxy '*'` on the
   testimony posts.
+- The release gates use Go-TOPS protocol 1.0.0.
 
 ## [0.1.1]
 
