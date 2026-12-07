@@ -33,6 +33,7 @@ var (
 	slugPattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 	rulePattern   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 	shortPattern  = regexp.MustCompile(`^[a-z][a-z0-9_]{0,31}$`)
+	targetPattern = regexp.MustCompile(`^[A-Za-z0-9/._ -]{1,64}$`)
 
 	// reasonCodes is the closed enum of the vendored verdict schema. A code
 	// outside it is a value the pinned contract refuses; a new one arrives with
@@ -87,8 +88,11 @@ type AlertSource struct {
 
 // Alert is one alert as published, reasons in the order given.
 type Alert struct {
-	Name     string
-	Host     string
+	Name string
+	Host string
+	// Target names the thing on the host the alert is about, when Augur
+	// published one. Empty means the key was absent.
+	Target   string
 	Severity string
 	Expected bool
 	Status   string
@@ -186,6 +190,7 @@ type wireSource struct {
 type wireAlert struct {
 	Name           *string        `json:"name"`
 	Host           *string        `json:"host"`
+	Target         jsontext.Value `json:"target"`
 	Severity       *string        `json:"severity"`
 	SourceSeverity jsontext.Value `json:"source_severity"`
 	Expected       *bool          `json:"expected"`
@@ -372,6 +377,10 @@ func (a *wireAlert) check() (Alert, error) {
 	if err := a.checkIdentity(); err != nil {
 		return Alert{}, err
 	}
+	target, err := a.checkTarget()
+	if err != nil {
+		return Alert{}, err
+	}
 	if err := a.checkColour(); err != nil {
 		return Alert{}, err
 	}
@@ -389,6 +398,7 @@ func (a *wireAlert) check() (Alert, error) {
 	return Alert{
 		Name:     *a.Name,
 		Host:     *a.Host,
+		Target:   target,
 		Severity: *a.Severity,
 		Expected: *a.Expected,
 		Status:   *a.Status,
@@ -407,6 +417,26 @@ func (a *wireAlert) checkIdentity() error {
 		return errors.New("host is not a slug")
 	}
 	return nil
+}
+
+// checkTarget reads the optional target: absent is no target, and a present
+// one is a string within the contract's bound. Null is not a way of leaving it
+// out.
+func (a *wireAlert) checkTarget() (string, error) {
+	if a.Target == nil {
+		return "", nil
+	}
+	if a.Target.Kind() == jsontext.KindNull {
+		return "", errors.New("target is null")
+	}
+	var value string
+	if err := json.Unmarshal(a.Target, &value, jsonbound.Option()); err != nil {
+		return "", errors.New("target is not a string")
+	}
+	if !targetPattern.MatchString(value) {
+		return "", errors.New("target is not a target")
+	}
+	return value, nil
 }
 
 func (a *wireAlert) checkColour() error {

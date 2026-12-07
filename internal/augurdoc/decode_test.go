@@ -122,6 +122,25 @@ func TestDecodeVendoredCases(t *testing.T) {
 	}
 }
 
+// TestDecodeTarget: the optional alert target is read as published, and absent
+// is empty.
+func TestDecodeTarget(t *testing.T) {
+	multi := decodeCase(t, "multi-target")
+	if len(multi.Alerts) != 3 {
+		t.Fatalf("multi-target: %d alerts, want three", len(multi.Alerts))
+	}
+	if multi.Alerts[0].Target != "/Volumes/Image" || multi.Alerts[1].Target != "/Volumes/Media" {
+		t.Errorf("multi-target: targets %q/%q", multi.Alerts[0].Target, multi.Alerts[1].Target)
+	}
+	if multi.Alerts[2].Target != "" {
+		t.Errorf("multi-target: the heartbeat carries target %q", multi.Alerts[2].Target)
+	}
+	unmapped := decodeCase(t, "unmapped-target")
+	if len(unmapped.Alerts) == 0 || unmapped.Alerts[0].Target != "unmapped" {
+		t.Errorf("unmapped-target: alerts %+v", unmapped.Alerts)
+	}
+}
+
 // TestDecodeHeader: the testimony header is read as published, absent as nil.
 func TestDecodeHeader(t *testing.T) {
 	blind := decodeCase(t, "blind-unreachable")
@@ -186,6 +205,11 @@ func TestDecodeRefusals(t *testing.T) {
 	add("no overall", unavailable, edit{"overall", absent{}})
 	add("an unknown overall", unavailable, edit{"overall", "BLUE"})
 	add("a null overall", unavailable, edit{"overall", nil})
+	add("a target that is null", unavailable, edit{"alerts/0/target", nil})
+	add("a target that is a number", unavailable, edit{"alerts/0/target", 7})
+	add("a target that is an object", unavailable, edit{"alerts/0/target", map[string]any{"x": "y"}})
+	add("a target with a character outside the bound", unavailable, edit{"alerts/0/target", "vol?1"})
+	add("a target longer than the bound", unavailable, edit{"alerts/0/target", strings.Repeat("a", 65)})
 	add("an offset generated_at", unavailable, edit{"generated_at", "2026-01-15T12:00:00+01:00"})
 	add("a date-only generated_at", unavailable, edit{"generated_at", "2026-01-15"})
 	add("no generated_at", unavailable, edit{"generated_at", absent{}})

@@ -473,6 +473,29 @@ func TestSimplexSummaryConfiguredAugur(t *testing.T) {
 	if code != exitcode.Green || !slices.Equal(order, []string{"augur", "simplex"}) {
 		t.Errorf("exit %d verdicts %v, want 0 [augur simplex]", code, order)
 	}
+
+	// A target Augur publishes reaches the CLI's summary document: it rides
+	// augur.alerts[] and is omitted from every alert that does not carry one.
+	publishAugur(t, freshAugur(t, "multi-target", generated), generated)
+	code, doc, out := summarise(t, summaryConfig+augurAuthority, "--now", pinned)
+	if code != exitcode.Red {
+		t.Fatalf("target case: exit %d, want %d", code, exitcode.Red)
+	}
+	var block struct {
+		Alerts []struct {
+			Name   string `json:"name"`
+			Target string `json:"target"`
+		} `json:"alerts"`
+	}
+	if err := json.Unmarshal(doc.Augur, &block); err != nil {
+		t.Fatalf("decode the block: %v", err)
+	}
+	if len(block.Alerts) != 2 || block.Alerts[0].Target != "/Volumes/Image" || block.Alerts[1].Target != "/Volumes/Media" {
+		t.Fatalf("alerts = %+v, want both targets in order", block.Alerts)
+	}
+	if !strings.Contains(out, `"target":"/Volumes/Image"`) || !strings.Contains(out, `"target":"/Volumes/Media"`) {
+		t.Errorf("the CLI document does not carry the targets: %s", out)
+	}
 }
 
 // TestSimplexSummaryUnavailable: with nothing readable there is no colour. The

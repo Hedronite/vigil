@@ -163,6 +163,7 @@ func states(t *testing.T) map[string]func(t *testing.T) rig {
 		"yellow":            of("yellow", "four"),
 		"cubit-unavailable": of("yellow", "empty"),
 		"red-alerts":        of("red", "four"),
+		"target-alerts":     of("target", "four"),
 		"cubit-stale":       of("cubit-stale", "four"),
 		"augur-stale":       of("augur-stale", "four"),
 		"declaration-drift": of("drift", "four"),

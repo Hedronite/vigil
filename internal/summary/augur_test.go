@@ -84,8 +84,8 @@ func augurCases(t *testing.T) []string {
 			names = append(names, entry.Name())
 		}
 	}
-	if len(names) != 12 {
-		t.Fatalf("%d vendored cases, want 12", len(names))
+	if len(names) != 14 {
+		t.Fatalf("%d vendored cases, want 14", len(names))
 	}
 	return names
 }

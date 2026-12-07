@@ -70,7 +70,9 @@ or an encrypted network; anywhere else it can be read on the way.
   rows are that old answer.
 - `declaration drift:` names the witnesses on another declaration.
 - Panels, in order: verdicts, alerts (when Augur carries any), hosts, sources,
-  Cubit disk (when the summary has it), signals (newest first). A title says
+  Cubit disk (when the summary has it), signals (newest first). An alert row
+  shows the target Augur published beside the name, as
+  `NodeDiskSpaceWarning (/Volumes/Image)`. A title says
   how many rows there are and, when the screen is short, how many show. The
   worst rows come first, and `>` marks the focused panel.
 - A Cubit host that sources call stale keeps its last figures; its rows read

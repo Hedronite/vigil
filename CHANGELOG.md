@@ -4,6 +4,16 @@ All notable changes to Vigil are recorded here. Vigil follows
 [Semantic Versioning](https://semver.org/); while the major version is 0, the
 `v0` documents change only by addition.
 
+## [Unreleased]
+
+### Added
+
+- Augur's optional alert `target` is carried through: the vendored verdict and
+  block schemas and the fourteen mapping cases come from `Hedronite/augur` at
+  `4529f508`, `vigil summary --json` projects `augur.alerts[].target` byte for
+  byte from the block, and Oculi shows it beside the alert name. A summary
+  without a target is unchanged, byte for byte.
+
 ## [0.1.1]
 
 ### Added

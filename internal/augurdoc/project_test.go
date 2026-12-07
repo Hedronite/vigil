@@ -25,7 +25,7 @@ func casesDir(tb testing.TB) string {
 	return filepath.Join(filepath.Dir(file), "..", "..", "testdata", "augur")
 }
 
-// caseNames is every vendored case, and there are twelve of them.
+// caseNames is every vendored case, and there are fourteen of them.
 func caseNames(tb testing.TB) []string {
 	tb.Helper()
 	entries, err := os.ReadDir(casesDir(tb))
@@ -38,8 +38,8 @@ func caseNames(tb testing.TB) []string {
 			names = append(names, entry.Name())
 		}
 	}
-	if len(names) != 12 {
-		tb.Fatalf("found %d vendored cases, want 12", len(names))
+	if len(names) != 14 {
+		tb.Fatalf("found %d vendored cases, want 14", len(names))
 	}
 	return names
 }
@@ -318,4 +318,40 @@ func TestEmptyListsAreWritten(t *testing.T) {
 	if !bytes.Contains(canonical(t, entry), []byte(`"reasons": []`)) {
 		t.Errorf("entry reasons are not an empty list: %s", canonical(t, entry))
 	}
+}
+
+// TestProjectTargetOrder: two targets on one (name, host) keep both, ordered by
+// target after name; a targetless alert keeps the key out.
+func TestProjectTargetOrder(t *testing.T) {
+	starts := time.Date(2026, 1, 15, 11, 0, 0, 0, time.UTC)
+	alert := func(name, target string) augurdoc.Alert {
+		return augurdoc.Alert{
+			Name: name, Host: "host-a", Target: target, Severity: exitcode.SeverityYellow,
+			Status: "active", StartsAt: starts, Replicas: []string{}, Reasons: []string{},
+		}
+	}
+	t.Run("target breaks a name tie", func(t *testing.T) {
+		_, block := augurdoc.Project(&augurdoc.Document{Alerts: []augurdoc.Alert{
+			alert("DiskSpaceCritical", "/Volumes/Media"),
+			alert("DiskSpaceCritical", "/Volumes/Image"),
+		}}, false)
+		if len(block.Alerts) != 2 || block.Alerts[0].Target != "/Volumes/Image" || block.Alerts[1].Target != "/Volumes/Media" {
+			t.Fatalf("alerts = %+v, want Image then Media", block.Alerts)
+		}
+	})
+	t.Run("name breaks a host tie", func(t *testing.T) {
+		_, block := augurdoc.Project(&augurdoc.Document{Alerts: []augurdoc.Alert{
+			alert("Zulu", "/Volumes/Image"),
+			alert("Alpha", "/Volumes/Image"),
+		}}, false)
+		if len(block.Alerts) != 2 || block.Alerts[0].Name != "Alpha" || block.Alerts[1].Name != "Zulu" {
+			t.Fatalf("alerts = %+v, want Alpha then Zulu", block.Alerts)
+		}
+	})
+	t.Run("absent target is omitted", func(t *testing.T) {
+		_, block := augurdoc.Project(&augurdoc.Document{Alerts: []augurdoc.Alert{alert("DiskSpaceCritical", "")}}, false)
+		if bytes.Contains(canonical(t, block), []byte(`"target"`)) {
+			t.Fatalf("a targetless block carries the key:\n%s", canonical(t, block))
+		}
+	})
 }

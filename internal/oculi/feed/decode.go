@@ -107,7 +107,21 @@ func (d *Document) sound() bool {
 	if _, err := time.Parse(time.RFC3339Nano, d.GeneratedAt); err != nil {
 		return false
 	}
-	return colourOrNone(d.Overall) && d.listed() && d.cubitSound()
+	return colourOrNone(d.Overall) && d.listed() && d.augurSound() && d.cubitSound()
+}
+
+// augurSound holds an alert's optional target to the block's bound. The screen
+// renders it beside the name, so a value outside the bound is not a summary.
+func (d *Document) augurSound() bool {
+	if d.Augur == nil {
+		return true
+	}
+	for _, alert := range d.Augur.Alerts {
+		if alert.Target != "" && !targetLabel.MatchString(alert.Target) {
+			return false
+		}
+	}
+	return true
 }
 
 func (d *Document) listed() bool {
@@ -160,6 +174,7 @@ type wireSignal struct {
 var (
 	signalID    = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	signalLabel = regexp.MustCompile(`^[a-z][a-z0-9_.\-]{0,63}$`)
+	targetLabel = regexp.MustCompile(`^[A-Za-z0-9/._ -]{1,64}$`)
 )
 
 // The bounds vigil.signal/v0 puts on ttl, in seconds.
