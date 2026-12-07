@@ -329,9 +329,10 @@ func signalWithNote(t *testing.T, note string) []byte {
 	}})
 }
 
-// TestFormatCharactersAreRead: none refuses a summary or a signal list, and
-// each reaches the screen's side as it was sent.
-func TestFormatCharactersAreRead(t *testing.T) {
+// TestFormatCharactersAreReadInASummary: a summary may carry every format
+// character and the screen writes each out. A signal note refuses them all, so
+// its list is refused rather than shown raw.
+func TestFormatCharactersAreReadInASummary(t *testing.T) {
 	if len(formats()) != 19 {
 		t.Fatalf("%d characters listed", len(formats()))
 	}
@@ -342,8 +343,8 @@ func TestFormatCharactersAreRead(t *testing.T) {
 		if read, failure := decodeSummary(encode(t, doc)); failure != nil || read.Hosts[0].ID != sent {
 			t.Errorf("summary %U: %v", r, failure)
 		}
-		if list, failure := decodeSignals(signalWithNote(t, sent)); failure != nil || len(list) != 1 || list[0].Note != sent {
-			t.Errorf("signal %U: %v", r, failure)
+		if _, failure := decodeSignals(signalWithNote(t, sent)); failure == nil || failure.Reason != SignalsDecode {
+			t.Errorf("signal %U: %v, want %s", r, failure, SignalsDecode)
 		}
 	}
 }

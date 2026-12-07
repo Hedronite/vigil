@@ -5,7 +5,7 @@ generated 2026-01-15T12:00:00Z   fetched 12:00:01Z, 5s ago
     augur    ok          GREEN  age 35s     watchdog_only
   HOSTS (3)
     <U+202E>core<U+200B> GREEN  tcp_connect_ok
-    edge          GREEN  tcp<U+200B>ok tcp<U+200D>up<U+202E>
+    edge          GREEN  tcp<U+200B>ok tcp<U+200D>up<U+202E> dns<U+FEFF>co
     lab           GREEN  tcp_connect_ok
   SOURCES (4)
     simplex             simplex  ok          age 20s
@@ -18,7 +18,7 @@ generated 2026-01-15T12:00:00Z   fetched 12:00:01Z, 5s ago
     lab           work            7.0 GiB    age 5m5s    ok
     lab           cache           512.0 MiB  age 5m5s    ok
   SIGNALS (4)  showing 3 of 4
-    11:59:30Z notice deploy      deploy_rollback   shipped by 👨<U+200D>💻 …
+    11:59:30Z notice deploy      deploy_rollback   shipped by a runner
     11:58:00Z info   deploy      deploy_finish
     11:52:00Z notice deploy      deploy_hold       two hosts held
 q quit  r refresh  tab focus  ? help

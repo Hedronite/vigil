@@ -6,7 +6,12 @@ name, address and path here is a placeholder: `vigil.example.invalid`,
 examples; read them before you use them.
 
 Install the binary first ([README](../README.md#install)), for example as
-`/usr/local/bin/vigil`.
+`/usr/local/bin/vigil`. Before installing it with `sudo`, check the archive in
+a directory you own against the release's `SHA256SUMS`
+(`sha256sum -c --ignore-missing SHA256SUMS`, or
+`shasum -a 256 -c --ignore-missing SHA256SUMS` on macOS), and install only the
+binary that check approved. A bundle checked after `sudo` is checked after it
+may already have run.
 
 ## 1. A user and its directories
 
@@ -154,8 +159,10 @@ RestartSec=5s
 NoNewPrivileges=true
 ProtectSystem=strict
 ProtectHome=true
+ReadOnlyPaths=-/var/lib/simplex -/var/lib/augur
 PrivateTmp=true
 PrivateDevices=true
+IPAccounting=yes
 CapabilityBoundingSet=
 RestrictAddressFamilies=AF_INET AF_INET6
 RestrictSUIDSGID=true
@@ -172,6 +179,12 @@ WantedBy=multi-user.target
 # systemctl enable --now vigil
 $ journalctl -u vigil
 ```
+
+`ReadOnlyPaths=-/var/lib/simplex -/var/lib/augur` keeps the file authorities
+Vigil reads readable while denying it a write, and the leading `-` lets either
+path be absent on a host that pushes those documents instead.
+`IPAccounting=yes` lets the unit's own counters show how much traffic the
+listener carries; it changes no rule in the config.
 
 For a non-loopback listener, append `--allow-nonloopback` to `ExecStart`.
 
@@ -255,8 +268,8 @@ seconds by default):
 
 ```console
 $ (umask 077; printf 'Authorization: Bearer %s\n' "$(cat testimony.token)" > testimony.header)
-$ curl -fsS --max-time 10 -H @testimony.header --data-binary @/var/lib/simplex/probe.json "$VIGIL/v0/testimony/simplex"
-$ curl -fsS --max-time 10 -H @testimony.header --data-binary @/var/lib/augur/verdict.json "$VIGIL/v0/testimony/augur"
+$ curl -fsS --max-time 10 --noproxy '*' -H @testimony.header --data-binary @/var/lib/simplex/probe.json "$VIGIL/v0/testimony/simplex"
+$ curl -fsS --max-time 10 --noproxy '*' -H @testimony.header --data-binary @/var/lib/augur/verdict.json "$VIGIL/v0/testimony/augur"
 ```
 
 Success is `202` with a receipt. Posting the same document again is accepted

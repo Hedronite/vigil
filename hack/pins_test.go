@@ -251,3 +251,176 @@ func TestTheDownloadPagesVerifyOneArchiveOrAll(t *testing.T) {
 		}
 	}
 }
+
+// tableRows returns the body rows of the Markdown table under header, cells
+// trimmed, with the separator row dropped.
+func tableRows(t *testing.T, page, header string) [][]string {
+	t.Helper()
+	in, out := false, [][]string{}
+	for _, line := range strings.Split(page, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "## ") {
+			if in {
+				break
+			}
+			in = trimmed == header
+			continue
+		}
+		if !in || !strings.HasPrefix(trimmed, "|") {
+			continue
+		}
+		cells := strings.Split(trimmed, "|")
+		if len(cells) < 3 {
+			continue
+		}
+		cells = cells[1 : len(cells)-1]
+		for i := range cells {
+			cells[i] = strings.TrimSpace(cells[i])
+		}
+		if strings.HasPrefix(cells[0], "---") {
+			continue
+		}
+		out = append(out, cells)
+	}
+	return out
+}
+
+func backticked(s string) string { return strings.Trim(strings.TrimSpace(s), "`") }
+
+type modRequirement struct {
+	version  string
+	indirect bool
+}
+
+// goModRequirements reads every require line, direct and indirect.
+func goModRequirements(t *testing.T) map[string]modRequirement {
+	t.Helper()
+	reqs := map[string]modRequirement{}
+	in := false
+	for _, line := range strings.Split(read(t, "go.mod"), "\n") {
+		trimmed := strings.TrimSpace(line)
+		switch {
+		case trimmed == "require (":
+			in = true
+			continue
+		case in && trimmed == ")":
+			in = false
+			continue
+		}
+		if !in {
+			continue
+		}
+		indirect := strings.HasSuffix(trimmed, "// indirect")
+		fields := strings.Fields(strings.TrimSpace(strings.TrimSuffix(trimmed, "// indirect")))
+		if len(fields) >= 2 {
+			reqs[fields[0]] = modRequirement{version: fields[1], indirect: indirect}
+		}
+	}
+	return reqs
+}
+
+// TestTheGoTopsProtocolRowMatches: the versions page names the protocol
+// go-tops.yaml declares, so a kit bump that moves one and not the other fails.
+func TestTheGoTopsProtocolRowMatches(t *testing.T) {
+	var cfg struct {
+		Protocol string `yaml:"protocol"`
+	}
+	if err := yaml.Unmarshal([]byte(read(t, "go-tops.yaml")), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Protocol == "" {
+		t.Fatal("go-tops.yaml declares no protocol")
+	}
+	row := "| Go-TOPS | protocol `" + cfg.Protocol + "` | `go-tops.yaml`, `go-tops.lock`, `tools/go.mod` |"
+	if !strings.Contains(read(t, "docs", "versions.md"), row) {
+		t.Errorf("docs/versions.md has no row %q", row)
+	}
+}
+
+// TestTheOculiModuleRowsMatchGoMod: every row of the oculi module table names a
+// module in go.mod, at the version go.mod pins, marked direct or indirect as
+// go.mod marks it.
+func TestTheOculiModuleRowsMatchGoMod(t *testing.T) {
+	reqs := goModRequirements(t)
+	found := 0
+	for _, cells := range tableRows(t, read(t, "docs", "versions.md"), "## Modules of `oculi`") {
+		if len(cells) != 3 || cells[0] == "Module" {
+			continue
+		}
+		path, version, where := backticked(cells[0]), backticked(cells[1]), cells[2]
+		req, ok := reqs[path]
+		if !ok {
+			t.Errorf("docs/versions.md lists %s, which go.mod does not require", path)
+			continue
+		}
+		found++
+		if req.version != version {
+			t.Errorf("%s: the page pins %s, go.mod pins %s", path, version, req.version)
+		}
+		want := "`go.mod`, direct"
+		if req.indirect {
+			want = "`go.mod`, indirect"
+		}
+		if where != want {
+			t.Errorf("%s: the page says %q, go.mod says %q", path, where, want)
+		}
+	}
+	if found < 15 {
+		t.Fatalf("the page lists %d modules, want the oculi set", found)
+	}
+}
+
+// TestTheActionsUsedInCellsNameEveryWorkflow: each pin's Used in cell names
+// exactly the workflows that use that module at that commit.
+func TestTheActionsUsedInCellsNameEveryWorkflow(t *testing.T) {
+	used := map[string]map[string]bool{}
+	for _, name := range workflows(t) {
+		for _, match := range usesLine.FindAllStringSubmatch(read(t, ".github", "workflows", name), -1) {
+			pin := pinned.FindStringSubmatch(strings.TrimSpace(match[1]))
+			if pin == nil {
+				continue
+			}
+			key := pin[1] + "@" + pin[2]
+			if used[key] == nil {
+				used[key] = map[string]bool{}
+			}
+			used[key][name] = true
+		}
+	}
+	want := map[string][]string{}
+	for key, names := range used {
+		list := make([]string, 0, len(names))
+		for name := range names {
+			list = append(list, name)
+		}
+		slices.Sort(list)
+		want[key] = list
+	}
+
+	found := 0
+	for _, cells := range tableRows(t, read(t, "docs", "versions.md"), "## Actions") {
+		if len(cells) != 4 || cells[0] == "Action" {
+			continue
+		}
+		key := backticked(cells[0]) + "@" + backticked(cells[2])
+		names, ok := want[key]
+		if !ok {
+			t.Errorf("docs/versions.md names %s, which no workflow uses", key)
+			continue
+		}
+		found++
+		var got []string
+		for _, name := range strings.Split(cells[3], ",") {
+			if name = backticked(name); name != "" {
+				got = append(got, name)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, names) {
+			t.Errorf("%s is used in %v, the page says %v", key, names, got)
+		}
+	}
+	if found != len(want) {
+		t.Errorf("the page names %d pins, the workflows use %d", found, len(want))
+	}
+}

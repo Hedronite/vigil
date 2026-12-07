@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/Hedronite/vigil/internal/augurdoc"
@@ -91,6 +92,88 @@ func TestAPushTokenOnTheWrongRouteKeepsItsAnswer(t *testing.T) {
 		rec := probe(opts, source, "Bearer "+token)
 		if rec.Code != http.StatusUnauthorized || rec.Body.String() != UnauthorizedBody {
 			t.Errorf("%s with %s: %d %q", source, token, rec.Code, rec.Body.String())
+		}
+	}
+}
+
+// getProbe is one GET at a route, with the credential as given.
+func getProbe(opts Options, method, path, authorization string) *httptest.ResponseRecorder {
+	req := httptest.NewRequestWithContext(context.Background(), method, path, nil)
+	if authorization != "" {
+		req.Header.Set("Authorization", authorization)
+	}
+	rec := httptest.NewRecorder()
+	routes(opts).ServeHTTP(rec, req)
+	return rec
+}
+
+// TestUnknownV0PathsAuthenticateBeforeNotFound: an unknown /v0/* path answers
+// the byte-identical 401 to an unauthenticated caller, because every /v0/*
+// route is behind the read token; a caller holding the token is told 404.
+// /healthz stays open, and a path outside /v0/ is 404 without a credential.
+func TestUnknownV0PathsAuthenticateBeforeNotFound(t *testing.T) {
+	opts := pushShapes(t)["everything pushed"]
+	ref := getProbe(opts, http.MethodGet, "/v0/summary", "")
+	if ref.Code != http.StatusUnauthorized || ref.Body.String() != UnauthorizedBody {
+		t.Fatalf("baseline: %d %q", ref.Code, ref.Body.String())
+	}
+	unknown := []string{"/v0/nonexistent", "/v0/", "/v0/hosts/lab/extra"}
+	for _, path := range unknown {
+		for _, method := range []string{http.MethodGet, http.MethodPost, http.MethodDelete} {
+			got := getProbe(opts, method, path, "")
+			if got.Code != ref.Code || got.Body.String() != ref.Body.String() || !reflect.DeepEqual(got.Header(), ref.Header()) {
+				t.Errorf("%s %s without a credential: %d %q %v, want the baseline 401", method, path, got.Code, got.Body.String(), got.Header())
+			}
+		}
+	}
+	for _, path := range unknown {
+		got := getProbe(opts, http.MethodGet, path, "Bearer read")
+		if got.Code != http.StatusNotFound || !strings.Contains(got.Body.String(), `"not_found"`) {
+			t.Errorf("%s with the read token: %d %q, want 404 not_found", path, got.Code, got.Body.String())
+		}
+	}
+	if got := getProbe(opts, http.MethodGet, "/healthz", ""); got.Code != http.StatusOK {
+		t.Errorf("healthz without a credential: %d", got.Code)
+	}
+	if got := getProbe(opts, http.MethodGet, "/nope", ""); got.Code != http.StatusNotFound || !strings.Contains(got.Body.String(), `"not_found"`) {
+		t.Errorf("a path outside /v0/ without a credential: %d %q", got.Code, got.Body.String())
+	}
+}
+
+// TestBearerTokenFraming: the scheme is case-insensitive and one ASCII space
+// follows it. Every other spelling is no credential at all.
+func TestBearerTokenFraming(t *testing.T) {
+	for _, header := range []string{"Bearer tok", "bearer tok", "BEARER tok", "BeArEr tok"} {
+		if got := bearerToken(header); !bytes.Equal(got, []byte("tok")) {
+			t.Errorf("bearerToken(%q) = %q, want tok", header, got)
+		}
+	}
+	for _, header := range []string{"", "Bearer", "Bearer ", "Bearer  tok", "Bearer\ttok", "Basic tok", "Bearerx tok"} {
+		if got := bearerToken(header); got != nil {
+			t.Errorf("bearerToken(%q) = %q, want no credential", header, got)
+		}
+	}
+	// Space around the secret is trimmed, as before, once the framing holds.
+	if got := bearerToken("Bearer tok "); !bytes.Equal(got, []byte("tok")) {
+		t.Errorf("bearerToken with a trailing space = %q, want the trimmed token", got)
+	}
+}
+
+// TestBearerSchemeIsCaseInsensitiveOnTheWire: a lowercase scheme opens the
+// route, and every malformed framing gets the byte-identical 401.
+func TestBearerSchemeIsCaseInsensitiveOnTheWire(t *testing.T) {
+	opts := pushShapes(t)["everything pushed"]
+	opts.Build = staticDoc(t)
+	for _, header := range []string{"bearer read", "BEARER read", "BeArEr read"} {
+		if got := getProbe(opts, http.MethodGet, "/v0/summary", header); got.Code != http.StatusOK {
+			t.Errorf("%q: %d %q, want 200", header, got.Code, got.Body.String())
+		}
+	}
+	ref := getProbe(opts, http.MethodGet, "/v0/summary", "")
+	for _, header := range []string{"Bearer  read", "Bearer\tread", "Bearer", "Bearer ", "Basic read"} {
+		got := getProbe(opts, http.MethodGet, "/v0/summary", header)
+		if got.Code != ref.Code || got.Body.String() != ref.Body.String() || !reflect.DeepEqual(got.Header(), ref.Header()) {
+			t.Errorf("%q: %d %q %v, want the baseline 401", header, got.Code, got.Body.String(), got.Header())
 		}
 	}
 }

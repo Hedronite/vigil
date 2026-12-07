@@ -404,12 +404,12 @@ func withFormats(t *testing.T) rig {
 		t.Fatal(err)
 	}
 	object(t, array(t, doc["hosts"])[0])["id"] = rlo + "core" + zwsp
-	object(t, array(t, doc["hosts"])[1])["reasons"] = []any{"tcp" + zwsp + "ok", "tcp" + zwj + "up" + rlo}
+	object(t, array(t, doc["hosts"])[1])["reasons"] = []any{"tcp" + zwsp + "ok", "tcp" + zwj + "up" + rlo, "dns" + string(rune(0xFEFF)) + "co"}
 	var ring []any
 	if err := json.Unmarshal(ringOf(t, "four"), &ring); err != nil {
 		t.Fatal(err)
 	}
-	object(t, ring[3])["note"] = "shipped by " + string(rune(0x1F468)) + zwj + string(rune(0x1F4BB)) + " " + rlo + "txt_exe" + zwsp
+	object(t, ring[3])["note"] = "shipped by a runner"
 	summary, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)
@@ -439,9 +439,9 @@ func array(t *testing.T, v any) []any {
 	return a
 }
 
-// TestFormatCharactersAreWrittenOut: in a host id, a reason and a signal note,
-// on the screen at both sizes and in the one-shot frame, each shows as its
-// code and none reaches the output itself. Nothing is refused for holding one.
+// TestFormatCharactersAreWrittenOut: in a host id and a reason, on the screen at
+// both sizes and in the one-shot frame, each shows as its code and none reaches
+// the output itself. A summary is not refused for holding one.
 func TestFormatCharactersAreWrittenOut(t *testing.T) {
 	r := states(t)["format-characters"](t)
 	snap := r.feed.Snapshot()
@@ -456,15 +456,11 @@ func TestFormatCharactersAreWrittenOut(t *testing.T) {
 		if i := strings.IndexFunc(frame, func(c rune) bool { return unicode.Is(unicode.Cf, c) }); i >= 0 {
 			t.Errorf("%s: a format character reaches the output at byte %d", name, i)
 		}
-		for _, want := range []string{"<U+202E>core<U+200B>", "tcp<U+200B>ok tcp<U+200D>up<U+202E>"} {
+		for _, want := range []string{"<U+202E>core<U+200B>", "tcp<U+200B>ok tcp<U+200D>up<U+202E> dns<U+FEFF>co"} {
 			if !strings.Contains(frame, want) {
 				t.Errorf("%s: no %q in:\n%s", name, want, frame)
 			}
 		}
-	}
-	note := "shipped by " + string(rune(0x1F468)) + "<U+200D>" + string(rune(0x1F4BB)) + " <U+202E>txt_exe<U+200B>"
-	if !strings.Contains(frames["one-shot"], note) {
-		t.Errorf("the note is not written out:\n%s", frames["one-shot"])
 	}
 }
 

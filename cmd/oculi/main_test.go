@@ -358,13 +358,13 @@ func TestOnceWritesFormatCharactersOut(t *testing.T) {
 	if !ok {
 		t.Fatalf("host: %v", hosts[0])
 	}
-	host["id"], host["reasons"] = "ed"+rlo+"ge", []any{"tcp" + zwsp + "ok", "dns" + bom + "co" + shy + "op"}
+	host["id"], host["reasons"] = "ed"+rlo+"ge", []any{"tcp" + zwsp + "ok", "dns" + bom + "co" + shy + "op", "sig" + zwj + "nal"}
 	summaryBody, err := json.Marshal(doc)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ring, err := json.Marshal([]any{map[string]any{
-		"apiVersion": "vigil.signal/v0", "source": "deploy", "kind": "step", "severity": "info", "note": "by a" + zwj + "b",
+		"apiVersion": "vigil.signal/v0", "source": "deploy", "kind": "step", "severity": "info", "note": "a plain note",
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -383,7 +383,7 @@ func TestOnceWritesFormatCharactersOut(t *testing.T) {
 	if res.code != 0 || res.stderr != "" {
 		t.Fatalf("%d %q", res.code, res.stderr)
 	}
-	for _, want := range []string{"ed<U+202E>ge", "tcp<U+200B>ok", "dns<U+FEFF>co<U+00AD>op", "by a<U+200D>b"} {
+	for _, want := range []string{"ed<U+202E>ge", "tcp<U+200B>ok", "dns<U+FEFF>co<U+00AD>op", "sig<U+200D>nal"} {
 		if !strings.Contains(res.stdout, want) {
 			t.Errorf("no %q in:\n%s", want, res.stdout)
 		}
@@ -493,7 +493,7 @@ func TestTheScreen(t *testing.T) {
 	if _, ok := res.screens[0].(ui.Model); !ok {
 		t.Errorf("screen = %T", res.screens[0])
 	}
-	if !slices.Equal(res.unset, []string{"TEA_TRACE", "TEA_DEBUG"}) {
+	if !slices.Equal(res.unset, []string{"TEA_TRACE", "TEA_DEBUG", "UV_DEBUG"}) {
 		t.Errorf("cleared %v", res.unset)
 	}
 	for name, tc := range map[string]struct {

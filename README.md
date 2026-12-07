@@ -157,7 +157,7 @@ No error ever exits 0, 1 or 2.
 | 2 | `summary`: RED |
 | 3 | usage or configuration error |
 | 4 | `summary`: no authority could be read (the document is still printed). Others: backend unreachable |
-| 5 | startup: a token file, the listen address or the bind |
+| 5 | startup: a token file, the listen address or the bind; or a shutdown that outlived its deadline |
 | 6 | internal error, or the output could not be written |
 
 ## Reasons and codes

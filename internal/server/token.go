@@ -199,10 +199,17 @@ func tokenAuthorized(presented []byte, want [32]byte) bool {
 	return subtle.ConstantTimeCompare(got[:], want[:]) == 1
 }
 
+// bearerToken reads RFC 9110's Bearer credentials: the scheme is
+// case-insensitive and is followed by exactly one ASCII space before the
+// token. Anything else is no credential, which gets the same 401.
 func bearerToken(h string) []byte {
-	const prefix = "Bearer "
-	if !strings.HasPrefix(h, prefix) {
+	const scheme = "Bearer"
+	if len(h) <= len(scheme) || !strings.EqualFold(h[:len(scheme)], scheme) || h[len(scheme)] != ' ' {
 		return nil
 	}
-	return []byte(strings.TrimSpace(h[len(prefix):]))
+	token := h[len(scheme)+1:]
+	if token == "" || token[0] == ' ' {
+		return nil
+	}
+	return []byte(strings.TrimSpace(token))
 }

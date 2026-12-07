@@ -1,6 +1,7 @@
 package signals
 
 import (
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -25,6 +26,11 @@ func forbiddenRune(r rune) bool {
 		return true
 	}
 	if r >= 0x80 && r <= 0x9f {
+		return true
+	}
+	// Format characters draw nothing and reorder what they sit among; a
+	// byte-order mark is refused as well, even where it is not Cf.
+	if unicode.Is(unicode.Cf, r) || r == '\uFEFF' {
 		return true
 	}
 	return r == '\u2028' || r == '\u2029'

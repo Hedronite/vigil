@@ -7,7 +7,7 @@ generated 2026-01-15T12:00:00Z   fetched 12:00:01Z, 5s ago
 
   HOSTS (3)
     <U+202E>core<U+200B> GREEN  tcp_connect_ok
-    edge          GREEN  tcp<U+200B>ok tcp<U+200D>up<U+202E>
+    edge          GREEN  tcp<U+200B>ok tcp<U+200D>up<U+202E> dns<U+FEFF>co
     lab           GREEN  tcp_connect_ok
 
   SOURCES (4)
@@ -23,7 +23,7 @@ generated 2026-01-15T12:00:00Z   fetched 12:00:01Z, 5s ago
     lab           cache           512.0 MiB  age 5m5s    ok
 
   SIGNALS (4)
-    11:59:30Z notice deploy      deploy_rollback   shipped by 👨<U+200D>💻 <U+202E>txt_exe<U+200B>
+    11:59:30Z notice deploy      deploy_rollback   shipped by a runner
     11:58:00Z info   deploy      deploy_finish
     11:52:00Z notice deploy      deploy_hold       two hosts held
     11:40:00Z info   deploy      deploy_start      rolling out

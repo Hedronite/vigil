@@ -320,3 +320,16 @@ func staticDoc(t *testing.T) DocumentBuilder {
 		}, nil
 	}
 }
+
+// TestShutdownTimeoutUsesTheDefault: zero and negative keep the five-second
+// deadline; a positive value is used as given.
+func TestShutdownTimeoutUsesTheDefault(t *testing.T) {
+	for _, opts := range []Options{{}, {ShutdownTimeout: -time.Second}} {
+		if got := opts.shutdownTimeout(); got != shutdownTimeout {
+			t.Errorf("Options%+v: %v, want the default %v", opts, got, shutdownTimeout)
+		}
+	}
+	if got := (Options{ShutdownTimeout: time.Second}).shutdownTimeout(); got != time.Second {
+		t.Errorf("a set timeout = %v, want 1s", got)
+	}
+}

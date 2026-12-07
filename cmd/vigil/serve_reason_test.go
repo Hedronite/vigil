@@ -19,6 +19,9 @@ import (
 // opened and served. The request below promises a body and never sends it, so
 // it is still in flight when the deadline passes.
 func TestAShutdownPastItsDeadlineIsServeFailed(t *testing.T) {
+	old := serveShutdownTimeout
+	serveShutdownTimeout = 100 * time.Millisecond
+	t.Cleanup(func() { serveShutdownTimeout = old })
 	cfg, _, signalSecret := serveFixture(t)
 	addr := listenFromConfig(t, cfg)
 	ctx, cancel := context.WithCancel(context.Background())
@@ -42,7 +45,7 @@ func TestAShutdownPastItsDeadlineIsServeFailed(t *testing.T) {
 		if code != exitcode.Startup || !strings.Contains(got, `"serve_failed"`) {
 			t.Fatalf("exit=%d stderr=%q, want exit %d and serve_failed", code, got, exitcode.Startup)
 		}
-	case <-time.After(30 * time.Second):
+	case <-time.After(10 * time.Second):
 		t.Fatal("serve did not end")
 	}
 }
@@ -72,22 +75,25 @@ func holdARequest(t *testing.T, addr, token string) net.Conn {
 }
 
 // Only the listen operation is a bind failure. An accept that fails after the
-// listener opened, a deadline and any other error are serve_failed.
+// listener opened or a deadline is serve_failed saying serve stopped; an error
+// before the listener opened, such as a refused option, says serve did not
+// start. Runtime errors never carry their own text.
 func TestOnlyAListenErrorIsBindFailed(t *testing.T) {
 	cause := errors.New("cause")
 	for name, tc := range map[string]struct {
 		err  error
-		want string
+		code string
+		why  string
 	}{
-		"listen":         {fmt.Errorf("bind: %w", &net.OpError{Op: "listen", Net: "tcp", Err: cause}), "bind_failed"},
-		"accept":         {&net.OpError{Op: "accept", Net: "tcp", Err: cause}, "serve_failed"},
-		"deadline":       {context.DeadlineExceeded, "serve_failed"},
-		"anything else":  {cause, "serve_failed"},
-		"listen in text": {errors.New("listen tcp: refused"), "serve_failed"},
+		"listen":          {fmt.Errorf("bind: %w", &net.OpError{Op: "listen", Net: "tcp", Err: cause}), "bind_failed", "the listener could not bind at 127.0.0.1:10082"},
+		"accept":          {&net.OpError{Op: "accept", Net: "tcp", Err: cause}, "serve_failed", "serve stopped on an error"},
+		"deadline":        {context.DeadlineExceeded, "serve_failed", "serve stopped on an error"},
+		"before listener": {errors.New("signal token hash is missing"), "serve_failed", "serve did not start on an error"},
+		"listen in text":  {errors.New("listen tcp: refused"), "serve_failed", "serve did not start on an error"},
 	} {
 		got, ok := exitcode.As(serveFailure(tc.err, "127.0.0.1:10082"))
-		if !ok || got.Code != tc.want || got.Exit != exitcode.Startup {
-			t.Errorf("%s: %+v, want %s at exit %d", name, got, tc.want, exitcode.Startup)
+		if !ok || got.Code != tc.code || got.Exit != exitcode.Startup || got.Message != tc.why {
+			t.Errorf("%s: %+v, want %s/%q at exit %d", name, got, tc.code, tc.why, exitcode.Startup)
 		}
 	}
 }
