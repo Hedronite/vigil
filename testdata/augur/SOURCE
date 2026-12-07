@@ -1,9 +1,9 @@
 repo: Hedronite/augur
-commit: ebcf220afbfd7c63500fd78d89b80f2c621478a7
-note: byte-for-byte copies of the two Augur schemas and the twelve mapping cases, fetched from the commit above.
+commit: 4529f508949cebe40ffdc11f6ae076efc2c70990
+note: byte-for-byte copies of the two Augur schemas and the fourteen mapping cases, fetched from the commit above.
 files:
-  - schema/augur.verdict.v0.schema.json 4167a5413a56a57d8c3874d6503d992eb4facec883646da369589023e0df989f schema/verdict.v0.json
-  - schema/augur.vigil-block.v0.schema.json c7aec8d762f6600e2e86899f0568787d7a733b4a3db81ba68bba21c255547815 schema/vigil-block.v0.json
+  - schema/augur.verdict.v0.schema.json 3b1b36691ffdc8fef116e645c4217b0a9597b99dd036648e59cf129d3801d878 schema/verdict.v0.json
+  - schema/augur.vigil-block.v0.schema.json 83b55e2ed9a2691038ce73cdea252e5c9a2af556c3ad58108d2a7c35ee139082 schema/vigil-block.v0.json
   - testdata/augur/blind-unreachable/verdict.json c85f47718c3d8c5188e0bb496859131791afc8daf88faf5e0243f7e4d9fd7314 testdata/vigil/blind-unreachable/verdict.json
   - testdata/augur/blind-unreachable/verdict_entry.json 2ae9502aa0fe57c30b161543f716db9deea50f6316617661fe453172fd56d6a9 testdata/vigil/blind-unreachable/verdict_entry.json
   - testdata/augur/blind-unreachable/block.json 65cd5f1d899ef750ae08e1423c9759ab478b8995f8a1c706f5cb8c148f86b659 testdata/vigil/blind-unreachable/block.json
@@ -16,6 +16,9 @@ files:
   - testdata/augur/held-only/verdict.json 922d6bae8efdcf04a6b5b2657473b5532b4b47693d9fd67418d53ea3ef9b5f6b testdata/vigil/held-only/verdict.json
   - testdata/augur/held-only/verdict_entry.json 17966d11cc76b43ad6f5df7164f3c572a082358ee99a49feca2d3c96891b077e testdata/vigil/held-only/verdict_entry.json
   - testdata/augur/held-only/block.json 3e6ef132f482e28d7299f70156c54ffee4cdaaac32ea209199fdc1439d57c4db testdata/vigil/held-only/block.json
+  - testdata/augur/multi-target/verdict.json 37534cd43111c40f51c34005d131514f83cb942c96a5dcc55a5d9999a74eeb1f testdata/vigil/multi-target/verdict.json
+  - testdata/augur/multi-target/verdict_entry.json 3cf13a48a435050ee29c21dbd2dfec91fc5b6b2f8a9ba862fa56b285ba3b3fd4 testdata/vigil/multi-target/verdict_entry.json
+  - testdata/augur/multi-target/block.json 2305c6b4c9d6749bd44baa953d8e00d7b349ff31985f1af1529d8ad0c07ff0c0 testdata/vigil/multi-target/block.json
   - testdata/augur/red-escalated/verdict.json 26415ec29e395791388d1bec8e12a26ded998c2456d44eed6d266646d0047a8c testdata/vigil/red-escalated/verdict.json
   - testdata/augur/red-escalated/verdict_entry.json 3cf13a48a435050ee29c21dbd2dfec91fc5b6b2f8a9ba862fa56b285ba3b3fd4 testdata/vigil/red-escalated/verdict_entry.json
   - testdata/augur/red-escalated/block.json 136a10174136a4edaf8c0a2e915fe9175f025806b848a6c7fa57966431aa8790 testdata/vigil/red-escalated/block.json
@@ -34,6 +37,9 @@ files:
   - testdata/augur/unmapped-host/verdict.json 146a02b8df6339b2ab6a14df0adca0b6dbd152b38282999e928338cbc02386c9 testdata/vigil/unmapped-host/verdict.json
   - testdata/augur/unmapped-host/verdict_entry.json 2910247e0e3f8c3b08af6cdbb6b876d71e5f86fe6bf15176f6874ed3d7642d8e testdata/vigil/unmapped-host/verdict_entry.json
   - testdata/augur/unmapped-host/block.json a8c99688075f284cc301a033d3c8e13a7c552aeb71d37d05b015396ac72bd5f9 testdata/vigil/unmapped-host/block.json
+  - testdata/augur/unmapped-target/verdict.json 8972deb186f7d409184c55bd02abf4df8b941b94ca75580a8f2c6a748ee32049 testdata/vigil/unmapped-target/verdict.json
+  - testdata/augur/unmapped-target/verdict_entry.json 2910247e0e3f8c3b08af6cdbb6b876d71e5f86fe6bf15176f6874ed3d7642d8e testdata/vigil/unmapped-target/verdict_entry.json
+  - testdata/augur/unmapped-target/block.json 2fc8cabd5f3bdb52ad85377466ced3e1e8553fef1e2a38b286fea1d305153d38 testdata/vigil/unmapped-target/block.json
   - testdata/augur/unnamed-name/verdict.json e58ffe9abf9826e36f7a517ed376adb19e345bcba97b6214126aa61736ae32fc testdata/vigil/unnamed-name/verdict.json
   - testdata/augur/unnamed-name/verdict_entry.json 2910247e0e3f8c3b08af6cdbb6b876d71e5f86fe6bf15176f6874ed3d7642d8e testdata/vigil/unnamed-name/verdict_entry.json
   - testdata/augur/unnamed-name/block.json 31e80504092ec2f8fadba9feecc15a3656884225577b47da3793f1488bce1202 testdata/vigil/unnamed-name/block.json

@@ -101,9 +101,13 @@ func alertPanel(a *augurdoc.Block) panel {
 		p.note = strconv.Itoa(a.Omitted) + " more not carried"
 	}
 	for _, alert := range a.Alerts {
+		name := alert.Name
+		if alert.Target != "" {
+			name += " (" + alert.Target + ")"
+		}
 		p.rows = append(p.rows, join(
 			pad(alert.Severity, 7, severityTone(alert.Severity)), pad(alert.Host, 10, plain),
-			pad(alert.Name, 24, plain), text("since "+since(alert.StartsAt))))
+			pad(name, 24, plain), text("since "+since(alert.StartsAt))))
 	}
 	return p
 }

@@ -196,6 +196,11 @@ func cubitHost(t *testing.T, doc map[string]any, i int) map[string]any {
 	return object(t, array(t, object(t, doc["cubit"])["hosts"])[i])
 }
 
+func augurAlert(t *testing.T, doc map[string]any, i int) map[string]any {
+	t.Helper()
+	return object(t, array(t, object(t, doc["augur"])["alerts"])[i])
+}
+
 func TestAnotherAPIVersionIsASchemaMajor(t *testing.T) {
 	for name, change := range map[string]func(map[string]any){
 		"next major":                 func(d map[string]any) { d["apiVersion"] = "vigil.summary/v1" },
@@ -248,6 +253,19 @@ func TestWhatTheSchemaRefusesAndTheScreenWouldReadAsAnAnswer(t *testing.T) {
 		if sch.Validate(doc) == nil {
 			t.Errorf("%s: the schema accepts it", name)
 		}
+	}
+}
+
+// TestTargetSpacesNeverReachTheScreen: the alert panel shows a target beside
+// the name, so a leading, trailing or repeated space is refused.
+func TestTargetSpacesNeverReachTheScreen(t *testing.T) {
+	for _, value := range []string{" lead", "trail ", "double  space"} {
+		t.Run(fmt.Sprintf("%q", value), func(t *testing.T) {
+			failure := edit(t, func(d map[string]any) { augurAlert(t, d, 0)["target"] = value })
+			if failure == nil || failure.Reason != BadDocument {
+				t.Errorf("%q: %v, want %s", value, failure, BadDocument)
+			}
+		})
 	}
 }
 

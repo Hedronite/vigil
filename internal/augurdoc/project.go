@@ -1,6 +1,7 @@
 package augurdoc
 
 import (
+	"cmp"
 	"sort"
 	"time"
 
@@ -54,6 +55,7 @@ type Raising struct {
 type BlockAlert struct {
 	Name     string   `json:"name"`
 	Host     string   `json:"host"`
+	Target   string   `json:"target,omitempty"`
 	Severity string   `json:"severity"`
 	StartsAt string   `json:"starts_at"`
 	RuleID   *string  `json:"rule_id"`
@@ -137,7 +139,8 @@ func partition(alerts []Alert, raising []Alert) (Counts, []Alert) {
 }
 
 // less orders two alerts: severity (RED first), starts_at ascending, host,
-// name. (host, name) is unique in a verdict, so the order is total.
+// name, target. (host, name, target) is unique in a verdict, so the order is
+// total.
 func less(a, b Alert) bool {
 	if a.Severity != b.Severity {
 		return a.Severity == exitcode.SeverityRed
@@ -151,7 +154,10 @@ func less(a, b Alert) bool {
 	if a.Host > b.Host {
 		return false
 	}
-	return a.Name < b.Name
+	if c := cmp.Compare(a.Name, b.Name); c != 0 {
+		return c == -1
+	}
+	return cmp.Compare(a.Target, b.Target) == -1
 }
 
 // sortAlerts puts the raising alerts in the block's order.
@@ -169,6 +175,7 @@ func blockAlert(alert Alert) BlockAlert {
 	return BlockAlert{
 		Name:     alert.Name,
 		Host:     alert.Host,
+		Target:   alert.Target,
 		Severity: severity,
 		StartsAt: stamp(alert.StartsAt),
 		RuleID:   alert.RuleID,
