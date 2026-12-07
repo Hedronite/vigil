@@ -54,6 +54,32 @@ func TestNoteRefusals(t *testing.T) {
 	}
 }
 
+// TestNoteC1Boundaries pins both comparisons on the C1 control range and the
+// printable bounds beside them: 0x80 and 0x9f are refused, 0x7f is DEL, and
+// 0xa0 is the first code after C1, not part of it.
+func TestNoteC1Boundaries(t *testing.T) {
+	cases := []struct {
+		name string
+		r    rune
+		ok   bool
+	}{
+		{"unit separator 0x1f", 0x1f, false},
+		{"space 0x20", 0x20, true},
+		{"tilde 0x7e", 0x7e, true},
+		{"DEL 0x7f", 0x7f, false},
+		{"C1 low bound 0x80", 0x80, false},
+		{"C1 high bound 0x9f", 0x9f, false},
+		{"no-break space 0xa0", 0xa0, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := NoteOK(string(tc.r)); got != tc.ok {
+				t.Fatalf("NoteOK(%U) = %v, want %v", tc.r, got, tc.ok)
+			}
+		})
+	}
+}
+
 // FuzzNoteRefusesFormatRunes: an accepted note never carries a format character
 // or a byte-order mark, whatever else it holds.
 func FuzzNoteRefusesFormatRunes(f *testing.F) {
