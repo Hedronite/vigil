@@ -141,6 +141,17 @@ func TestDecodeTarget(t *testing.T) {
 	}
 }
 
+// TestDecodeTargetSpaces: a target is trimmed and holds no run of two spaces.
+// The decoder refuses a leading, trailing or repeated space.
+func TestDecodeTargetSpaces(t *testing.T) {
+	for _, value := range []string{" lead", "trail ", "double  space"} {
+		t.Run(strconv.Quote(value), func(t *testing.T) {
+			_, err := augurdoc.Decode(mutated(t, edit{"alerts/0/target", value}))
+			wantUnavailable(t, err, reasons.SourceUnavailable)
+		})
+	}
+}
+
 // TestDecodeHeader: the testimony header is read as published, absent as nil.
 func TestDecodeHeader(t *testing.T) {
 	blind := decodeCase(t, "blind-unreachable")

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Hedronite/vigil/internal/exitcode"
@@ -435,6 +436,9 @@ func (a *wireAlert) checkTarget() (string, error) {
 	}
 	if !targetPattern.MatchString(value) {
 		return "", errors.New("target is not a target")
+	}
+	if strings.HasPrefix(value, " ") || strings.HasSuffix(value, " ") || strings.Contains(value, "  ") {
+		return "", errors.New("target has a leading, trailing or repeated space")
 	}
 	return value, nil
 }

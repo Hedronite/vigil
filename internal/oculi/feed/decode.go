@@ -117,11 +117,18 @@ func (d *Document) augurSound() bool {
 		return true
 	}
 	for _, alert := range d.Augur.Alerts {
-		if alert.Target != "" && !targetLabel.MatchString(alert.Target) {
+		if alert.Target != "" && !targetSound(alert.Target) {
 			return false
 		}
 	}
 	return true
+}
+
+// targetSound reports whether a target is the block's shape: within the bound,
+// with no leading, trailing or repeated space. The screen shows it as it is.
+func targetSound(s string) bool {
+	return targetLabel.MatchString(s) &&
+		!strings.HasPrefix(s, " ") && !strings.HasSuffix(s, " ") && !strings.Contains(s, "  ")
 }
 
 func (d *Document) listed() bool {
