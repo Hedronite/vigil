@@ -32,7 +32,7 @@ func TestSummaryCapsAreTheDecodersCaps(t *testing.T) {
 	}
 	cache := map[string]any{"kind": "sccache", "bytes": 0}
 	top := map[string]any{"name": "app", "bytes": 0}
-	// 16 is the most hosts a pushed Cubit source may configure; seven is the
+	// 16 is the most hosts a pushed Cubit source may configure; ten is the
 	// number of cache kinds, each of which appears once.
 	for _, tc := range []struct {
 		name, at, path string
@@ -41,7 +41,7 @@ func TestSummaryCapsAreTheDecodersCaps(t *testing.T) {
 	}{
 		{"cubit hosts", "/cubit/hosts", "cubit/hosts", host, 16},
 		{"cubit roots", "/cubit/hosts/0/disk/roots", "cubit/hosts/0/disk/roots", root, cubitdoc.MaxRoots},
-		{"cubit caches", "/cubit/hosts/0/disk/roots/0/caches", "cubit/hosts/0/disk/roots/0/caches", cache, 7},
+		{"cubit caches", "/cubit/hosts/0/disk/roots/0/caches", "cubit/hosts/0/disk/roots/0/caches", cache, 10},
 		{"cubit top", "/cubit/hosts/0/disk/roots/0/top", "cubit/hosts/0/disk/roots/0/top", top, cubitdoc.TopEntries},
 		{"scry reasons", "/scry/reasons", "scry/reasons", "internal", scrydoc.MaxReasons},
 	} {

@@ -13,7 +13,7 @@ import (
 )
 
 // This file pins the Cubit contract the summary and config schemas carry:
-// the vendored cubit.scan/v0 and its seven oracle pairs, the closed cubit{}
+// the vendored cubit.scan/v0 and its ten oracle pairs, the closed cubit{}
 // block, and the push form of a cubit source. util helpers live beside the
 // other schema tests.
 
@@ -46,8 +46,8 @@ func TestVendoredCubitDigests(t *testing.T) {
 			t.Errorf("%s has sha256 %s, SOURCE records %s", local, got, want)
 		}
 	}
-	if listed != 17 {
-		t.Fatalf("SOURCE lists %d files, want the scan schema and sixteen case files", listed)
+	if listed != 21 {
+		t.Fatalf("SOURCE lists %d files, want the scan schema and twenty case files", listed)
 	}
 }
 
