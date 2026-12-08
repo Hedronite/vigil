@@ -4,6 +4,17 @@ All notable changes to Vigil are recorded here. Vigil follows
 [Semantic Versioning](https://semver.org/); while the major version is 0, the
 `v0` documents change only by addition.
 
+## [Unreleased]
+
+### Added
+
+- The vendored `cubit.scan/v0` schema and ten golden pairs come from
+  `Hedronite/cubit` at `cb08f093`: an observed document may carry the
+  `go-mod-cache`, `bun-cache` and `npm-cache` root modes and cache kinds.
+  `cubit{}` accepts the optional `resources[]` member, ignores it, and keeps
+  the roots-only projection; pre-B1 summaries stay byte-identical, and Cubit
+  still never colours `overall`, `verdicts[]`, `hosts[]` or an exit code.
+
 ## [0.1.2]
 
 ### Added

@@ -1,8 +1,12 @@
 repo: Hedronite/cubit
-commit: db658f591366898c04ecc6353909d96e0efa2303
-note: byte-for-byte copies of the Cubit scan schema and the eight golden pairs, fetched from the commit above.
+commit: cb08f0935ed8d4ec4b42ff8580bf43aa5bc0fb5c
+note: byte-for-byte copies of the Cubit scan schema and the ten golden pairs, fetched from the commit above.
 files:
-  - schema/cubit.scan.v0.schema.json 492757d83a659d477e6bd96d2de45ddb2124a60848d490e0e9bd5ef9b5fb1b22 schemas/cubit.scan.v0.schema.json
+  - schema/cubit.scan.v0.schema.json 2d4d8860ef600ae76a16d337c797f2b5adf96517a776d9924eaca084c630ea32 schemas/cubit.scan.v0.schema.json
+  - testdata/cubit/b1-caches/scan.json f29a6cf227ac6a502b468bbadfb2dc060505391ac1a96acac637815d10d918a4 testdata/vigil/b1-caches/scan.json
+  - testdata/cubit/b1-caches/block.json d14f94eaf189df44e48995abbbe2a969e42f9d985dd4bb0f132bbee8bf3b058a testdata/vigil/b1-caches/block.json
+  - testdata/cubit/b1-resources/scan.json fc593d4178dcf2ee092bf1f1130dea57a8f341642fd9d7048c396a349ec5f405 testdata/vigil/b1-resources/scan.json
+  - testdata/cubit/b1-resources/block.json 898194e4c2af220a04dbd9324c33a84f3c191958ee71b3c516b76d15b978d022 testdata/vigil/b1-resources/block.json
   - testdata/cubit/caches/scan.json 7d814516d892f4cc3298e1b2dfe869ed3074e9fcd8af5106c158e351e54bfc41 testdata/vigil/caches/scan.json
   - testdata/cubit/caches/block.json 7d788ebbd2e13b7999f02138b46f3b6d1ec1336628546f45a6256fc1e2642b90 testdata/vigil/caches/block.json
   - testdata/cubit/failed-root/scan.json 8355b1635d0f8c6604842d88fa66a1619610bbd93508252c108b04903057b591 testdata/vigil/failed-root/scan.json

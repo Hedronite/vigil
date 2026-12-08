@@ -39,10 +39,11 @@ var (
 	workspacePattern = regexp.MustCompile(`^[a-z0-9._-]+(/[a-z0-9._-]+)*$`)
 	integerShape     = regexp.MustCompile(`^-?(0|[1-9][0-9]*)$`)
 	declPattern      = regexp.MustCompile(`^sha256:[0-9a-f]{64}$`)
-	modes            = []string{"workspace-root", "target-dir", "cargo-home", "sccache"}
+	modes            = []string{"workspace-root", "target-dir", "cargo-home", "sccache", "go-mod-cache", "bun-cache", "npm-cache"}
 	cacheKinds       = []string{
 		"registry-cache", "registry-src", "registry-index", "git-db",
 		"git-checkouts", "cargo-bin", "sccache",
+		"go-mod-cache", "bun-cache", "npm-cache",
 	}
 )
 
