@@ -2,6 +2,7 @@ package server
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -80,5 +81,58 @@ func TestSignalTokenPathEnvAndMissing(t *testing.T) {
 	got, err := SignalTokenPath("/ignored")
 	if err != nil || got != want {
 		t.Fatalf("env = %q %v, want %q", got, err, want)
+	}
+}
+
+// TestLoadReadToken: the secret comes back with the space around it trimmed,
+// and its hash is the hash of exactly that secret, so the gate and the server
+// read one token the same way.
+func TestLoadReadToken(t *testing.T) {
+	secret := strings.Repeat("a", 32)
+	for _, held := range []string{secret, secret + "\n", " \t" + secret + "  \n"} {
+		path := tokenFile(t, held, 0o600)
+		got, err := LoadReadToken(path)
+		if err != nil || got != secret {
+			t.Fatalf("token = %q %v, want the trimmed secret", got, err)
+		}
+		if hash, err := LoadReadTokenHash(path); err != nil || hash != tokenHash(t, secret) {
+			t.Fatalf("hash = %v", err)
+		}
+	}
+}
+
+// TestLoadReadTokenRefusesAnEmptyFile: a file of nothing but space holds no
+// secret, and one under 32 bytes can be guessed.
+func TestLoadReadTokenRefusesAnEmptyFile(t *testing.T) {
+	if _, err := LoadReadToken(tokenFile(t, " \n\t ", 0o600)); !errors.Is(err, ErrTokenEmpty) {
+		t.Errorf("empty = %v, want ErrTokenEmpty", err)
+	}
+	if _, err := LoadReadToken(tokenFile(t, strings.Repeat("a", 31), 0o600)); !errors.Is(err, ErrTokenShort) {
+		t.Errorf("short = %v, want ErrTokenShort", err)
+	}
+}
+
+func TestLoadReadTokenRefusesADirectory(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dir.token")
+	if err := os.Mkdir(path, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadReadToken(path); !errors.Is(err, ErrTokenNotRegular) {
+		t.Errorf("directory = %v, want ErrTokenNotRegular", err)
+	}
+}
+
+func TestLoadReadTokenRefusesAFileOverTheCap(t *testing.T) {
+	if _, err := LoadReadToken(tokenFile(t, strings.Repeat("a", 4097), 0o600)); !errors.Is(err, ErrTokenTooLarge) {
+		t.Errorf("oversize = %v, want ErrTokenTooLarge", err)
+	}
+}
+
+// TestLoadReadTokenKeepsTheCauseOfAMissingFile: a path that cannot be opened
+// says so, and names no content.
+func TestLoadReadTokenKeepsTheCauseOfAMissingFile(t *testing.T) {
+	_, err := LoadReadToken(filepath.Join(t.TempDir(), "absent.token"))
+	if !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("%v", err)
 	}
 }

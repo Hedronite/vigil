@@ -49,10 +49,16 @@ type Handlers struct {
 	Sources        Handler
 	Validate       Handler
 	SimplexSummary Handler
+	Gate           GateHandler
 }
 
 // notImplemented is the body of a command whose backend has not landed yet.
 func notImplemented(context.Context, Invocation) error {
+	return exitcode.Newf(exitcode.Internal, "not_implemented", "this command is not wired yet")
+}
+
+// notImplementedGate is notImplemented for the gate's own signature.
+func notImplementedGate(context.Context, GateInvocation) error {
 	return exitcode.Newf(exitcode.Internal, "not_implemented", "this command is not wired yet")
 }
 
@@ -64,6 +70,7 @@ func defaultHandlers() Handlers {
 		Sources:        notImplemented,
 		Validate:       notImplemented,
 		SimplexSummary: notImplemented,
+		Gate:           notImplementedGate,
 	}
 }
 
@@ -249,6 +256,7 @@ func newRoot(out *bytes.Buffer, h Handlers) *cobra.Command {
 
 	summarize := run(h.SimplexSummary, nil, nil)
 	root.AddCommand(version, prom, grafana, sources, validate, summaryCommand(summarize), simplexCommand(summarize))
+	addGateCommand(root, h.Gate, func() (Invocation, error) { return inv("", "") })
 	addServeCommand(root, inv, &allowNonLoopback)
 	return root
 }

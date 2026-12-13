@@ -368,6 +368,7 @@ func TestCommandSetIsExactlyThePublished(t *testing.T) {
 	want := map[string]bool{
 		"version": true, "prom targets": true, "prom query": true,
 		"grafana health": true, "sources": true, "validate": true, "serve": true, "help": true,
+		"gate":    true,
 		"summary": true, "simplex summary": true,
 	}
 	for _, g := range got {

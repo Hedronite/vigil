@@ -27,6 +27,15 @@ var usageMessages = map[string]bool{
 	"a flag value is invalid":                                          true,
 	"unexpected arguments; no command takes a URL, selector or PromQL": true,
 	"usage error; see vigil --help":                                    true,
+	"one source is required: --url-file with --token-file, --config, or --from-summary": true,
+	"one source only: --url-file with --token-file, --config, or --from-summary":        true,
+	"--url-file and --token-file are given together":                                    true,
+	"--overlay needs --config":                                                          true,
+	"a subject is required":                                                             true,
+	"a subject is kind:name, where kind is host, cluster, authority or source":          true,
+	"a subject's name is a lower-case slug of at most 32 characters":                    true,
+	"at most 64 subjects are accepted":                                                  true,
+	"--max-severity is green or yellow":                                                 true,
 }
 
 // FuzzCLIArgs feeds arbitrary argument lists to the command tree with handlers
@@ -64,7 +73,11 @@ func FuzzCLIArgs(f *testing.F) {
 			got = &i
 			return nil
 		}
-		h := Handlers{PromTargets: rec, PromQuery: rec, GrafanaHealth: rec, Sources: rec, Validate: rec, SimplexSummary: rec}
+		gateRec := func(context.Context, GateInvocation) error { return nil }
+		h := Handlers{
+			PromTargets: rec, PromQuery: rec, GrafanaHealth: rec, Sources: rec, Validate: rec,
+			SimplexSummary: rec, Gate: gateRec,
+		}
 
 		var out, errb bytes.Buffer
 		code := run(context.Background(), args, &out, &errb, h)

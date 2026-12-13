@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"github.com/Hedronite/vigil/internal/exitcode"
+	"github.com/Hedronite/vigil/internal/gate"
 	"github.com/Hedronite/vigil/internal/reasons"
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"go.yaml.in/yaml/v3"
@@ -284,6 +285,7 @@ func TestFixturesValidateAsLabelled(t *testing.T) {
 	querySch := compileSchema(t, filepath.Join(root, "schema", "vigil.query.v0.schema.json"))
 	healthSch := compileSchema(t, filepath.Join(root, "schema", "vigil.health.v0.schema.json"))
 	historySch := compileSchema(t, filepath.Join(root, "schema", "vigil.history.v0.schema.json"))
+	gateSch := compileSchema(t, filepath.Join(root, "schema", "vigil.gate.v0.schema.json"))
 
 	check := func(kind string, sch *jsonschema.Schema, load func(*testing.T, string) any, ext string) {
 		valid, _ := filepath.Glob(filepath.Join(testdata, kind, "valid", "*"+ext))
@@ -312,6 +314,7 @@ func TestFixturesValidateAsLabelled(t *testing.T) {
 	check("query", querySch, loadJSON, ".json")
 	check("health", healthSch, loadJSON, ".json")
 	check("history", historySch, loadJSON, ".json")
+	check("gate", gateSch, loadJSON, ".json")
 
 	// Vendored documents must satisfy Simplex's own schema.
 	docs, _ := filepath.Glob(filepath.Join(testdata, "simplex", "*", "document.json"))
@@ -632,6 +635,105 @@ func TestV1DocumentDrift(t *testing.T) {
 		}
 		if req, ok := at(doc, "required").([]any); !ok || len(req) == 0 || req[0] != "apiVersion" {
 			t.Errorf("%s: apiVersion is not the first required field", name)
+		}
+	}
+}
+
+// TestGateSchemaDrift ties vigil.gate/v0 to the vocabulary the evaluator emits
+// and to the shapes the summary already pins: a clause state and a ceiling are
+// the gate's own lists, a colour is a severity or null, a reason has the reason
+// shape, and a subject is a kind plus the name shape that kind carries.
+func TestGateSchemaDrift(t *testing.T) {
+	root := repoRoot(t)
+	gateDoc := loadJSON(t, filepath.Join(root, "schema", "vigil.gate.v0.schema.json"))
+	summaryDoc := loadJSON(t, filepath.Join(root, "schema", "vigil.summary.v0.schema.json"))
+
+	if got := at(gateDoc, "properties", "apiVersion", "const"); got != gate.Version {
+		t.Errorf("apiVersion const = %v, want %q", got, gate.Version)
+	}
+	if got := strEnum(t, gateDoc, "$defs", "state", "enum"); !equalUnordered(got, gate.States) {
+		t.Errorf("state enum = %v, want %v", got, gate.States)
+	}
+	if got := strEnum(t, gateDoc, "$defs", "ceiling", "enum"); !equalUnordered(got, gate.MaxSeverities) {
+		t.Errorf("ceiling enum = %v, want %v", got, gate.MaxSeverities)
+	}
+	colours := at(gateDoc, "$defs", "colour", "enum")
+	if got := strEnum(t, gateDoc, "$defs", "colour", "enum"); !equalUnordered(got, exitcode.Severities) {
+		t.Errorf("colour enum = %v, want %v", got, exitcode.Severities)
+	}
+	if !hasNull(colours) {
+		t.Error("the colour enum does not admit null")
+	}
+	if got := at(gateDoc, "$defs", "reason", "pattern"); got != reasons.Pattern {
+		t.Errorf("reason pattern = %v, want %q", got, reasons.Pattern)
+	}
+	if got := at(gateDoc, "properties", "clauses", "maxItems"); got != float64(gate.MaxClauses) {
+		t.Errorf("clauses maxItems = %v, want %d", got, gate.MaxClauses)
+	}
+	if got := at(gateDoc, "properties", "clauses", "minItems"); got != float64(1) {
+		t.Errorf("clauses minItems = %v, want 1", got)
+	}
+	if got := at(gateDoc, "$defs", "clause", "properties", "reasons", "maxItems"); got != float64(gate.MaxReasons) {
+		t.Errorf("reasons maxItems = %v, want %d", got, gate.MaxReasons)
+	}
+
+	// A subject is a kind and the name shape that kind carries: the summary's
+	// slug for a host, an authority or a source, and Scry's cluster alias for a
+	// cluster, which may start with a digit.
+	body := func(pattern string) string {
+		return strings.TrimSuffix(strings.TrimPrefix(pattern, "^"), "$")
+	}
+	slug, ok := at(summaryDoc, "$defs", "slug", "pattern").(string)
+	if !ok || slug == "" {
+		t.Fatal("the summary schema has no slug pattern")
+	}
+	alias, ok := at(summaryDoc, "$defs", "scry_cluster_alias", "pattern").(string)
+	if !ok || alias == "" {
+		t.Fatal("the summary schema has no cluster alias pattern")
+	}
+	want := "^(host|authority|source):" + body(slug) + "$|^cluster:" + body(alias) + "$"
+	got, _ := at(gateDoc, "$defs", "subject", "pattern").(string)
+	if got != want {
+		t.Errorf("subject pattern = %q, want %q", got, want)
+	}
+	subject := regexp.MustCompile(got)
+	for _, spec := range []string{"host:core", "authority:augur", "source:cubit", "cluster:depot", "cluster:9lab"} {
+		parsed, err := gate.ParseNeeds([]string{spec})
+		if err != nil {
+			t.Errorf("%q is not a subject the gate parses: %v", spec, err)
+			continue
+		}
+		if !subject.MatchString(parsed[0].String()) {
+			t.Errorf("%q is a subject the gate answers but the schema refuses", spec)
+		}
+	}
+	for _, spec := range []string{"machine:core", "host:9core", "host:Core", "cluster:dep_ot"} {
+		if subject.MatchString(spec) {
+			t.Errorf("the schema admits %q, which the gate refuses", spec)
+		}
+	}
+
+	closed := []struct {
+		name string
+		doc  any
+		path []string
+	}{
+		{"document", gateDoc, nil},
+		{"clause", at(gateDoc, "$defs", "clause"), nil},
+	}
+	for _, tc := range closed {
+		if additional, ok := at(tc.doc, "additionalProperties").(bool); !ok || additional {
+			t.Errorf("the %s shape is not closed", tc.name)
+		}
+	}
+	required, _ := at(gateDoc, "required").([]any)
+	wantRequired := []string{"apiVersion", "generated_at", "pass", "overall", "max_severity", "clauses"}
+	if len(required) != len(wantRequired) {
+		t.Fatalf("required = %v", required)
+	}
+	for i, name := range wantRequired {
+		if required[i] != name {
+			t.Errorf("required[%d] = %v, want %q", i, required[i], name)
 		}
 	}
 }

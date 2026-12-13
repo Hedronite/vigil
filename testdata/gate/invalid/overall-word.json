@@ -1,0 +1,27 @@
+{
+  "apiVersion": "vigil.gate/v0",
+  "generated_at": "2026-12-13T20:00:00Z",
+  "pass": true,
+  "overall": "GREENISH",
+  "max_severity": "green",
+  "clauses": [
+    {
+      "subject": "host:core",
+      "state": "ok",
+      "severity": "GREEN",
+      "fresh": true,
+      "pass": true,
+      "reasons": []
+    },
+    {
+      "subject": "cluster:depot",
+      "state": "ok",
+      "severity": "GREEN",
+      "fresh": true,
+      "pass": true,
+      "reasons": [
+        "expected_dark"
+      ]
+    }
+  ]
+}
