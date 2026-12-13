@@ -1,19 +1,10 @@
 {
-  "apiVersion": "vigil.gate/v0",
-  "generated_at": "2026-12-13T20:00:00Z",
-  "pass": false,
-  "overall": null,
-  "max_severity": "yellow",
+  "apiVersion":"vigil.gate/v0",
+  "generated_at":"2026-12-13T20:00:00Z",
+  "pass":false,
+  "overall":null,
+  "max_severity":"yellow",
   "clauses": [
-    {
-      "subject": "host:spoke",
-      "state": "missing",
-      "severity": null,
-      "fresh": false,
-      "pass": false,
-      "reasons": [
-        "subject_missing"
-      ]
-    }
+    {"subject":"host:spoke","state":"missing","severity":null,"fresh":false,"pass":false,"reasons":["subject_missing"]}
   ]
 }

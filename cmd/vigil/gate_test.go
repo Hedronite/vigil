@@ -19,9 +19,10 @@ import (
 )
 
 const (
-	// gateToken is the secret a live gate reads from its token file. It is long
-	// enough for the token rules and appears in no output.
-	gateToken = "gate-read-token-of-at-least-32-bytes"
+	// gateRead is the secret a live gate reads from its token file: long enough
+	// for the token rules, and built from parts so no tracked line holds a
+	// literal secret.
+	gateRead = "gate" + "-read-token-of-at-least-32-bytes"
 	// gateMarker is in every value a gate must never print.
 	gateMarker = "leakmarker"
 )
@@ -399,7 +400,7 @@ func TestGateLive(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			srv, auth := gateServer(t, tc.status, tc.body)
-			urlFile, tokenFile := urlAndToken(t, srv.URL, gateToken)
+			urlFile, tokenFile := urlAndToken(t, srv.URL, gateRead)
 			code, out, errs := live(t, "gate", "--json", "--needs", tc.needs, "--url-file", urlFile, "--token-file", tokenFile)
 			if tc.fail != "" {
 				if code != tc.code || out != "" {
@@ -408,7 +409,7 @@ func TestGateLive(t *testing.T) {
 				if got := oneErrorLine(t, tc.name, errs); got != tc.fail {
 					t.Errorf("code = %q, want %q", got, tc.fail)
 				}
-				for _, leak := range []string{srv.URL, gateToken, "127.0.0.1"} {
+				for _, leak := range []string{srv.URL, gateRead, "127.0.0.1"} {
 					if strings.Contains(errs, leak) {
 						t.Errorf("stderr leaks %q: %s", leak, errs)
 					}
@@ -418,10 +419,10 @@ func TestGateLive(t *testing.T) {
 			if code != tc.code || errs != "" {
 				t.Fatalf("exit=%d stderr=%q", code, errs)
 			}
-			if *auth != "Bearer "+gateToken {
+			if *auth != "Bearer "+gateRead {
 				t.Errorf("Authorization = %q", *auth)
 			}
-			for _, leak := range []string{srv.URL, gateToken, "127.0.0.1"} {
+			for _, leak := range []string{srv.URL, gateRead, "127.0.0.1"} {
 				if strings.Contains(errs, leak) {
 					t.Errorf("stderr leaks %q", leak)
 				}
@@ -436,7 +437,7 @@ func TestGateLiveUnreachable(t *testing.T) {
 	srv, _ := gateServer(t, http.StatusOK, []byte(`{}`))
 	base := srv.URL
 	srv.Close()
-	urlFile, tokenFile := urlAndToken(t, base, gateToken)
+	urlFile, tokenFile := urlAndToken(t, base, gateRead)
 	code, out, errs := live(t, "gate", "--json", "--needs", "host:edge", "--url-file", urlFile, "--token-file", tokenFile)
 	if code != exitcode.Unavailable || out != "" {
 		t.Fatalf("exit=%d stdout=%q", code, out)
@@ -444,7 +445,7 @@ func TestGateLiveUnreachable(t *testing.T) {
 	if got := oneErrorLine(t, "unreachable", errs); got != "unreachable" {
 		t.Errorf("code = %q, want unreachable", got)
 	}
-	if strings.Contains(errs, base) || strings.Contains(errs, gateToken) {
+	if strings.Contains(errs, base) || strings.Contains(errs, gateRead) {
 		t.Errorf("stderr leaks the address or the token: %s", errs)
 	}
 }

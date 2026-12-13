@@ -1,17 +1,10 @@
 {
-  "apiVersion": "vigil.gate/v0",
-  "generated_at": "2026-12-13T20:00:00Z",
-  "pass": false,
-  "overall": "YELLOW",
-  "max_severity": "green",
+  "apiVersion":"vigil.gate/v0",
+  "generated_at":"2026-12-13T20:00:00Z",
+  "pass":false,
+  "overall":"YELLOW",
+  "max_severity":"green",
   "clauses": [
-    {
-      "subject": "authority:augur",
-      "state": "ok",
-      "severity": "YELLOW",
-      "fresh": true,
-      "pass": false,
-      "reasons": []
-    }
+    {"subject":"authority:augur","state":"ok","severity":"YELLOW","fresh":true,"pass":false,"reasons":[]}
   ]
 }
