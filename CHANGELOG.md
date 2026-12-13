@@ -4,7 +4,7 @@ All notable changes to Vigil are recorded here. Vigil follows
 [Semantic Versioning](https://semver.org/); while the major version is 0, the
 `v0` documents change only by addition.
 
-## [Unreleased]
+## [0.1.3]
 
 ### Added
 
