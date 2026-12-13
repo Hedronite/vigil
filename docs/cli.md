@@ -313,6 +313,7 @@ Routes on `vigil serve`:
 | `/v0/summary` | GET | read token (`Authorization: Bearer`) |
 | `/v0/hosts`, `/v0/hosts/{id}` | GET | read token |
 | `/v0/sources` | GET | read token (the authority rows of `vigil.summary/v0`, not a live backend probe) |
+| `/v0/history` | GET | read token (`?limit=N` takes the newest N changes; 1 to 256) |
 | `/v0/signals` | GET, POST | read token for GET; signal token for POST |
 | `/v0/testimony/{source}` | POST | the testimony token for a pushed authority (`simplex`, `augur`); the host's own token for a pushed `cubit` source |
 
@@ -320,6 +321,19 @@ Routes on `vigil serve`:
 the same config, overlay check, and clock. `GET /v0/hosts` returns the
 `hosts[]` slice from that summary; `GET /v0/hosts/{id}` returns one host or
 404; `GET /v0/sources` returns the summary `sources[]` slice only.
+
+`GET /v0/history` returns `vigil.history/v0`: the colour changes the listener
+saw while serving, newest first, in an in-memory ring of 256 events. One event
+is recorded each time `overall` or a verdict source changes colour, and the
+first observation of a subject records `from: null`. A colour that did not
+change adds no event, and reading the history is not itself an observation.
+`?limit=N` takes the newest N; a value above 256 is clamped to the ring's
+capacity, and a value that is not a positive integer is `400 bad_request`. The
+ring never outlives the process.
+
+```json
+{"apiVersion":"vigil.history/v0","generated_at":"2026-12-13T20:00:00Z","events":[{"observed_at":"2026-12-13T20:00:00Z","generated_at":"2026-12-13T20:00:00Z","subject":"overall","from":"GREEN","to":"YELLOW","reasons":["source_stale"]}]}
+```
 
 `GET /v0/signals` returns the live in-memory signals (read token).
 `POST /v0/signals` accepts a `vigil.signal/v0` body up to 4 KiB (signal token
@@ -339,7 +353,7 @@ credentials get byte-identical 401 bodies with no `WWW-Authenticate` header:
 ```
 
 Every other non-200 is a `vigil.error/v0` document (`not_found`,
-`method_not_allowed`, `body_cap`, `invalid_signal`, `rate_limited`,
+`method_not_allowed`, `bad_request`, `body_cap`, `invalid_signal`, `rate_limited`,
 `unknown_source`, `stale_testimony`, `schema_major`, `source_unavailable`,
 `clock_skew`, `internal`). A testimony body dated later than the server clock
 plus `freshness.skew_budget` is **400** `clock_skew` and is not stored. Unknown paths are 404; the wrong method on a known path is 405.

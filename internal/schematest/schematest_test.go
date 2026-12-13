@@ -283,6 +283,7 @@ func TestFixturesValidateAsLabelled(t *testing.T) {
 	targetsSch := compileSchema(t, filepath.Join(root, "schema", "vigil.targets.v0.schema.json"))
 	querySch := compileSchema(t, filepath.Join(root, "schema", "vigil.query.v0.schema.json"))
 	healthSch := compileSchema(t, filepath.Join(root, "schema", "vigil.health.v0.schema.json"))
+	historySch := compileSchema(t, filepath.Join(root, "schema", "vigil.history.v0.schema.json"))
 
 	check := func(kind string, sch *jsonschema.Schema, load func(*testing.T, string) any, ext string) {
 		valid, _ := filepath.Glob(filepath.Join(testdata, kind, "valid", "*"+ext))
@@ -310,6 +311,7 @@ func TestFixturesValidateAsLabelled(t *testing.T) {
 	check("targets", targetsSch, loadJSON, ".json")
 	check("query", querySch, loadJSON, ".json")
 	check("health", healthSch, loadJSON, ".json")
+	check("history", historySch, loadJSON, ".json")
 
 	// Vendored documents must satisfy Simplex's own schema.
 	docs, _ := filepath.Glob(filepath.Join(testdata, "simplex", "*", "document.json"))
@@ -619,6 +621,7 @@ func TestV1DocumentDrift(t *testing.T) {
 		"vigil.targets.v0.schema.json",
 		"vigil.query.v0.schema.json",
 		"vigil.health.v0.schema.json",
+		"vigil.history.v0.schema.json",
 	} {
 		doc := loadJSON(t, schemaPath(name))
 		constant := at(doc, "properties", "apiVersion", "const")
@@ -672,5 +675,47 @@ func TestQueryValueShape(t *testing.T) {
 		if err := sch.Validate(doc(v)); err == nil {
 			t.Errorf("value %q validated, want a rejection", v)
 		}
+	}
+}
+
+// TestHistorySchemaDrift ties vigil.history/v0 to the shared vocabulary: a
+// colour is a severity or null, a reason has the reason shape, a subject is a
+// slug, and the bounds are the ring's capacity and its per-event reason cap.
+func TestHistorySchemaDrift(t *testing.T) {
+	root := repoRoot(t)
+	history := loadJSON(t, filepath.Join(root, "schema", "vigil.history.v0.schema.json"))
+	summary := loadJSON(t, filepath.Join(root, "schema", "vigil.summary.v0.schema.json"))
+
+	colours := at(history, "$defs", "colour", "enum")
+	if got := strEnum(t, history, "$defs", "colour", "enum"); !equalUnordered(got, exitcode.Severities) {
+		t.Errorf("colour enum = %v, want %v", got, exitcode.Severities)
+	}
+	if !hasNull(colours) {
+		t.Error("colour enum does not admit null")
+	}
+	if got := at(history, "$defs", "reason", "pattern"); got != reasons.Pattern {
+		t.Errorf("reason pattern = %v, want %q", got, reasons.Pattern)
+	}
+	slug, ok := at(summary, "$defs", "slug", "pattern").(string)
+	if !ok || slug == "" {
+		t.Fatal("the summary schema has no slug pattern")
+	}
+	if got := at(history, "$defs", "subject", "pattern"); got != slug {
+		t.Errorf("subject pattern = %v, want the summary's slug pattern %q", got, slug)
+	}
+	if !regexp.MustCompile(slug).MatchString("overall") {
+		t.Errorf("the slug pattern %q does not admit the overall subject", slug)
+	}
+	if got := at(history, "properties", "events", "maxItems"); got != float64(256) {
+		t.Errorf("events maxItems = %v, want 256", got)
+	}
+	if got := at(history, "$defs", "event", "properties", "reasons", "maxItems"); got != float64(64) {
+		t.Errorf("reasons maxItems = %v, want 64", got)
+	}
+	if closed, ok := at(history, "$defs", "event", "additionalProperties").(bool); !ok || closed {
+		t.Error("the event shape is not closed")
+	}
+	if closed, ok := at(history, "additionalProperties").(bool); !ok || closed {
+		t.Error("the document shape is not closed")
 	}
 }

@@ -1,0 +1,71 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hedronite/vigil/schema/vigil.history.v0.schema.json",
+  "title": "vigil.history/v0",
+  "description": "The colour changes a serving Vigil saw, newest first. It is read-only: every event names what a subject changed from and to, and a colour that did not change adds no event. The ring is in memory only and never outlives the process.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "generated_at", "events"],
+  "properties": {
+    "apiVersion": { "const": "vigil.history/v0" },
+    "generated_at": {
+      "description": "When this document was rendered, RFC 3339 UTC.",
+      "$ref": "#/$defs/timestamp"
+    },
+    "events": {
+      "description": "Newest first. At most 256 are buffered; an event older than the ring is dropped. An empty history is [].",
+      "type": "array",
+      "maxItems": 256,
+      "items": { "$ref": "#/$defs/event" }
+    }
+  },
+  "$defs": {
+    "timestamp": {
+      "description": "RFC 3339 UTC. Pattern-pinned because format assertions are not enabled by default.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
+    },
+    "colour": {
+      "description": "A colour as the summary published it, or null when no authority was readable. Null is never GREEN.",
+      "type": ["string", "null"],
+      "enum": ["GREEN", "YELLOW", "RED", null]
+    },
+    "reason": {
+      "description": "Reason code. The event carries the reasons its subject published, which are held to the same shape as a verdict's.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,47}$"
+    },
+    "subject": {
+      "description": "overall, or the slug of the verdict source that changed.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9\\-]{0,31}$"
+    },
+    "event": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["observed_at", "generated_at", "subject", "from", "to", "reasons"],
+      "properties": {
+        "observed_at": {
+          "description": "When the serving Vigil built the summary that carried the new colour, RFC 3339 UTC.",
+          "$ref": "#/$defs/timestamp"
+        },
+        "generated_at": {
+          "description": "The summary's own generated_at, the authority reading the colour came from, RFC 3339 UTC.",
+          "$ref": "#/$defs/timestamp"
+        },
+        "subject": { "$ref": "#/$defs/subject" },
+        "from": {
+          "description": "The colour the subject had, or null on its first observation.",
+          "$ref": "#/$defs/colour"
+        },
+        "to": { "$ref": "#/$defs/colour" },
+        "reasons": {
+          "description": "The reasons the subject's verdict published, copied when the change was seen.",
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/reason" }
+        }
+      }
+    }
+  }
+}
