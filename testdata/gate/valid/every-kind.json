@@ -1,0 +1,13 @@
+{
+  "apiVersion":"vigil.gate/v0",
+  "generated_at":"2026-12-13T20:00:00Z",
+  "pass":false,
+  "overall":"RED",
+  "max_severity":"yellow",
+  "clauses": [
+    {"subject":"host:core","state":"ok","severity":"GREEN","fresh":true,"pass":true,"reasons":[]},
+    {"subject":"cluster:9lab","state":"unobserved","severity":null,"fresh":false,"pass":false,"reasons":["no_nodes"]},
+    {"subject":"authority:simplex","state":"stale","severity":"GREEN","fresh":false,"pass":false,"reasons":["source_stale"]},
+    {"subject":"source:cubit","state":"unavailable","severity":null,"fresh":false,"pass":false,"reasons":["source_unavailable","clock_skew"]}
+  ]
+}

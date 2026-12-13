@@ -1,0 +1,9 @@
+{
+  "apiVersion":"vigil.gate/v0",
+  "generated_at":"2026-12-13T20:00:00Z",
+  "pass":true,
+  "overall":"GREEN",
+  "max_severity":"green",
+  "clauses": [
+  ]
+}

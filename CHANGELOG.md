@@ -8,6 +8,24 @@ All notable changes to Vigil are recorded here. Vigil follows
 
 ### Added
 
+- `vigil gate`: one `vigil.gate/v0` deciding whether the subjects a caller needs
+  are fit and fresh. `--needs` takes `host:<slug>`, `cluster:<alias>`,
+  `authority:<id>` and `source:<id>` subjects, repeatable and comma-separated;
+  `--max-severity green|yellow` sets the worst colour accepted and defaults to
+  `green`; `--require-fresh` (default `true`) fails a subject whose source is
+  stale. The evaluator is a new stdlib-only `internal/gate`, and the document has
+  `schema/vigil.gate.v0.schema.json` with `testdata/gate/` fixtures: one clause
+  per subject with its state, colour, freshness, answer and reasons, and `pass`
+  true only when at least one subject was asked about and every clause passes. A
+  subject the summary does not name fails with `subject_missing`. The summary is
+  read from a live Vigil (`--url-file` with `--token-file`, through
+  `internal/httpx`), built from the config (`--config [--overlay]`), or read from
+  a saved document (`--from-summary`, opened once without following a symlink
+  and capped at 4 MiB): exactly one. `internal/server` exports `LoadReadToken`,
+  the reader the gate shares with the listener, so one token is read and checked
+  one way. `vigil gate` exits 0 when the gate passes and 2 when it fails, prints
+  the document on stdout either way, and 3, 4, 5 or 6 for a usage, availability,
+  auth or internal error without ever printing the URL or the token.
 - Colour-change history. A serving `vigil` keeps an in-memory ring of 256
   events, one each time `overall` or a verdict source changes colour, and
   answers it on the read-token-authenticated `GET /v0/history` as a new

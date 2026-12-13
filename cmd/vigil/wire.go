@@ -25,6 +25,7 @@ func liveHandlers() Handlers {
 		Sources:        listSources,
 		Validate:       validateConfig,
 		SimplexSummary: simplexSummary,
+		Gate:           gateRun,
 	}
 }
 

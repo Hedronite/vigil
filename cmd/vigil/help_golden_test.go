@@ -12,6 +12,7 @@ Usage:
   vigil [command]
 
 Available Commands:
+  gate        Decide whether the subjects you need are fit and fresh
   grafana     Check the named Grafana backend
   help        Help about any command
   prom        Query the named Prometheus backend
@@ -29,6 +30,34 @@ Flags:
       --overlay string   path to the vigil.overlay/v0 file (backend addresses)
 
 Use "vigil [command] --help" for more information about a command.
+`,
+	"gate": `Decide whether the subjects named by --needs may be used, and print one
+vigil.gate/v0 document. A subject is kind:name, where kind is host, cluster,
+authority or source. A subject the summary does not name fails, a colour
+worse than --max-severity fails, and a stale source fails while
+--require-fresh is set. The summary is read from a live Vigil (--url-file
+with --token-file), built from the config (--config), or read from a saved
+document (--from-summary): exactly one. The exit code is 0 when every
+subject passes and 2 when one does not, and the document is printed either
+way.
+
+Usage:
+  vigil gate [flags]
+
+Flags:
+      --from-summary string   path to a saved vigil.summary/v0 document
+  -h, --help                  help for gate
+      --max-severity string   the worst colour a subject may carry: green or yellow (default "green")
+      --needs strings         a subject to require, kind:name where kind is host, cluster, authority or source; repeatable and comma-separated
+      --require-fresh         fail a subject whose source is stale (default true)
+      --token-file string     path to the read token file of a live Vigil
+      --url-file string       path to a file holding the base URL of a live Vigil
+
+Global Flags:
+      --config string    path to the vigil.config/v0 file
+      --json             print the document alone on stdout
+      --now string       pin the clock to an RFC 3339 time (tests and deterministic renders)
+      --overlay string   path to the vigil.overlay/v0 file (backend addresses)
 `,
 	"summary": `Print vigil.summary/v0 for the configured authorities and informational
 sources. Simplex's probe document and Augur's verdict combine into overall.

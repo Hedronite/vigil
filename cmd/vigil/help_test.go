@@ -10,6 +10,7 @@ import (
 // helpPages is every help text, by golden name.
 var helpPages = map[string][]string{
 	"root":            {"--help"},
+	"gate":            {"gate", "--help"},
 	"summary":         {"summary", "--help"},
 	"simplex":         {"simplex", "--help"},
 	"simplex-summary": {"simplex", "summary", "--help"},

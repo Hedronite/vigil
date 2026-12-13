@@ -25,6 +25,7 @@ Usage:
   vigil [command]
 
 Available Commands:
+  gate        Decide whether the subjects you need are fit and fresh
   grafana     Check the named Grafana backend
   help        Help about any command
   prom        Query the named Prometheus backend
@@ -262,6 +263,82 @@ The table has a header block (`OVERALL`, which reads `unavailable` when null,
 `GENERATED_AT`, `VANTAGE`, `VANTAGE_STATUS`, `DECLARATION`), then verdicts,
 hosts, sources and the declaration comparison. A verdict row shows its age.
 When Simplex is stale, every host row says so and shows the age too.
+
+## vigil gate
+
+Decides whether the subjects a caller needs are fit and fresh, and prints one
+`vigil.gate/v0`. The answer is built from one `vigil.summary/v0` and nothing
+else: the gate never edits the summary, never probes a backend and never runs a
+program.
+
+```
+vigil gate --needs SPEC [--needs SPEC] [--max-severity green|yellow]
+           [--require-fresh=false] [--json] SOURCE
+```
+
+A subject is `kind:name`, and a `--needs` value may hold several separated by
+commas, so `--needs host:core,source:scry` and two `--needs` flags are the same
+request. A subject named twice is answered once, in the order it was named
+first, and at most 64 subjects are accepted.
+
+| Kind | Name | Answered from |
+| --- | --- | --- |
+| `host:<slug>` | a Simplex host slug | `hosts[]`, and the Simplex authority's freshness |
+| `cluster:<alias>` | a Scry cluster alias, which may start with a digit | the `scry{}` block and its source row |
+| `authority:<id>` | a configured authority id | its `verdicts[]` entry and its source row |
+| `source:<id>` | any source id, `cubit` included | every source row of that id |
+
+| Flag | Meaning |
+| --- | --- |
+| `--needs SPEC` | required; one or more subjects, repeatable and comma-separated |
+| `--max-severity green\|yellow` | the worst colour a subject may carry (default `green`); `RED` and a null colour never pass |
+| `--require-fresh` | `true` by default: a stale source fails its subject; `--require-fresh=false` reads a stale source as current-but-stale and passes it |
+| `--json` | the document alone, one line |
+
+Exactly one source feeds the gate; none, or more than one, exits 3:
+
+| Source | Flags | What is read |
+| --- | --- | --- |
+| a live Vigil | `--url-file FILE --token-file FILE` | one `GET /v0/summary` through `internal/httpx` |
+| the config | `--config FILE [--overlay FILE]` | the same reader `vigil summary` uses, so the two cannot disagree |
+| a saved document | `--from-summary FILE` | one `vigil.summary/v0` file, read strictly |
+
+Neither the URL nor the token is ever an argument or an environment value, and
+neither is printed: not in the document, not in an error, not in a log line. The
+URL file must be a regular file, not a symlink, at most 4 KiB, and hold an
+`http` or `https` base URL. The token file is read by the server's own loader
+and follows the rules under [vigil serve](#vigil-serve): a regular file, not a
+symlink, mode `0600` or tighter, owned by the user, at most 4 KiB, holding a
+secret of at least 32 bytes. A saved summary is opened once without following a
+symlink and without blocking, so a symlink, a directory, a named pipe and a file
+over 4 MiB are refused, and the body must be exactly one `vigil.summary/v0`
+document: a repeated member name, a member the schema does not name and another
+`apiVersion` are refused.
+
+Exit codes:
+
+| Code | Meaning |
+| --- | --- |
+| 0 | every required subject passed; the document is on stdout |
+| 2 | the gate failed; the `vigil.gate/v0` document is still on stdout |
+| 3 | usage: no subject, an invalid subject, a bad `--max-severity`, no source or more than one, or a config the loader refuses |
+| 4 | Vigil was unreachable, an answer was not a summary, the URL file was unusable, or `--from-summary` was unreadable or not the contract |
+| 5 | the read token was missing, unusable or not accepted (HTTP 401 or 403) |
+| 6 | internal error, or the output could not be written |
+
+A clause says `state` (`ok`, `missing`, `stale`, `unavailable` or `unobserved`),
+the subject's own `severity` where the summary publishes one, whether it is
+`fresh`, whether it `pass`es, and the `reasons` behind it. A subject the summary
+does not name is `missing` with `subject_missing`. `pass` is true only when at
+least one subject was asked about and every clause passes.
+
+```json
+{"apiVersion":"vigil.gate/v0","generated_at":"2026-12-13T20:00:00Z","pass":true,"overall":"GREEN","max_severity":"green","clauses":[{"subject":"host:core","state":"ok","severity":"GREEN","fresh":true,"pass":true,"reasons":[]}]}
+```
+
+The table has the same header (`PASS`, `OVERALL`, `MAX_SEVERITY`,
+`GENERATED_AT`) and one row per clause (`SUBJECT`, `STATE`, `SEVERITY`, `FRESH`,
+`PASS`, `REASONS`), and is printed on the same exit codes.
 
 ## vigil validate
 

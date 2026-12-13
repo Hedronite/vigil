@@ -109,18 +109,30 @@ func LoadSignalTokenHash(locator string) ([32]byte, error) {
 	return LoadReadTokenHash(path)
 }
 
-// LoadReadTokenHash reads the token file and returns the SHA-256 of its content.
-func LoadReadTokenHash(path string) ([32]byte, error) {
-	var zero [32]byte
+// LoadReadToken reads the token file and returns the secret it holds, with the
+// space around it trimmed. The path is opened once and the checks and the read
+// run on that descriptor, so the file that was checked is the file that is
+// read, and nothing here keeps a second copy of the secret.
+func LoadReadToken(path string) (string, error) {
 	raw, err := readTokenFile(path)
 	if err != nil {
-		return zero, err
+		return "", err
 	}
 	raw = bytesTrimSpace(raw)
 	if err := checkTokenLength(len(raw)); err != nil {
-		return zero, &TokenFileError{Path: path, Err: err}
+		return "", &TokenFileError{Path: path, Err: err}
 	}
-	return sha256.Sum256(raw), nil
+	return string(raw), nil
+}
+
+// LoadReadTokenHash reads the token file and returns the SHA-256 of its content.
+func LoadReadTokenHash(path string) ([32]byte, error) {
+	var zero [32]byte
+	token, err := LoadReadToken(path)
+	if err != nil {
+		return zero, err
+	}
+	return sha256.Sum256([]byte(token)), nil
 }
 
 // checkTokenLength tells an empty token file from a short secret.

@@ -38,6 +38,61 @@ func refusedToken(t *testing.T, path string, want ...error) {
 	}
 }
 
+// refusedTokenFile is refusedToken for the exported reader the gate uses, so
+// both loaders are held to the same file rules.
+func refusedTokenFile(t *testing.T, path string, want ...error) {
+	t.Helper()
+	done := make(chan error, 1)
+	go func() {
+		_, err := LoadReadToken(path)
+		done <- err
+	}()
+	select {
+	case err := <-done:
+		if err == nil {
+			t.Fatalf("%s was accepted", filepath.Base(path))
+		}
+		for _, reason := range want {
+			if !errors.Is(err, reason) {
+				t.Fatalf("refusal %q, want %q", err, reason)
+			}
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("the token open hung")
+	}
+}
+
+// TestLoadReadTokenRefusesALinkOrAPipe: the reader the gate uses follows no
+// symlink and waits on no pipe, as the server's does.
+func TestLoadReadTokenRefusesALinkOrAPipe(t *testing.T) {
+	target := tokenFile(t, planted, 0o600)
+	link := filepath.Join(t.TempDir(), "link.token")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	refusedTokenFile(t, link, ErrTokenSymlink)
+
+	fifo := filepath.Join(t.TempDir(), "fifo.token")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Skipf("mkfifo: %v", err)
+	}
+	refusedTokenFile(t, fifo, ErrTokenNotRegular)
+}
+
+// TestLoadReadTokenRefusesALooseMode: a token the group or the world can read
+// is refused by the reader the gate uses too.
+func TestLoadReadTokenRefusesALooseMode(t *testing.T) {
+	for _, mode := range []os.FileMode{0o640, 0o604, 0o644, 0o666} {
+		refusedTokenFile(t, chmodToken(t, planted, mode), ErrTokenMode)
+	}
+	for _, mode := range []os.FileMode{0o600, 0o400} {
+		got, err := LoadReadToken(chmodToken(t, " "+planted+"\n", mode))
+		if err != nil || got != planted {
+			t.Errorf("mode %o: %q %v", mode, got, err)
+		}
+	}
+}
+
 func chmodToken(t *testing.T, secret string, mode os.FileMode) string {
 	t.Helper()
 	path := tokenFile(t, secret, 0o600)

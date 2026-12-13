@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/Hedronite/vigil/schema/vigil.gate.v0.schema.json",
+  "title": "vigil.gate/v0",
+  "description": "The answer to one gate question: for each subject the caller needs, whether the summary names it, whether it is current, and whether it is fit enough and fresh enough to use. The gate decides from one vigil.summary/v0 and never edits it. One clause per subject, in the order --needs named them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["apiVersion", "generated_at", "pass", "overall", "max_severity", "clauses"],
+  "properties": {
+    "apiVersion": { "const": "vigil.gate/v0" },
+    "generated_at": {
+      "description": "When this document was rendered, RFC 3339 UTC.",
+      "$ref": "#/$defs/timestamp"
+    },
+    "pass": {
+      "description": "True only when at least one subject was asked about and every clause passes. A gate asked about nothing is not a pass.",
+      "type": "boolean"
+    },
+    "overall": {
+      "description": "The summary's own overall, copied as it stands, or null when the summary has no colour.",
+      "$ref": "#/$defs/colour"
+    },
+    "max_severity": {
+      "description": "The worst colour the gate accepted, as --max-severity named it.",
+      "$ref": "#/$defs/ceiling"
+    },
+    "clauses": {
+      "description": "One clause per subject, in the order the subjects were named. A repeated subject is answered once.",
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": { "$ref": "#/$defs/clause" }
+    }
+  },
+  "$defs": {
+    "timestamp": {
+      "description": "RFC 3339 UTC. Pattern-pinned because format assertions are not enabled by default.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
+    },
+    "colour": {
+      "description": "A colour as the summary published it, or null when there is none. Null is never GREEN.",
+      "type": ["string", "null"],
+      "enum": ["GREEN", "YELLOW", "RED", null]
+    },
+    "ceiling": {
+      "description": "The two colours a gate may accept as its worst. green passes green only; yellow passes green and yellow. RED is never accepted.",
+      "type": "string",
+      "enum": ["green", "yellow"]
+    },
+    "reason": {
+      "description": "Reason code. The clause carries the summary's own codes and, for a subject the summary does not name, the gate's subject_missing.",
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]{0,47}$"
+    },
+    "state": {
+      "description": "ok: found and current. missing: the summary does not name the subject. stale: found but not current. unavailable: found and could not be read. unobserved: present but observed nothing.",
+      "type": "string",
+      "enum": ["ok", "missing", "stale", "unavailable", "unobserved"]
+    },
+    "subject": {
+      "description": "kind:name, where a host, authority or source name is a slug and a cluster name is a Scry alias, which may start with a digit.",
+      "type": "string",
+      "pattern": "^(host|authority|source):[a-z][a-z0-9\\-]{0,31}$|^cluster:[a-z0-9][a-z0-9-]{0,31}$"
+    },
+    "clause": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["subject", "state", "severity", "fresh", "pass", "reasons"],
+      "properties": {
+        "subject": { "$ref": "#/$defs/subject" },
+        "state": { "$ref": "#/$defs/state" },
+        "severity": {
+          "description": "The subject's own colour where the summary publishes one, and null where it publishes none: a source row carries no status colour of its own.",
+          "$ref": "#/$defs/colour"
+        },
+        "fresh": {
+          "description": "True when what the summary says about the subject is current. A subject that is not current fails only while freshness is required.",
+          "type": "boolean"
+        },
+        "pass": {
+          "description": "True when the subject was found, is within the gate's colour ceiling, and is fresh enough for the request.",
+          "type": "boolean"
+        },
+        "reasons": {
+          "description": "Why the clause reads as it does, the subject's own codes first and each at most once.",
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/reason" }
+        }
+      }
+    }
+  }
+}
