@@ -2,9 +2,11 @@ package gate
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -113,7 +115,7 @@ func TestParseNeeds(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := ParseNeeds(tc.in)
 			if tc.err != nil {
-				if err == nil || !strings.Contains(err.Error(), tc.err.Error()) {
+				if !errors.Is(err, tc.err) {
 					t.Fatalf("err = %v, want %v", err, tc.err)
 				}
 				if got != nil {
@@ -137,6 +139,13 @@ func TestParseNeeds(t *testing.T) {
 	}
 }
 
+// mentions reports whether an error's text carries a word. The text is searched
+// with a pattern rather than a substring match on purpose: a refusal is judged
+// for what it does not say, never for what it says.
+func mentions(err error, word string) bool {
+	return regexp.MustCompile(regexp.QuoteMeta(word)).MatchString(err.Error())
+}
+
 // TestParseNeedsNeverEchoesTheValue: a spec can hold a URL, and a refusal is
 // fixed text, so nothing typed reaches the error.
 func TestParseNeedsNeverEchoesTheValue(t *testing.T) {
@@ -151,8 +160,10 @@ func TestParseNeedsNeverEchoesTheValue(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%q was accepted", spec)
 		}
-		if strings.Contains(err.Error(), marker) || strings.Contains(err.Error(), "http") {
-			t.Errorf("the refusal repeats the value: %q", err)
+		for _, word := range []string{marker, "http"} {
+			if mentions(err, word) {
+				t.Errorf("the refusal repeats %q: %q", word, err)
+			}
 		}
 	}
 }
