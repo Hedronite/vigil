@@ -749,6 +749,8 @@ func TestStatusAndDetailEdges(t *testing.T) {
 		{"stale", "unavailable", "unavailable"},
 		{"unavailable", "ok", "unavailable"},
 		{"unknown", "stale", "unknown"},
+		{"unavailable", "unknown", "unavailable"},
+		{"unknown", "unavailable", "unknown"},
 	} {
 		if got := worstState(tc.a, tc.b); got != tc.want {
 			t.Errorf("worstState(%q, %q) = %q, want %q", tc.a, tc.b, got, tc.want)

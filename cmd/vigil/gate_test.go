@@ -152,6 +152,25 @@ func TestGateFlagsReachTheHandler(t *testing.T) {
 	}
 }
 
+// TestGateSummaryModes: the reader dispatch answers the mode each flag pair
+// names, so a lone URL file is a live read that fails on the file rather than a
+// local run.
+func TestGateSummaryModes(t *testing.T) {
+	missing := filepath.Join(t.TempDir(), "absent")
+	if _, err := gateSummary(context.Background(), GateInvocation{URLFile: missing}); err == nil {
+		t.Fatal("a lone url file read a summary")
+	} else if coded, ok := exitcode.As(err); !ok || coded.Exit != exitcode.Unavailable || coded.Code != "url_unreadable" {
+		t.Fatalf("err = %v, want exit 4 url_unreadable", err)
+	}
+	if _, err := gateSummary(context.Background(), GateInvocation{TokenFile: missing}); err == nil {
+		t.Fatal("a lone token file read a summary")
+	} else if coded, ok := exitcode.As(err); !ok || coded.Exit != exitcode.Unavailable || coded.Code != "url_unreadable" {
+		// The URL file is read first, so a lone token file names the file that
+		// is missing rather than a credential it never got to.
+		t.Fatalf("err = %v, want exit 4 url_unreadable", err)
+	}
+}
+
 // TestGateZeroHandlers: a table without a gate body is an internal failure, not
 // a pass.
 func TestGateZeroHandlers(t *testing.T) {
@@ -275,6 +294,10 @@ func TestGateSavedSummaryRefusals(t *testing.T) {
 	if err := os.WriteFile(big, bytes.Repeat([]byte(" "), (4<<20)+1), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	atCap := filepath.Join(dir, "cap.json")
+	if err := os.WriteFile(atCap, bytes.Repeat([]byte(" "), 4<<20), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	cases := []struct {
 		name string
 		path string
@@ -284,6 +307,7 @@ func TestGateSavedSummaryRefusals(t *testing.T) {
 		{"a symlink", link, "summary_unreadable"},
 		{"a named pipe", fifo, "summary_unreadable"},
 		{"over the cap", big, "summary_unreadable"},
+		{"at the cap, and not a document", atCap, "invalid_summary"},
 		{"a missing file", filepath.Join(dir, "absent.json"), "summary_unreadable"},
 		{"unknown member", writeGateFile(t, "unknown.json", `{"apiVersion":"vigil.summary/v0","generated_at":"2026-11-13T18:00:00Z","overall":"GREEN","verdicts":[],"hosts":[],"sources":[],"collector":"x"}`), "invalid_summary"},
 		{"another apiVersion", writeGateFile(t, "major.json", strings.Replace(string(body), `"vigil.summary/v0"`, `"vigil.summary/v1"`, 1)), "invalid_summary"},
@@ -454,6 +478,8 @@ func TestGateLiveFileRefusals(t *testing.T) {
 		{"a missing token file", writeGateFile(t, "url", srv.URL), filepath.Join(t.TempDir(), "absent"), exitcode.Startup, "token_refused"},
 		{"a loose token file", writeGateFile(t, "url", srv.URL), loose, exitcode.Startup, "token_refused"},
 		{"a short token", writeGateFile(t, "url", srv.URL), short, exitcode.Startup, "token_refused"},
+		{"a url file at the cap", writeGateFile(t, "long", strings.Repeat("a", 4<<10)), token, exitcode.Unavailable, "invalid_url"},
+		{"a url file over the cap", writeGateFile(t, "longer", strings.Repeat("a", (4<<10)+1)), token, exitcode.Unavailable, "url_unreadable"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
