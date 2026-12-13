@@ -169,7 +169,8 @@ func gateRun(ctx context.Context, inv GateInvocation) error {
 	return verdictExit(exitcode.Red)
 }
 
-// gateSummary reads the one summary the invocation's source names.
+// gateSummary reads the one summary the invocation's source names. A caller
+// that names none reaches the local reader, which refuses a missing --config.
 func gateSummary(ctx context.Context, inv GateInvocation) (*summary.Document, error) {
 	switch {
 	case inv.FromSummary != "":
@@ -193,9 +194,9 @@ func localSummary(ctx context.Context, inv GateInvocation) (*summary.Document, e
 
 // readSavedSummary reads a vigil.summary/v0 document from a file.
 func readSavedSummary(path string) (*summary.Document, error) {
-	body, err := readSummaryFile(path)
+	body, err := readFileOnce(path, savedSummaryMax)
 	if err != nil {
-		return nil, err
+		return nil, summaryUnreadable()
 	}
 	doc, err := decodeSummary(body)
 	if err != nil {
@@ -204,36 +205,43 @@ func readSavedSummary(path string) (*summary.Document, error) {
 	return doc, nil
 }
 
-// readSummaryFile reads a regular file of at most savedSummaryMax bytes. The
-// path is opened once, without following a symlink and without blocking, and
-// checked through that descriptor, so a symlink, a directory and a named pipe
-// are refused rather than followed or waited on.
-func readSummaryFile(path string) (body []byte, err error) {
+// readFileOnce reads a regular file of at most max bytes. The path is opened
+// once, without following a symlink and without blocking, and checked through
+// that descriptor, so a symlink, a directory and a named pipe are refused rather
+// than followed or waited on.
+func readFileOnce(path string, max int64) (body []byte, err error) {
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
-		return nil, summaryUnreadable()
+		return nil, err
 	}
 	defer func() {
-		if closeErr := f.Close(); closeErr != nil {
-			body, err = nil, summaryUnreadable()
+		if closeErr := f.Close(); closeErr != nil && err == nil {
+			body, err = nil, closeErr
 		}
 	}()
 	info, err := f.Stat()
 	if err != nil {
-		return nil, summaryUnreadable()
+		return nil, err
 	}
 	if !info.Mode().IsRegular() {
-		return nil, summaryUnreadable()
+		return nil, errNotRegular
 	}
-	raw, err := io.ReadAll(io.LimitReader(f, savedSummaryMax+1))
+	raw, err := io.ReadAll(io.LimitReader(f, max+1))
 	if err != nil {
-		return nil, summaryUnreadable()
+		return nil, err
 	}
-	if len(raw) > savedSummaryMax {
-		return nil, summaryUnreadable()
+	if int64(len(raw)) > max {
+		return nil, errTooLarge
 	}
 	return raw, nil
 }
+
+// errNotRegular and errTooLarge say why a file was refused. The caller turns
+// either into the one answer its flag gets, so no path reaches a message.
+var (
+	errNotRegular = errors.New("not a regular file")
+	errTooLarge   = errors.New("larger than the cap")
+)
 
 // summaryUnreadable is the one answer to a saved summary that cannot be read.
 // It names no path: what was typed there may be anything.
@@ -244,9 +252,13 @@ func summaryUnreadable() error {
 // liveSummary gets GET /v0/summary once. Neither the URL nor the token appears
 // in an error: the caller learns the exit code and a fixed code only.
 func liveSummary(ctx context.Context, inv GateInvocation) (*summary.Document, error) {
-	base, err := readURLFile(inv.URLFile)
+	raw, err := readFileOnce(inv.URLFile, urlFileMax)
 	if err != nil {
-		return nil, err
+		return nil, urlRefused()
+	}
+	base := strings.TrimSpace(string(raw))
+	if base == "" {
+		return nil, urlRefused()
 	}
 	token, err := server.LoadReadToken(inv.TokenFile)
 	if err != nil {
@@ -281,39 +293,6 @@ func fetchFailure(err error) error {
 		code = reasons.Unreachable
 	}
 	return exitcode.Newf(exitcode.Unavailable, code, "the live vigil could not be read")
-}
-
-// readURLFile reads the base URL of a live Vigil. The path is opened once,
-// without following a symlink and without blocking. The URL is never printed.
-func readURLFile(path string) (base string, err error) {
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-	if err != nil {
-		return "", urlRefused()
-	}
-	defer func() {
-		if closeErr := f.Close(); closeErr != nil {
-			base, err = "", urlRefused()
-		}
-	}()
-	info, err := f.Stat()
-	if err != nil {
-		return "", urlRefused()
-	}
-	if !info.Mode().IsRegular() {
-		return "", urlRefused()
-	}
-	raw, err := io.ReadAll(io.LimitReader(f, urlFileMax+1))
-	if err != nil {
-		return "", urlRefused()
-	}
-	if len(raw) > urlFileMax {
-		return "", urlRefused()
-	}
-	base = strings.TrimSpace(string(raw))
-	if base == "" {
-		return "", urlRefused()
-	}
-	return base, nil
 }
 
 // urlRefused is the one answer to a URL file that cannot be read. It names no
