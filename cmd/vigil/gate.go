@@ -214,11 +214,9 @@ func readFileOnce(path string, max int64) (body []byte, err error) {
 	if err != nil {
 		return nil, err
 	}
-	defer func() {
-		if closeErr := f.Close(); closeErr != nil && err == nil {
-			body, err = nil, closeErr
-		}
-	}()
+	// A close error is a refusal like any other, so it joins what the read said
+	// rather than replacing it.
+	defer func() { err = errors.Join(err, f.Close()) }()
 	info, err := f.Stat()
 	if err != nil {
 		return nil, err
