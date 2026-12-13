@@ -133,23 +133,28 @@ func oneSource(inv GateInvocation) error {
 	live := inv.URLFile != "" || inv.TokenFile != ""
 	local := inv.ConfigPath != "" || inv.OverlayPath != ""
 	saved := inv.FromSummary != ""
-	sources := 0
-	for _, named := range []bool{live, local, saved} {
-		if named {
-			sources++
-		}
-	}
-	switch {
-	case sources == 0:
-		return usage("one source is required: --url-file with --token-file, --config, or --from-summary")
-	case sources > 1:
+	if sourcesNamed(live, local, saved) != 1 {
 		return usage("one source only: --url-file with --token-file, --config, or --from-summary")
-	case live && (inv.URLFile == "" || inv.TokenFile == ""):
+	}
+	if live && (inv.URLFile == "" || inv.TokenFile == "") {
 		return usage("--url-file and --token-file are given together")
-	case inv.OverlayPath != "" && inv.ConfigPath == "":
+	}
+	if local && inv.ConfigPath == "" {
 		return usage("--overlay needs --config")
 	}
 	return nil
+}
+
+// sourcesNamed counts the source modes that were named. None and more than one
+// are one refusal: the flags have to name one way to read a summary.
+func sourcesNamed(live, local, saved bool) int {
+	named := 0
+	for _, on := range []bool{live, local, saved} {
+		if on {
+			named++
+		}
+	}
+	return named
 }
 
 // gateRun is the binary's gate: read one summary, decide on it, print it.
