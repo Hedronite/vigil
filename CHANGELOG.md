@@ -4,6 +4,24 @@ All notable changes to Vigil are recorded here. Vigil follows
 [Semantic Versioning](https://semver.org/); while the major version is 0, the
 `v0` documents change only by addition.
 
+## [Unreleased]
+
+### Added
+
+- Colour-change history. A serving `vigil` keeps an in-memory ring of 256
+  events, one each time `overall` or a verdict source changes colour, and
+  answers it on the read-token-authenticated `GET /v0/history` as a new
+  document, `vigil.history/v0`, with `schema/vigil.history.v0.schema.json`
+  and `testdata/history/` fixtures. An event names the subject, the colour it
+  changed from and to, the instant it was observed and the summary that
+  carried it; the first observation of a subject records `from: null` and a
+  colour that did not change adds nothing. `?limit=N` takes the newest N,
+  clamped to the ring's capacity, and anything that is not a positive integer
+  is `400 bad_request`. All four document routes now build through one shared
+  helper on the injected clock, so each request is one observation and
+  `GET /v0/summary` is unchanged byte for byte. The ring is never persisted
+  and never outlives the process.
+
 ## [0.1.3]
 
 ### Added
