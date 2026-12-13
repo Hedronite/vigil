@@ -15,6 +15,12 @@ All notable changes to Vigil are recorded here. Vigil follows
   the roots-only projection; pre-B1 summaries stay byte-identical, and Cubit
   still never colours `overall`, `verdicts[]`, `hosts[]` or an exit code.
 
+### Changed
+
+- The Go toolchain is bumped to 1.27.5 for the standard library `net/http` and
+  `encoding/json/v2` security fixes (`GO-2026-7038`, `GO-2026-7049`,
+  `GO-2026-7051`, `GO-2026-7052`).
+
 ## [0.1.2]
 
 ### Added

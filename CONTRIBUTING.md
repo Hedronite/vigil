@@ -54,7 +54,7 @@ Contributions are licensed under Apache-2.0, the license of this repository.
 
 ## Build and check
 
-Go 1.27.4 is pinned in `go.mod`. Run these before you push; CI runs the same on Linux and macOS.
+Go 1.27.5 is pinned in `go.mod`. Run these before you push; CI runs the same on Linux and macOS.
 
 ```
 go vet ./...

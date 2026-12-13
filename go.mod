@@ -2,7 +2,7 @@ module github.com/Hedronite/vigil
 
 go 1.27.0
 
-toolchain go1.27.4
+toolchain go1.27.5
 
 require (
 	charm.land/bubbletea/v2 v2.2.0
