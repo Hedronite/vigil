@@ -692,7 +692,10 @@ func TestGateSchemaDrift(t *testing.T) {
 		t.Fatal("the summary schema has no cluster alias pattern")
 	}
 	want := "^(host|authority|source):" + body(slug) + "$|^cluster:" + body(alias) + "$"
-	got, _ := at(gateDoc, "$defs", "subject", "pattern").(string)
+	got, ok := at(gateDoc, "$defs", "subject", "pattern").(string)
+	if !ok {
+		t.Fatal("the gate schema has no subject pattern")
+	}
 	if got != want {
 		t.Errorf("subject pattern = %q, want %q", got, want)
 	}
@@ -726,7 +729,10 @@ func TestGateSchemaDrift(t *testing.T) {
 			t.Errorf("the %s shape is not closed", tc.name)
 		}
 	}
-	required, _ := at(gateDoc, "required").([]any)
+	required, ok := at(gateDoc, "required").([]any)
+	if !ok {
+		t.Fatalf("required = %v, want a list", at(gateDoc, "required"))
+	}
 	wantRequired := []string{"apiVersion", "generated_at", "pass", "overall", "max_severity", "clauses"}
 	if len(required) != len(wantRequired) {
 		t.Fatalf("required = %v", required)
