@@ -8,6 +8,32 @@ All notable changes to Vigil are recorded here. Vigil follows
 
 ### Added
 
+- `watch/`: one Nickel declaration of a whole watch and a Nushell emitter for
+  the five witness configs. `watch/law.ncl` holds the shared vocabulary — `Slug`,
+  `HostSlug26`, `ClusterAlias`, `Severity`, `Reason`, `Timestamp`, `PosInt`,
+  `NonNegInt` — and one `Watch` contract over hosts, clusters, Cubit's roots,
+  volumes and memory collector, the Prometheus, Alertmanager, Grafana and Vigil
+  endpoints, Augur's holds and the freshness budget of every source. It refuses a
+  fraction where whole seconds are required (N1); a slug, alias, port, path or
+  timestamp that does not match its contract, a Cubit push host over 26
+  characters, port 18080, an Augur default that is not YELLOW or RED, and a
+  `path_ref` or `token_file` that is neither `env:NAME` nor absolute (N2); and
+  every cross-tool reference that does not line up (N3): `stale_after_s` at least
+  twice `interval_s`, every host named by Augur, Cubit or Vigil present in
+  `hosts[]`, a Vigil `path_ref` equal to the producer's own output path, an
+  announced dark's expiry RFC 3339 UTC, and the 26-character push-host bound.
+  `watch/emit.nu` runs `nickel export` once, so a violation exits before it
+  creates its output directory; on success it writes `simplex.yaml`,
+  `augur-policy.yaml`, `scry.toml` (no nulls: TOML has none), `cubit.yaml`,
+  `vigil.yaml` and `manifest.json`, each carrying
+  `declaration = "sha256:" + sha256(compact canonical watch)`, with the keys
+  sorted recursively so two emits are byte-identical. `watch/examples/world.ncl`
+  is one complete synthetic watch on reserved `.invalid` names, and
+  `watch/tests/run.nu` proves each N1, N2 and N3 violation fails the export with
+  nothing written, then checks the manifest against an independently computed
+  canonical hash. The five emitted files are accepted by the real `simplex
+  validate`, `augur validate`, `scry validate`, `cubit validate` and `vigil
+  validate`, which `watch/README.md` shows how to run.
 - `vigil gate`: one `vigil.gate/v0` deciding whether the subjects a caller needs
   are fit and fresh. `--needs` takes `host:<slug>`, `cluster:<alias>`,
   `authority:<id>` and `source:<id>` subjects, repeatable and comma-separated;
