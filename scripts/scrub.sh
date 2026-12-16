@@ -34,7 +34,8 @@
 # five, the name hyphenated where the contract hyphenates it
 # (augur.vigil-block/v0) products (anchored on the key, so a new schema needs
 # no scrub edit and the same name under any other key is still a finding),
-# "reducer_version" values (a module pseudo-version), file names, version
+# "reducer_version" values only when they are a valid Go semver or module
+# pseudo-version (or unknown), file names, version
 # numbers, the values of "kind" and "source" (open vocabularies that
 # allow dots; the TLD rule still runs over those) and a "value" that is a
 # numeric string such as "1.5e-3" or "-0.5" (Prometheus sample values). Bytes
@@ -147,7 +148,7 @@ s#"(kind|source)"[[:space:]]*:[[:space:]]*"[a-z][a-z0-9_.-]{0,63}"#"\1":""#g
 s#"value"[[:space:]]*:[[:space:]]*"([-+]?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?|[-+]?Inf|NaN)"#"value":""#g
 s#(^|[^A-Za-z0-9_.-])(["']?(apiVersion|schema|reducer)["']?[[:space:]]*:[[:space:]]*["']?)(vigil|simplex|augur|scry|cubit)\.[a-z][a-z0-9-]*/v[0-9]+(["']?)([^A-Za-z0-9._/-]|$)#\1\2\4\5#g
 s#(^|[^A-Za-z0-9_.-])(["']?(apiVersion|schema|reducer)["']?[[:space:]]*:[[:space:]]*["']?)(vigil|simplex|augur|scry|cubit)\.[a-z][a-z0-9-]*/v[0-9]+(["']?)([^A-Za-z0-9._/-]|$)#\1\2\4\5#g
-s#"reducer_version"[[:space:]]*:[[:space:]]*"[^"]*"#""#g
+s#"reducer_version"[[:space:]]*:[[:space:]]*"(v[0-9]+\.[0-9]+\.[0-9]+(-[0-9]+\.[0-9]{14}-[0-9a-f]{12})?|unknown)"#"reducer_version":""#g
 s#(^|[^A-Za-z0-9_.-])([A-Za-z0-9_-]+\.)+(json|yaml|yml|txt|bin|token)([^A-Za-z0-9._-]|$)#\1\4#g
 s#(^|[^A-Za-z0-9_.-])([A-Za-z0-9_-]+\.)+(json|yaml|yml|txt|bin|token)([^A-Za-z0-9._-]|$)#\1\4#g
 s#(^|[^A-Za-z0-9_.-])v?[0-9]+(\.[0-9]+)+([^A-Za-z0-9_-]|$)#\1\3#g
