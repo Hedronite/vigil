@@ -46,8 +46,8 @@ func TestVendoredCubitDigests(t *testing.T) {
 			t.Errorf("%s has sha256 %s, SOURCE records %s", local, got, want)
 		}
 	}
-	if listed != 21 {
-		t.Fatalf("SOURCE lists %d files, want the scan schema and twenty case files", listed)
+	if listed != 23 {
+		t.Fatalf("SOURCE lists %d files, want the scan schema and twenty-two case files", listed)
 	}
 }
 
