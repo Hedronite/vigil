@@ -7,7 +7,7 @@ toolchain go1.27.5
 require (
 	charm.land/bubbletea/v2 v2.2.0
 	charm.land/lipgloss/v2 v2.1.1
-	github.com/Hedronite/simplex v0.1.3-0.20261216003008-f4905869d1d7
+	github.com/Hedronite/simplex v0.2.0
 	github.com/charmbracelet/x/ansi v0.12.0
 	github.com/charmbracelet/x/term v0.2.2
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
