@@ -1,8 +1,8 @@
 repo: Hedronite/cubit
-commit: cb08f0935ed8d4ec4b42ff8580bf43aa5bc0fb5c
-note: byte-for-byte copies of the Cubit scan schema and the ten golden pairs, fetched from the commit above.
+commit: 9c4e12f9536e7dc9f243d80d671106fb3133471a
+note: byte-for-byte copies of the Cubit scan schema and the eleven golden pairs, fetched from the commit above.
 files:
-  - schema/cubit.scan.v0.schema.json 2d4d8860ef600ae76a16d337c797f2b5adf96517a776d9924eaca084c630ea32 schemas/cubit.scan.v0.schema.json
+  - schema/cubit.scan.v0.schema.json a36f97f139e1a2b48215411dd63015e2ff33be8067fe88391cec20e5ce199ed1 schemas/cubit.scan.v0.schema.json
   - testdata/cubit/b1-caches/scan.json f29a6cf227ac6a502b468bbadfb2dc060505391ac1a96acac637815d10d918a4 testdata/vigil/b1-caches/scan.json
   - testdata/cubit/b1-caches/block.json d14f94eaf189df44e48995abbbe2a969e42f9d985dd4bb0f132bbee8bf3b058a testdata/vigil/b1-caches/block.json
   - testdata/cubit/b1-resources/scan.json fc593d4178dcf2ee092bf1f1130dea57a8f341642fd9d7048c396a349ec5f405 testdata/vigil/b1-resources/scan.json
@@ -23,3 +23,5 @@ files:
   - testdata/cubit/workspace-dropped/block.json 91692d2788220f557fd3e2d202ff4ff04529e13b0787be5c952830798b97af05 testdata/vigil/workspace-dropped/block.json
   - testdata/cubit/workspace-segment/scan.json 08c739736ca45633bdf43d78c962f27d9db38e3c19574f291003c4086fe5bfe6 testdata/vigil/workspace-segment/scan.json
   - testdata/cubit/workspace-segment/block.json 7405f9c1112f3d78b90f882b9982575de3c07a2bfd6263a8fd024f62b8f4ab2b testdata/vigil/workspace-segment/block.json
+  - testdata/cubit/b2-context/scan.json b99d147c6564d16a8dd450e5638fd705432a44577913b074a9db6535a87029ae testdata/vigil/b2-context/scan.json
+  - testdata/cubit/b2-context/block.json 898194e4c2af220a04dbd9324c33a84f3c191958ee71b3c516b76d15b978d022 testdata/vigil/b2-context/block.json
