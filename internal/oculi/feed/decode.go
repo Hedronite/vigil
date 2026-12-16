@@ -37,8 +37,45 @@ type Document struct {
 	Augur            *augurdoc.Block     `json:"augur"`
 	Cubit            *summary.CubitHosts `json:"cubit"`
 	Scry             *scrydoc.Block      `json:"scry"`
+	Matrix           *Matrix             `json:"matrix"`
 	Declaration      *string             `json:"declaration"`
 	DeclarationDrift *summary.Drift      `json:"declaration_drift"`
+}
+
+// Matrix is the optional multi-vantage reduction block, data only.
+type Matrix struct {
+	Reducer        string          `json:"reducer"`
+	ReducerVersion string          `json:"reducer_version"`
+	Quorum         int             `json:"quorum"`
+	Vantages       []string        `json:"vantages"`
+	Hosts          []MatrixHost    `json:"hosts"`
+	Findings       []MatrixFinding `json:"findings"`
+}
+
+// MatrixHost is one host's quorum reduction across the fresh vantages.
+type MatrixHost struct {
+	Host    string         `json:"host"`
+	Status  string         `json:"status"`
+	Up      int            `json:"up"`
+	Down    int            `json:"down"`
+	Unknown int            `json:"unknown"`
+	Fabrics []MatrixFabric `json:"fabrics"`
+}
+
+// MatrixFabric is one fabric's status on a host.
+type MatrixFabric struct {
+	Fabric  string `json:"fabric"`
+	Status  string `json:"status"`
+	Up      int    `json:"up"`
+	Down    int    `json:"down"`
+	Unknown int    `json:"unknown"`
+}
+
+// MatrixFinding is one reducer finding.
+type MatrixFinding struct {
+	Kind    string `json:"kind"`
+	Host    string `json:"host"`
+	Vantage string `json:"vantage"`
 }
 
 // required are the members the schema requires of a summary.

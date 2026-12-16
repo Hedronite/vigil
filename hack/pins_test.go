@@ -73,6 +73,7 @@ func TestTheToolPinsMatch(t *testing.T) {
 	for what, pattern := range map[string]string{
 		"Go floor":      `(?m)^go (\S+)$`,
 		"Go toolchain":  `(?m)^toolchain go(\S+)$`,
+		"simplex":       `github\.com/Hedronite/simplex (v\S+)`,
 		"cobra":         `github\.com/spf13/cobra (v\S+)`,
 		"jsonschema":    `github\.com/santhosh-tekuri/jsonschema/v6 (v\S+)`,
 		"yaml":          `go\.yaml\.in/yaml/v3 (v\S+)`,

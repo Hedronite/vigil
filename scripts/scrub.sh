@@ -29,11 +29,12 @@
 # placeholders; an empty, list or block value is a finding. The hostname
 # rule treats any dotted name in a fixture as a hostname, after blanking
 # the exact schema URL values, "$id" values under the two Hedronite repos,
-# "apiVersion" values, and "schema" values in the documents that name their
-# contract that way, of the form <product>.<name>/v<N> for the five, the name
-# hyphenated where the contract hyphenates it (augur.vigil-block/v0)
-# products (anchored on the key, so a new schema needs no scrub edit and the
-# same name under any other key is still a finding), file names, version
+# "apiVersion" values, "schema" values and "reducer" values in the documents
+# that name their contract that way, of the form <product>.<name>/v<N> for the
+# five, the name hyphenated where the contract hyphenates it
+# (augur.vigil-block/v0) products (anchored on the key, so a new schema needs
+# no scrub edit and the same name under any other key is still a finding),
+# "reducer_version" values (a module pseudo-version), file names, version
 # numbers, the values of "kind" and "source" (open vocabularies that
 # allow dots; the TLD rule still runs over those) and a "value" that is a
 # numeric string such as "1.5e-3" or "-0.5" (Prometheus sample values). Bytes
@@ -144,8 +145,9 @@ s#(^|[^A-Za-z0-9_.-])([A-Za-z0-9_-]+\.)*example\.invalid([^A-Za-z0-9_-]|$)#\1\3#
 s#(^|[^A-Za-z0-9_.-])([A-Za-z0-9_-]+\.)*example\.invalid([^A-Za-z0-9_-]|$)#\1\3#g
 s#"(kind|source)"[[:space:]]*:[[:space:]]*"[a-z][a-z0-9_.-]{0,63}"#"\1":""#g
 s#"value"[[:space:]]*:[[:space:]]*"([-+]?[0-9]+(\.[0-9]+)?([eE][-+]?[0-9]+)?|[-+]?Inf|NaN)"#"value":""#g
-s#(^|[^A-Za-z0-9_.-])(["']?(apiVersion|schema)["']?[[:space:]]*:[[:space:]]*["']?)(vigil|simplex|augur|scry|cubit)\.[a-z][a-z0-9-]*/v[0-9]+(["']?)([^A-Za-z0-9._/-]|$)#\1\2\4\5#g
-s#(^|[^A-Za-z0-9_.-])(["']?(apiVersion|schema)["']?[[:space:]]*:[[:space:]]*["']?)(vigil|simplex|augur|scry|cubit)\.[a-z][a-z0-9-]*/v[0-9]+(["']?)([^A-Za-z0-9._/-]|$)#\1\2\4\5#g
+s#(^|[^A-Za-z0-9_.-])(["']?(apiVersion|schema|reducer)["']?[[:space:]]*:[[:space:]]*["']?)(vigil|simplex|augur|scry|cubit)\.[a-z][a-z0-9-]*/v[0-9]+(["']?)([^A-Za-z0-9._/-]|$)#\1\2\4\5#g
+s#(^|[^A-Za-z0-9_.-])(["']?(apiVersion|schema|reducer)["']?[[:space:]]*:[[:space:]]*["']?)(vigil|simplex|augur|scry|cubit)\.[a-z][a-z0-9-]*/v[0-9]+(["']?)([^A-Za-z0-9._/-]|$)#\1\2\4\5#g
+s#"reducer_version"[[:space:]]*:[[:space:]]*"[^"]*"#""#g
 s#(^|[^A-Za-z0-9_.-])([A-Za-z0-9_-]+\.)+(json|yaml|yml|txt|bin|token)([^A-Za-z0-9._-]|$)#\1\4#g
 s#(^|[^A-Za-z0-9_.-])([A-Za-z0-9_-]+\.)+(json|yaml|yml|txt|bin|token)([^A-Za-z0-9._-]|$)#\1\4#g
 s#(^|[^A-Za-z0-9_.-])v?[0-9]+(\.[0-9]+)+([^A-Za-z0-9_-]|$)#\1\3#g
@@ -586,6 +588,7 @@ tool 1.27.3, schema v0.1.0, file config.yaml and document.json
 {"apiVersion": "vigil.health/v0"} {"apiVersion": "vigil.config/v0"} {"apiVersion": "vigil.overlay/v0"}
 {"apiVersion": "vigil.error/v0"} {"apiVersion": "vigil.signal/v0"} {"apiVersion": "simplex.probe/v0"}
 {"apiVersion": "augur.verdict/v0"} {"apiVersion": "scry.status/v0"} {"apiVersion": "cubit.status/v1"}
+{"reducer": "simplex.matrix/v0", "reducer_version": "v0.1.3-0.20261216003008-f4905869d1d7"}
 apiVersion: vigil.config/v0
 apiVersion: 'vigil.overlay/v0'
   apiVersion:   vigil.query/v0

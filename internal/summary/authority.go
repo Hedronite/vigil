@@ -22,6 +22,23 @@ type Authority struct {
 	Document *AuthorityDocument
 	// DetailCode says why Document is nil. Empty means source_unavailable.
 	DetailCode string
+	// Vantages are the per-vantage documents of a pushed Simplex authority.
+	// When non-empty they are judged separately and replace Document.
+	Vantages []Vantage
+}
+
+// Vantage is one configured Simplex vantage and what reading it gave.
+type Vantage struct {
+	Slug       string
+	StaleAfter time.Duration
+	Document   *AuthorityDocument
+	DetailCode string
+}
+
+// FromSimplexVantage turns one vantage's reader answer into a Vantage entry.
+func FromSimplexVantage(slug string, seen *simplexdoc.Observation, err error, staleAfter time.Duration) Vantage {
+	a := FromSimplex(seen, err, staleAfter)
+	return Vantage{Slug: slug, StaleAfter: staleAfter, Document: a.Document, DetailCode: a.DetailCode}
 }
 
 // AuthorityDocument is what any authority's document says about itself.

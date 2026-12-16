@@ -1,0 +1,11 @@
+apiVersion: vigil.config/v0
+authorities:
+  - id: simplex
+    via: push
+    vantages:
+      - slug: lab
+        token_file: env:VIGIL_VANTAGE_LAB_TOKEN
+      - slug: lab
+        token_file: env:VIGIL_VANTAGE_LAB_TOKEN
+tokens:
+  testimony_file: env:VIGIL_TESTIMONY_TOKEN_FILE

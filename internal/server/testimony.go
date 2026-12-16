@@ -119,6 +119,12 @@ func (s *TestimonyStore) AcceptCubit(host string, body []byte, doc *cubitdoc.Doc
 	return s.accept(cubitKey(host), storedTestimony{body: body, cubit: stored}, doc.GeneratedAt, st, now)
 }
 
+// AcceptVantage stores one Simplex vantage's document with its projection
+// already taken, under the vantage's own key.
+func (s *TestimonyStore) AcceptVantage(vantage string, body []byte, doc *simplexdoc.Document, st *State, now time.Time) (Receipt, error) {
+	return s.accept(vantageKey(vantage), storedTestimony{body: body, projection: projection{simplex: doc}}, doc.GeneratedAt, st, now)
+}
+
 // accept stores next, which carries the body and its projections, when its
 // document is newer than the stored one or the same bytes again.
 func (s *TestimonyStore) accept(source string, next storedTestimony, generated time.Time, st *State, now time.Time) (Receipt, error) {
@@ -187,7 +193,17 @@ func (s *TestimonyStore) CubitObservation(host string, st *State, now time.Time)
 // Observation returns the stored Simplex document and its sighting, or nil when
 // empty.
 func (s *TestimonyStore) Observation(source string, st *State, now time.Time) (*simplexdoc.Observation, error) {
-	ent, received, ok := s.latest(source, st, now)
+	return s.observation(source, st, now)
+}
+
+// VantageObservation returns one Simplex vantage's stored document and its
+// sighting, or nil when that vantage has never pushed.
+func (s *TestimonyStore) VantageObservation(vantage string, st *State, now time.Time) (*simplexdoc.Observation, error) {
+	return s.observation(vantageKey(vantage), st, now)
+}
+
+func (s *TestimonyStore) observation(key string, st *State, now time.Time) (*simplexdoc.Observation, error) {
+	ent, received, ok := s.latest(key, st, now)
 	if !ok {
 		return nil, nil
 	}
@@ -253,7 +269,8 @@ func testimonyRoutes(opts Options) http.Handler {
 func holdsPushToken(opts Options, presented []byte) bool {
 	testimony := tokenAuthorized(presented, opts.TestimonyToken)
 	_, cubit := identifyCubitToken(opts.CubitTokens, presented)
-	return testimony || cubit
+	_, vantage := identifyVantageToken(opts.VantageTokens, presented)
+	return testimony || cubit || vantage
 }
 
 // routeTestimony serves a caller who holds some push token: a source that is
@@ -264,6 +281,8 @@ func routeTestimony(w http.ResponseWriter, r *http.Request, opts Options, presen
 	switch {
 	case source == cubitdoc.Source && pushCubitConfigured(opts.Config):
 		postCubitTestimony(w, r, opts)
+	case source == simplexdoc.Source && simplexVantagesConfigured(opts.Config):
+		postVantageTestimony(w, r, opts)
 	case isAuthoritySource(source) && pushAuthorityConfigured(opts.Config, source):
 		if !tokenAuthorized(presented, opts.TestimonyToken) {
 			unauthorized(w)
@@ -305,18 +324,105 @@ func pushCubitConfigured(cfg *config.Config) bool {
 // identifyCubitToken returns the host whose token was presented. The comparison
 // runs over every configured host, so a wrong token learns nothing from timing.
 func identifyCubitToken(tokens map[string][32]byte, presented []byte) (string, bool) {
+	return identifyToken(tokens, presented)
+}
+
+// identifyVantageToken returns the vantage whose token was presented. The
+// token, never the path, is the only source of vantage identity.
+func identifyVantageToken(tokens map[string][32]byte, presented []byte) (string, bool) {
+	return identifyToken(tokens, presented)
+}
+
+func identifyToken(tokens map[string][32]byte, presented []byte) (string, bool) {
 	if len(presented) == 0 {
 		return "", false
 	}
 	got := sha256.Sum256(presented)
-	host := ""
-	for name, want := range tokens {
+	name := ""
+	for entry, want := range tokens {
 		if subtle.ConstantTimeCompare(got[:], want[:]) == 1 {
-			host = name
+			name = entry
 		}
 	}
-	return host, host != ""
+	return name, name != ""
 }
+
+// simplexVantagesConfigured says whether simplex is a pushed authority with
+// per-vantage tokens; its route then chooses the vantage by token alone.
+func simplexVantagesConfigured(cfg *config.Config) bool {
+	if cfg == nil {
+		return false
+	}
+	for _, a := range cfg.Authorities {
+		if a.ID == simplexdoc.Source && a.ViaEffective() == "push" && len(a.Vantages) > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// postVantageTestimony accepts one Simplex vantage's document. The token
+// selects the vantage; the document must name that same vantage, and a document
+// from the future is refused before the store is touched.
+func postVantageTestimony(w http.ResponseWriter, r *http.Request, opts Options) {
+	vantage, ok := vantageTestimonyTarget(w, r, opts)
+	if !ok {
+		return
+	}
+	body, ok := readTestimonyBody(w, r)
+	if !ok {
+		return
+	}
+	var doc *simplexdoc.Document
+	var err error
+	if !opts.Testimony.decoding(w, r, func() { doc, err = simplexdoc.Decode(body) }) {
+		return
+	}
+	if err != nil {
+		writeAPI(w, http.StatusBadRequest, refusal(err))
+		return
+	}
+	if doc.Vantage.ID != vantage {
+		writeAPI(w, http.StatusForbidden, "vantage_mismatch")
+		return
+	}
+	now := opts.now()
+	if doc.GeneratedAt.After(now.Add(opts.SkewBudget)) {
+		writeAPI(w, http.StatusBadRequest, reasons.ClockSkew)
+		return
+	}
+	receipt, err := opts.Testimony.AcceptVantage(vantage, body, doc, opts.State, now)
+	if errors.Is(err, ErrStaleTestimony) {
+		writeAPI(w, http.StatusConflict, "stale_testimony")
+		return
+	}
+	if err != nil {
+		writeAPI(w, http.StatusInternalServerError, "internal")
+		return
+	}
+	receipt.Source = simplexdoc.Source
+	replyReceipt(w, receipt, nil)
+}
+
+// vantageTestimonyTarget checks the listener state and returns the vantage
+// whose token opened the route. It writes the refusal and returns false when
+// either is missing.
+func vantageTestimonyTarget(w http.ResponseWriter, r *http.Request, opts Options) (string, bool) {
+	if opts.Testimony == nil || opts.State == nil {
+		writeAPI(w, http.StatusInternalServerError, "internal")
+		return "", false
+	}
+	vantage, ok := identifyVantageToken(opts.VantageTokens, bearerToken(r.Header.Get("Authorization")))
+	if !ok {
+		unauthorized(w)
+		return "", false
+	}
+	return vantage, true
+}
+
+// vantageKey is the store key of one Simplex vantage: one document per
+// vantage, separate from the single-vantage authority key.
+func vantageKey(vantage string) string { return simplexdoc.Source + "/" + vantage }
 
 // postCubitTestimony accepts one Cubit host's document. The token selects the
 // host; the document must name that same host, and a document from the future

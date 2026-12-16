@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"strings"
 	"time"
 
 	"github.com/Hedronite/vigil/internal/augurdoc"
@@ -50,10 +51,16 @@ type projection struct {
 	augur   *AugurProjection
 }
 
+// simplexTestimonyKey says whether a store key belongs to Simplex: either the
+// single-vantage authority key or one per-vantage key simplex/<vantage>.
+func simplexTestimonyKey(source string) bool {
+	return source == simplexdoc.Source || strings.HasPrefix(source, simplexdoc.Source+"/")
+}
+
 // readTestimony decodes a testimony body with its source's reader, once, and
 // returns the generated_at the store orders by with what a summary will read.
 func readTestimony(source string, body []byte) (time.Time, projection, error) {
-	if source == simplexdoc.Source {
+	if simplexTestimonyKey(source) {
 		doc, err := simplexdoc.Decode(body)
 		if err != nil {
 			return time.Time{}, projection{}, err

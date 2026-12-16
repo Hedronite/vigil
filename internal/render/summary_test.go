@@ -129,6 +129,25 @@ func TestSummaryTablePrintsOnlyWhatTheDocumentHas(t *testing.T) {
 	if got := table(t, doc); strings.Contains(got, "observed\"") || strings.Contains(got, "{") {
 		t.Errorf("a data block reached the table:\n%s", got)
 	}
+
+	// A multi-vantage summary prints the VANTAGE column on its sources rows
+	// and never prints the reduced matrix block.
+	multi := goldenSummary(t, "multi-vantage")
+	if len(multi.Matrix) == 0 {
+		t.Fatal("the multi-vantage golden lost its matrix block")
+	}
+	rendered := table(t, multi)
+	if !strings.Contains(rendered, "VANTAGE") || !strings.Contains(rendered, "edge") || !strings.Contains(rendered, "lab") {
+		t.Errorf("a multi-vantage summary lacks its VANTAGE column:\n%s", rendered)
+	}
+	for _, leaked := range []string{"reducer", "quorum", "fabrics", "matrix"} {
+		if strings.Contains(rendered, leaked) {
+			t.Errorf("the matrix block leaked %q into the table:\n%s", leaked, rendered)
+		}
+	}
+	if strings.Contains(rendered, "VANTAGE_STATUS") {
+		t.Errorf("a multi-vantage summary named one top-level vantage status:\n%s", rendered)
+	}
 }
 
 // TestSummaryTableOddInput: a time the renderer cannot read has no age, and a

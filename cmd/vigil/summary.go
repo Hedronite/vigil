@@ -183,7 +183,14 @@ func readSource(ctx context.Context, f *config.Freshness, configured config.Sour
 // and the cause, which can name a path, is never printed.
 func readAuthority(ctx context.Context, f *config.Freshness, configured config.Authority, now time.Time) (summary.Authority, json.RawMessage, error) {
 	if configured.ViaEffective() == "push" {
-		return summary.Authority{ID: configured.ID, DetailCode: reasons.SourceUnavailable}, nil, nil
+		if len(configured.Vantages) == 0 {
+			return summary.Authority{ID: configured.ID, DetailCode: reasons.SourceUnavailable}, nil, nil
+		}
+		staleAfter, err := authorityStaleAfter(f, configured)
+		if err != nil {
+			return summary.Authority{}, nil, err
+		}
+		return vantageAuthorityUnavailable(configured.ID, staleAfter, configured.Vantages), nil, nil
 	}
 	staleAfter, err := authorityStaleAfter(f, configured)
 	if err != nil {

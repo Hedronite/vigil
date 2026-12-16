@@ -11,6 +11,7 @@ hand.
 | --- | --- | --- |
 | Go language floor | `1.27.0` | `go.mod` (`go`) |
 | Go release that builds and ships | `1.27.5` | `go.mod` (`toolchain`) |
+| `github.com/Hedronite/simplex` | `v0.1.3-0.20261216003008-f4905869d1d7` | `go.mod` |
 | `github.com/spf13/cobra` | `v1.10.2` | `go.mod` |
 | `go.yaml.in/yaml/v3` | `v3.0.6` | `go.mod` |
 | `github.com/santhosh-tekuri/jsonschema/v6` | `v6.0.3` | `go.mod`, used by tests only |
@@ -38,8 +39,9 @@ each binary links.
 | `github.com/muesli/cancelreader` | `v0.2.2` | `go.mod`, indirect |
 | `github.com/rivo/uniseg` | `v0.4.7` | `go.mod`, indirect |
 | `github.com/xo/terminfo` | `v1.0.0` | `go.mod`, indirect |
-| `golang.org/x/sync` | `v0.22.0` | `go.mod`, indirect |
+| `golang.org/x/sync` | `v0.24.0` | `go.mod`, indirect |
 | `golang.org/x/sys` | `v0.47.0` | `go.mod`, indirect |
+| `golang.org/x/text` | `v0.43.0` | `go.mod`, indirect |
 
 ## Tools
 

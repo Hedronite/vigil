@@ -55,6 +55,9 @@ type Options struct {
 	// testimony token. The token selects the host; a token that matches no host
 	// is refused before the body is read.
 	CubitTokens map[string][32]byte
+	// VantageTokens maps a configured Simplex vantage slug to the hash of its
+	// own testimony token. The token selects the vantage, never a path segment.
+	VantageTokens map[string][32]byte
 	// ShutdownTimeout is how long a shutdown may take; zero uses the default
 	// five seconds. Tests shorten it.
 	ShutdownTimeout time.Duration
@@ -88,7 +91,34 @@ func validateRunOptions(opts Options) error {
 	if opts.needsTestimonyToken() && opts.TestimonyToken == zeroToken {
 		return fmt.Errorf("testimony token hash is missing")
 	}
+	if err := opts.checkVantageTokens(); err != nil {
+		return err
+	}
 	return CheckBind(opts.Listen, opts.AllowNonLoopback)
+}
+
+// errVantageTokenHashMissing is wrapped when a configured vantage has no
+// loaded token hash.
+var errVantageTokenHashMissing = errors.New("vantage token hash is missing")
+
+// checkVantageTokens refuses a listener whose pushed Simplex authority names
+// vantages without a loaded token hash for each.
+func (o Options) checkVantageTokens() error {
+	if o.Config == nil {
+		return nil
+	}
+	var zero [32]byte
+	for _, a := range o.Config.Authorities {
+		if a.ID != "simplex" || a.ViaEffective() != "push" {
+			continue
+		}
+		for _, v := range a.Vantages {
+			if o.VantageTokens[v.Slug] == zero {
+				return fmt.Errorf("%w for %s", errVantageTokenHashMissing, v.Slug)
+			}
+		}
+	}
+	return nil
 }
 
 func openListener(opts Options) (net.Listener, error) {

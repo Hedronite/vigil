@@ -115,6 +115,26 @@
     "reasons": [],
     "counts": { "nodes_total": 2, "nodes_ready": 2, "readyz_pass": 1, "readyz_fail": 0 }
   },
+  "matrix": {
+    "reducer": "simplex.matrix/v0",
+    "reducer_version": "v0.1.0",
+    "quorum": 2,
+    "vantages": ["edge", "lab"],
+    "hosts": [
+      {
+        "host": "edge",
+        "status": "up",
+        "up": 2,
+        "down": 0,
+        "unknown": 0,
+        "fabrics": [{ "fabric": "mesh", "status": "up", "up": 2, "down": 0, "unknown": 0 }]
+      }
+    ],
+    "findings": [
+      { "kind": "partition", "host": "edge" },
+      { "kind": "self_partitioned", "vantage": "lab" }
+    ]
+  },
   "declaration": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
   "declaration_drift": {
     "reference": "sha256:1111111111111111111111111111111111111111111111111111111111111111",

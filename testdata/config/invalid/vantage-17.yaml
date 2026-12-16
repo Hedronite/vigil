@@ -1,0 +1,24 @@
+apiVersion: vigil.config/v0
+authorities:
+  - id: simplex
+    via: push
+    vantages:
+      - {slug: v0, token_file: env:VIGIL_V0_TOKEN}
+      - {slug: v1, token_file: env:VIGIL_V1_TOKEN}
+      - {slug: v2, token_file: env:VIGIL_V2_TOKEN}
+      - {slug: v3, token_file: env:VIGIL_V3_TOKEN}
+      - {slug: v4, token_file: env:VIGIL_V4_TOKEN}
+      - {slug: v5, token_file: env:VIGIL_V5_TOKEN}
+      - {slug: v6, token_file: env:VIGIL_V6_TOKEN}
+      - {slug: v7, token_file: env:VIGIL_V7_TOKEN}
+      - {slug: v8, token_file: env:VIGIL_V8_TOKEN}
+      - {slug: v9, token_file: env:VIGIL_V9_TOKEN}
+      - {slug: v10, token_file: env:VIGIL_V10_TOKEN}
+      - {slug: v11, token_file: env:VIGIL_V11_TOKEN}
+      - {slug: v12, token_file: env:VIGIL_V12_TOKEN}
+      - {slug: v13, token_file: env:VIGIL_V13_TOKEN}
+      - {slug: v14, token_file: env:VIGIL_V14_TOKEN}
+      - {slug: v15, token_file: env:VIGIL_V15_TOKEN}
+      - {slug: v16, token_file: env:VIGIL_V16_TOKEN}
+tokens:
+  testimony_file: env:VIGIL_TESTIMONY_TOKEN_FILE

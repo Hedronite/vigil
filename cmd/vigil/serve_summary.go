@@ -187,11 +187,32 @@ func pushAuthorityServe(_ context.Context, f *config.Freshness, configured confi
 	if err != nil {
 		return summary.Authority{}, nil, err
 	}
+	if len(configured.Vantages) > 0 {
+		return pushVantagesServe(configured, st, testimony, staleAfter, now)
+	}
 	if testimony == nil {
 		return summary.Authority{ID: configured.ID, DetailCode: reasons.SourceUnavailable}, nil, nil
 	}
 	authority, block := testimony.Authority(configured.ID, st, staleAfter, now)
 	return authority, block, nil
+}
+
+// pushVantagesServe reads each configured Simplex vantage's stored document
+// independently. No testimony for a vantage is an unavailable row for that
+// vantage, never an error for the whole summary.
+func pushVantagesServe(configured config.Authority, st *server.State, testimony *server.TestimonyStore, staleAfter time.Duration, now time.Time) (summary.Authority, json.RawMessage, error) {
+	if testimony == nil {
+		return vantageAuthorityUnavailable(configured.ID, staleAfter, configured.Vantages), nil, nil
+	}
+	authority := summary.Authority{ID: configured.ID, StaleAfter: staleAfter, Vantages: make([]summary.Vantage, 0, len(configured.Vantages))}
+	for _, v := range configured.Vantages {
+		seen, observeErr := testimony.VantageObservation(v.Slug, st, now)
+		if err := interrupted(observeErr); err != nil {
+			return summary.Authority{}, nil, err
+		}
+		authority.Vantages = append(authority.Vantages, summary.FromSimplexVantage(v.Slug, seen, observeErr, staleAfter))
+	}
+	return authority, nil, nil
 }
 
 // simplexFile is augurFile for Simplex, whose decoded document is its

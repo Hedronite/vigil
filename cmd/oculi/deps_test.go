@@ -32,7 +32,7 @@ func deps(t *testing.T, target [2]string, pkg string, format ...string) []string
 // vigilModules are the modules cmd/vigil links besides this one. What oculi
 // adds is derived against them, so they are pinned: whatever vigil took up
 // would otherwise just drop out of the derived set.
-var vigilModules = []string{"github.com/spf13/cobra", "github.com/spf13/pflag", "go.yaml.in/yaml/v3"}
+var vigilModules = []string{"github.com/Hedronite/simplex", "github.com/spf13/cobra", "github.com/spf13/pflag", "go.yaml.in/yaml/v3"}
 
 // modules lists the modules a package links, this one aside, as "path version".
 func modules(t *testing.T, target [2]string, pkg string) []string {
@@ -72,7 +72,7 @@ func added(t *testing.T) []string {
 }
 
 // TestTheServerBinaryLinksNothingOculiAdds: on every release target cmd/vigil
-// links its three modules and no other, the feed links nothing beyond them,
+// links its four modules and no other, the feed links nothing beyond them,
 // and neither links the screen. The check on cmd/oculi shows the test can see
 // the screen.
 func TestTheServerBinaryLinksNothingOculiAdds(t *testing.T) {

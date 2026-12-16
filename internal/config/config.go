@@ -98,10 +98,18 @@ type Backend struct {
 
 // Authority is a document whose own severity is combined into the summary.
 type Authority struct {
-	ID         string `yaml:"id"`
-	Via        string `yaml:"via"`
-	PathRef    string `yaml:"path_ref"`
-	StaleAfter string `yaml:"stale_after"`
+	ID         string             `yaml:"id"`
+	Via        string             `yaml:"via"`
+	PathRef    string             `yaml:"path_ref"`
+	StaleAfter string             `yaml:"stale_after"`
+	Vantages   []AuthorityVantage `yaml:"vantages"`
+}
+
+// AuthorityVantage is one pushed Simplex vantage: its public slug and the file
+// holding its own testimony token.
+type AuthorityVantage struct {
+	Slug      string `yaml:"slug"`
+	TokenFile string `yaml:"token_file"`
 }
 
 // ViaEffective is file when via is empty or file; otherwise push.
@@ -448,7 +456,39 @@ func checkAuthority(file, field string, a Authority, seen map[string]bool) (bool
 	if a.StaleAfter != "" && !durationPattern.MatchString(a.StaleAfter) {
 		return push, usageErr(file, field+".stale_after", "%q is not a duration in seconds", a.StaleAfter)
 	}
+	if err := checkAuthorityVantages(file, field, a, push); err != nil {
+		return push, err
+	}
 	return push, nil
+}
+
+// checkAuthorityVantages checks the optional per-vantage push form: simplex
+// only, one to sixteen slugs with distinct token files.
+func checkAuthorityVantages(file, field string, a Authority, push bool) error {
+	if a.Vantages == nil {
+		return nil
+	}
+	if !push || a.ID != "simplex" {
+		return usageErr(file, field+".vantages", "only a pushed simplex authority takes vantages")
+	}
+	if len(a.Vantages) < 1 || len(a.Vantages) > 16 {
+		return usageErr(file, field+".vantages", "want 1 to 16 vantages, got %d", len(a.Vantages))
+	}
+	seen := map[string]bool{}
+	for j, v := range a.Vantages {
+		vantageField := fmt.Sprintf("%s.vantages[%d]", field, j)
+		if !slugPattern.MatchString(v.Slug) {
+			return usageErr(file, vantageField+".slug", "%q is not a slug", v.Slug)
+		}
+		if seen[v.Slug] {
+			return usageErr(file, vantageField+".slug", "duplicate vantage %q", v.Slug)
+		}
+		seen[v.Slug] = true
+		if err := checkLocator(file, vantageField+".token_file", v.TokenFile); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func checkAuthorityVia(file, field string, a Authority) (bool, error) {
