@@ -221,7 +221,17 @@ What it evaluates:
   rows. A configured `sources[]` entry with id `scry` adds one row of that
   kind and the `scry{}` block, and never a verdict. A pushed `cubit` source
   adds one row for each configured host and the `cubit{}` block; a one-shot
-  run has no testimony, so each host reads `unavailable`.
+  run has no testimony, so each host reads `unavailable`. A pushed Simplex
+  authority with `authorities[].vantages[]` adds one `sources[]` row per
+  configured vantage carrying `vantage`, judges each vantage independently
+  with its own `received_at` and freshness, and reports each configured
+  vantage `unavailable` in a one-shot run. When at least two vantages are
+  fresh it adds the optional `matrix{}` block, reduced by Simplex's
+  `simplex.matrix/v0` (`matrix.Host`, `matrix.Fabric` and closed finding
+  kinds `partition`, `quorum_short`, `fabric_split`, `self_partitioned`);
+  single-vantage summaries omit it. `matrix{}` and
+  `self_partitioned` are data only and never change `overall`, a verdict's
+  severity or the exit code.
 - Augur's `augur{}` block is the projection of its verdict: the count
   partition over every alert, the raising alerts (RED first, then oldest,
   then host and name, at most 50) and `omitted`. It is data only: it never
@@ -262,7 +272,10 @@ never printed.
 The table has a header block (`OVERALL`, which reads `unavailable` when null,
 `GENERATED_AT`, `VANTAGE`, `VANTAGE_STATUS`, `DECLARATION`), then verdicts,
 hosts, sources and the declaration comparison. A verdict row shows its age.
-When Simplex is stale, every host row says so and shows the age too.
+When Simplex is stale, every host row says so and shows the age too. The
+sources table shows a `VANTAGE` column when some row carries a vantage (such
+as the per-vantage rows of a multi-vantage Simplex authority), and the
+`matrix{}` block is data only and never printed in the table.
 
 ## vigil gate
 
@@ -373,8 +386,14 @@ an empty token, one secret used for two routes, a wildcard
 failure (`bind_failed`) exits **5** before any route opens, with one
 `vigil.error/v0` line on stderr and nothing on stdout. One secret may not open two doors: the read, the
 signal and the testimony tokens must each be a different file, and a shared one
-is `token_shared`. Each Cubit host's token must also differ from every other
-host's token and from those three, and each pushed Cubit host slug is at most 26 characters (a drift witness is `cubit-` plus the host).
+is `token_shared`. Each Cubit host's token and each pushed Simplex vantage
+token must also differ from every other host or vantage token and from those
+three, and each pushed Cubit host slug is at most 26 characters (a drift
+witness is `cubit-` plus the host). A pushed Simplex authority's
+`authorities[].vantages[]` configures 1 to 16 `{slug, token_file}` entries
+(`slug` matches `^[a-z][a-z0-9-]{0,31}$`); duplicate slugs are exit 3, a
+missing or unusable vantage token is exit 5 (`missing_vantage_token`,
+`vantage_token_unusable`), and a shared one is `token_shared`.
 
 A token file must be a regular file, not a symlink, mode `0600` or tighter,
 owned by the user Vigil runs as, at most 4 KiB and holding a secret of at least
@@ -392,7 +411,7 @@ Routes on `vigil serve`:
 | `/v0/sources` | GET | read token (the authority rows of `vigil.summary/v0`, not a live backend probe) |
 | `/v0/history` | GET | read token (`?limit=N` takes the newest N changes; 1 to 256) |
 | `/v0/signals` | GET, POST | read token for GET; signal token for POST |
-| `/v0/testimony/{source}` | POST | the testimony token for a pushed authority (`simplex`, `augur`); the host's own token for a pushed `cubit` source |
+| `/v0/testimony/{source}` | POST | the testimony token for a pushed authority (`simplex`, `augur`), or for a Simplex authority with `vantages[]` that vantage's own token (strictly from the token, never the path); the host's own token for a pushed `cubit` source |
 
 `GET /v0/summary` returns the same bytes as `vigil summary --json` for
 the same config, overlay check, and clock. `GET /v0/hosts` returns the
@@ -417,13 +436,19 @@ ring never outlives the process.
 only; the read token on POST yields the same 401 as a missing credential).
 `POST /v0/testimony/{source}` accepts a witness document up to 4 MiB with the
 testimony token when the authority is configured `via: push` (`simplex` or
-`augur`), or that Cubit host's own token when `cubit` is pushed (`403`
+`augur`), that Simplex vantage's own token when the authority configures
+`vantages[]` (`403` `vantage_mismatch` if the document names another
+vantage, and the generic testimony token does not open the per-vantage
+route), or that Cubit host's own token when `cubit` is pushed (`403`
 `host_mismatch` if the document names another host); success is **202** with
-`vigil.receipt/v0`. The testimony route authenticates before it looks at
-`{source}`: a caller with no push token gets the same 401 for every name, and
-only a push-token holder is told `unknown_source`. The read token is required
-on every other `/v0/*` route on any bind. Missing and wrong
-credentials get byte-identical 401 bodies with no `WWW-Authenticate` header:
+`vigil.receipt/v0`. Each value is stored at `simplex/<vantage>` with its own
+`received_at` and projection taken at accept, and each `/v0/testimony/simplex`
+push is judged against its own freshness. The testimony route authenticates
+before it looks at `{source}`: a caller with no push token gets the same 401
+for every name, and only a push-token holder is told `unknown_source`. The
+read token is required on every other `/v0/*` route on any bind. Missing and
+wrong credentials get byte-identical 401 bodies with no `WWW-Authenticate`
+header:
 
 ```json
 {"apiVersion":"vigil.error/v0","error":{"code":"unauthorized"}}
@@ -432,7 +457,7 @@ credentials get byte-identical 401 bodies with no `WWW-Authenticate` header:
 Every other non-200 is a `vigil.error/v0` document (`not_found`,
 `method_not_allowed`, `bad_request`, `body_cap`, `invalid_signal`, `rate_limited`,
 `unknown_source`, `stale_testimony`, `schema_major`, `source_unavailable`,
-`clock_skew`, `internal`). A testimony body dated later than the server clock
+`clock_skew`, `vantage_mismatch`, `host_mismatch`, `internal`). A testimony body dated later than the server clock
 plus `freshness.skew_budget` is **400** `clock_skew` and is not stored. Unknown paths are 404; the wrong method on a known path is 405.
 JSON only. A recovered panic is a 500 `internal` and one line on stderr naming
 the route and the panic's type, never its value.

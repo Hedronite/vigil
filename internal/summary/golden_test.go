@@ -100,6 +100,7 @@ func goldenInputs(t *testing.T) map[string]summary.Input {
 		"augur-unmapped-alert":     withBlock(input(goldenSimplex(green), augurYellow), yellowBlock),
 		"cubit-observing":          cubit,
 		"grafana-down":             grafana,
+		"multi-vantage":            input(multiVantageAuthority(vantage("edge", green, goldenHosts()...), vantage("lab", green, goldenHosts()...))),
 		"schema-major-mismatch":    withBlock(input(major, augurGreen), greenBlock),
 		"scry-green":               carryScry(input(goldenSimplex(green)), scryGreen, greenScry),
 		"scry-red":                 carryScry(input(goldenSimplex(green)), scryRed, redScry),
@@ -150,8 +151,8 @@ func TestGoldens(t *testing.T) {
 		t.Fatalf("read the goldens: %v", err)
 	}
 	inputs := goldenInputs(t)
-	if len(entries) != 17 || len(inputs) != 17 {
-		t.Fatalf("%d goldens and %d inputs, want 17 of each", len(entries), len(inputs))
+	if len(entries) != 18 || len(inputs) != 18 {
+		t.Fatalf("%d goldens and %d inputs, want 18 of each", len(entries), len(inputs))
 	}
 	for _, entry := range entries {
 		name := entry.Name()

@@ -8,6 +8,32 @@ All notable changes to Vigil are recorded here. Vigil follows
 
 ### Added
 
+- Multi-vantage Simplex testimony and the conditional `matrix{}` block. A
+  pushed Simplex authority accepts an optional `authorities[].vantages[]` list
+  of 1 to 16 `{slug, token_file}` entries (`slug` matches
+  `^[a-z][a-z0-9-]{0,31}$`, only on a `simplex` `via: push` authority; duplicate
+  slugs are exit 3). `vigil serve` loads each vantage's token through the shared
+  0600 one-open token rules, refuses any vantage token shared with read, signal,
+  testimony, Cubit host or another vantage token (`token_shared`, exit 5), and
+  accepts `POST /v0/testimony/simplex` per vantage: the token alone selects the
+  vantage (never a URL path segment), the generic testimony token cannot open
+  that route, a document whose `vantage.id` differs is `403 vantage_mismatch`,
+  each vantage is stored under `simplex/<vantage>` with its own `received_at`,
+  staleness and projection taken at accept, and every `/v0/*` refusal stays the
+  byte-identical 401 with no `WWW-Authenticate`. The summary gains one optional
+  top-level `matrix{}` block, closed at every level and carrying no
+  `apiVersion`: `reducer` `simplex.matrix/v0`, `reducer_version` from the build's
+  Simplex module (or `unknown`), `quorum`, sorted `vantages[]`, `hosts[]` with
+  fabrics, and `findings[]` drawn from `partition`, `quorum_short`,
+  `fabric_split` and `self_partitioned`. It is emitted only when at least two
+  vantages are fresh, per-vantage rows reuse `sources[].vantage`, and `matrix{}`
+  and `self_partitioned` never recolour `overall` or the exit code. The 17
+  existing summary goldens and single-vantage summaries stay byte-identical;
+  `testdata/summary/multi-vantage` is the eighteenth. `github.com/Hedronite/simplex`
+  is pinned at `v0.1.3-0.20261216003008-f4905869d1d7` and listed in
+  `docs/versions.md`; `cmd/vigil` still links only its exact four modules on all
+  three release targets. The vendored schemas, `docs/semantics.md` and
+  `docs/cli.md` describe the new config, route and summary block.
 - `watch/`: one Nickel declaration of a whole watch and a Nushell emitter for
   the five witness configs. `watch/law.ncl` holds the shared vocabulary — `Slug`,
   `HostSlug26`, `ClusterAlias`, `Severity`, `Reason`, `Timestamp`, `PosInt`,

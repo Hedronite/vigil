@@ -29,9 +29,17 @@ func pushShapes(t *testing.T) map[string]Options {
 	}
 	full := cubitPushOpts(t).Config
 	full.Authorities = []config.Authority{{ID: "simplex", Via: "push"}, {ID: augurdoc.Source, Via: "push"}}
+	vantageCfg := cubitPushOpts(t).Config
+	vantageCfg.Authorities = []config.Authority{{
+		ID: "simplex", Via: "push",
+		Vantages: []config.AuthorityVantage{{Slug: "edge"}, {Slug: "lab"}},
+	}}
+	vantages := shape(vantageCfg)
+	vantages.VantageTokens = map[string][32]byte{"lab": tokenHash(t, "lab-token"), "edge": tokenHash(t, "edge-token")}
 	return map[string]Options{
 		"everything pushed": shape(full),
 		"only simplex":      shape(&config.Config{Authorities: []config.Authority{{ID: "simplex", Via: "push"}}}),
+		"simplex vantages":  vantages,
 		"only cubit":        shape(cubitPushOpts(t).Config),
 		"nothing pushed":    shape(&config.Config{}),
 		"no config":         shape(nil),

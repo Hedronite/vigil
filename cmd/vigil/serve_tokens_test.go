@@ -224,4 +224,53 @@ func TestServeStartupSharedTokens(t *testing.T) {
 			}
 		})
 	}
+	// A Simplex vantage token shares no secret with read, signal, testimony or
+	// a Cubit host token.
+	for _, class := range []string{"read", "signal", "testimony", "cubit"} {
+		t.Run("vantage is "+class, func(t *testing.T) {
+			readPath, signalPath, witnessPath, cubitPath, vantagePath := other, other, other, other, shared
+			switch class {
+			case "read":
+				readPath = shared
+			case "signal":
+				signalPath = shared
+			case "testimony":
+				witnessPath = shared
+			case "cubit":
+				cubitPath = shared
+			}
+			t.Setenv("VIGIL_READ_TOKEN_FILE", readPath)
+			t.Setenv("VIGIL_SIGNAL_TOKEN_FILE", signalPath)
+			t.Setenv("VIGIL_TESTIMONY_TOKEN_FILE", witnessPath)
+			t.Setenv("VIGIL_CUBIT_TOKEN", cubitPath)
+			t.Setenv("VIGIL_VANTAGE_TOKEN", vantagePath)
+			t.Setenv("VIGIL_TEST_SIMPLEX", "")
+			cfg := `apiVersion: vigil.config/v0
+listen: "127.0.0.1:10082"
+authorities:
+  - id: simplex
+    via: push
+    vantages:
+      - slug: lab
+        token_file: env:VIGIL_VANTAGE_TOKEN
+  - id: augur
+    via: push
+sources:
+  - id: cubit
+    via: push
+    hosts:
+      - slug: lab
+        token_file: env:VIGIL_CUBIT_TOKEN
+tokens:
+  read_file: env:VIGIL_READ_TOKEN_FILE
+  signal_file: env:VIGIL_SIGNAL_TOKEN_FILE
+  testimony_file: env:VIGIL_TESTIMONY_TOKEN_FILE
+`
+			path := writeText(t, "config.yaml", cfg)
+			code, _, errs := call(t, liveHandlers(), "serve", "--config", path)
+			if code != exitcode.Startup || !strings.Contains(errs, "token_shared") {
+				t.Fatalf("exit=%d stderr=%q, want %d and token_shared", code, errs, exitcode.Startup)
+			}
+		})
+	}
 }

@@ -20,7 +20,7 @@ func serveTokenFiles(t *testing.T) map[string]string {
 	t.Helper()
 	dir := t.TempDir()
 	paths := map[string]string{}
-	for _, class := range []string{"read", "signal", "testimony", "cubit"} {
+	for _, class := range []string{"read", "signal", "testimony", "cubit", "vantage"} {
 		paths[class] = filepath.Join(dir, class+".token")
 		if err := os.WriteFile(paths[class], []byte(plantedToken+"-"+class), 0o600); err != nil {
 			t.Fatal(err)
@@ -36,11 +36,15 @@ func serveWithTokens(t *testing.T, paths map[string]string) (int, string) {
 	t.Setenv("VIGIL_SIGNAL_TOKEN_FILE", paths["signal"])
 	t.Setenv("VIGIL_TESTIMONY_TOKEN_FILE", paths["testimony"])
 	t.Setenv("VIGIL_TEST_CUBIT_TOKEN", paths["cubit"])
+	t.Setenv("VIGIL_TEST_VANTAGE_TOKEN", paths["vantage"])
 	config := writeText(t, "config.yaml", `apiVersion: vigil.config/v0
 listen: "127.0.0.1:10082"
 authorities:
   - id: simplex
-    path_ref: env:VIGIL_TEST_SIMPLEX
+    via: push
+    vantages:
+      - slug: lab
+        token_file: env:VIGIL_TEST_VANTAGE_TOKEN
   - id: augur
     via: push
 sources:
@@ -80,6 +84,7 @@ func TestServeRefusesASpoiledTokenByPath(t *testing.T) {
 	for class, wantCode := range map[string]string{
 		"read": "token_unusable", "signal": "token_unusable",
 		"testimony": "token_unusable", "cubit": "cubit_token_unusable",
+		"vantage": "vantage_token_unusable",
 	} {
 		for kind, spoiled := range spoil {
 			t.Run(class+" "+kind, func(t *testing.T) {
@@ -122,6 +127,18 @@ func TestACubitSlugIsNotAFormatString(t *testing.T) {
 	}
 }
 
+// TestAVantageSlugIsNotAFormatString: the shared-token refusal prints the
+// vantage slug as written.
+func TestAVantageSlugIsNotAFormatString(t *testing.T) {
+	var zero [32]byte
+	one := [32]byte{1}
+	err := distinctVantageTokens(one, zero, zero, nil, map[string][32]byte{"a%sb": one})
+	ee, ok := exitcode.As(err)
+	if !ok || ee.Message != "the Simplex vantage token for vantage a%sb must differ from the read token" {
+		t.Fatalf("%+v", ee)
+	}
+}
+
 // TestServeRefusesAShortToken: every token class under 32 bytes, however it is
 // padded, is refused at start by path and never by content.
 func TestServeRefusesAShortToken(t *testing.T) {
@@ -132,6 +149,7 @@ func TestServeRefusesAShortToken(t *testing.T) {
 	for class, wantCode := range map[string]string{
 		"read": "token_unusable", "signal": "token_unusable",
 		"testimony": "token_unusable", "cubit": "cubit_token_unusable",
+		"vantage": "vantage_token_unusable",
 	} {
 		t.Run(class, func(t *testing.T) {
 			paths := serveTokenFiles(t)
