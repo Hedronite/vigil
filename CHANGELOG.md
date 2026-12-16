@@ -4,7 +4,7 @@ All notable changes to Vigil are recorded here. Vigil follows
 [Semantic Versioning](https://semver.org/); while the major version is 0, the
 `v0` documents change only by addition.
 
-## [0.2.0]
+## [0.3.0]
 
 ### Added
 
@@ -30,10 +30,19 @@ All notable changes to Vigil are recorded here. Vigil follows
   and `self_partitioned` never recolour `overall` or the exit code. The 17
   existing summary goldens and single-vantage summaries stay byte-identical;
   `testdata/summary/multi-vantage` is the eighteenth. `github.com/Hedronite/simplex`
-  is pinned at `v0.1.3-0.20261216003008-f4905869d1d7` and listed in
+  is pinned at `v0.2.0` and listed in
   `docs/versions.md`; `cmd/vigil` still links only its exact four modules on all
   three release targets. The vendored schemas, `docs/semantics.md` and
   `docs/cli.md` describe the new config, route and summary block.
+- Re-vendored `cubit.scan/v0` and the `b2-context` oracle pair from
+  `Hedronite/cubit` at `9c4e12f9`: the schema adds the `context` resource kind
+  and counters, `SOURCE` lists 21 -> 23 files, the schematest expects 23, and
+  legacy Cubit summaries stay byte-identical.
+
+## [0.2.0]
+
+### Added
+
 - `watch/`: one Nickel declaration of a whole watch and a Nushell emitter for
   the five witness configs. `watch/law.ncl` holds the shared vocabulary — `Slug`,
   `HostSlug26`, `ClusterAlias`, `Severity`, `Reason`, `Timestamp`, `PosInt`,
