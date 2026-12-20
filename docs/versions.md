@@ -49,7 +49,7 @@ each binary links.
 | --- | --- | --- |
 | golangci-lint | `v2.15.0` | `ci.yml`; `go-tops.yml` and `go-tops-deep.yml` install it by checksum for the gate, whose copy is pinned by checksum in `go-tops.lock` |
 | govulncheck | `v1.9.0` | `ci.yml` |
-| Go-TOPS | protocol `1.2.0` | `go-tops.yaml`, `go-tops.lock`, `tools/go.mod` |
+| Go-TOPS | protocol `1.3.0` | `go-tops.yaml`, `go-tops.lock`, `tools/go.mod` |
 
 ## Actions
 
