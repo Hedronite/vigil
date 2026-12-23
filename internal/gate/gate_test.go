@@ -22,11 +22,6 @@ import (
 // pinned is the clock every expectation is rendered at.
 var pinned = time.Date(2026, 12, 13, 20, 0, 0, 0, time.UTC)
 
-// str is a pointer to a copy, for the nullable fields of an expectation.
-//
-//go:fix inline
-func str(word string) *string { return new(word) }
-
 // fixtureDoc loads one of the repository's vigil.summary/v0 goldens.
 func fixtureDoc(t *testing.T, name string) *summary.Document {
 	t.Helper()

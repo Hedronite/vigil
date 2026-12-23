@@ -46,9 +46,6 @@ func cubitScanAt(t *testing.T, name, host, generated string) *cubitdoc.Document 
 	return doc
 }
 
-//go:fix inline
-func stampPtr(s string) *string { return new(s) }
-
 // cubitRows is one Cubit state as the rows and block a summary would carry.
 type cubitRows struct {
 	rows  []Source

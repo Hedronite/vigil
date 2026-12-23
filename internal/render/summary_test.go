@@ -18,9 +18,6 @@ const (
 	digestB = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 )
 
-//go:fix inline
-func text(s string) *string { return new(s) }
-
 func goldenSummary(t *testing.T, name string) *summary.Document {
 	t.Helper()
 	body, err := os.ReadFile(filepath.Join(repoRoot(t), "testdata", "summary", name, "document.json"))

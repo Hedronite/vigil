@@ -105,11 +105,6 @@ func verdictOf(source string, severity *string, reasons ...string) summary.Verdi
 	}
 }
 
-// word returns a pointer to a colour word.
-//
-//go:fix inline
-func word(s string) *string { return new(s) }
-
 // TestEveryReadRouteObserves: each of the four document routes builds through
 // the one helper, so the history records what all of them saw, in the order
 // they saw it, and no route is a second path that builds without recording.

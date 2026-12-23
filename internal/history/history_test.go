@@ -16,11 +16,6 @@ import (
 // base is the instant every test observes at unless it says otherwise.
 var base = time.Date(2026, 12, 13, 19, 58, 0, 0, time.UTC)
 
-// colour returns a pointer to a colour word, which is what a summary carries.
-//
-//go:fix inline
-func colour(c string) *string { return new(c) }
-
 // observed builds a summary document carrying one colour per verdict.
 func observed(overall *string, verdicts ...summary.Verdict) *summary.Document {
 	return &summary.Document{

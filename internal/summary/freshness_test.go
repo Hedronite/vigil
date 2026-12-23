@@ -26,8 +26,8 @@ func TestFreshness(t *testing.T) {
 		{name: "valid_for tightens", generated: 61, received: 61, validFor: new(60), state: "stale"},
 		{name: "at a tighter valid_for", generated: 60, received: 60, validFor: new(60), state: "ok"},
 		{name: "valid_for cannot extend", generated: 121, received: 121, validFor: new(600), state: "stale"},
-		{name: "huge valid_for cannot extend", generated: 121, received: 121, validFor: ptr(math.MaxInt), state: "stale"},
-		{name: "huge valid_for does not overflow", validFor: ptr(math.MaxInt), state: "ok"},
+		{name: "huge valid_for cannot extend", generated: 121, received: 121, validFor: new(math.MaxInt), state: "stale"},
+		{name: "huge valid_for does not overflow", validFor: new(math.MaxInt), state: "ok"},
 		{name: "valid_for equal to stale_after", generated: 120, received: 120, validFor: new(120), state: "ok"},
 		// A stuck producer clock: the file is new, the time in it is old.
 		{name: "generated within the budget", generated: 130, received: 0, state: "ok", skewed: true},

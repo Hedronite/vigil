@@ -399,9 +399,6 @@ func TestQueryRules(t *testing.T) {
 	})
 }
 
-//go:fix inline
-func ptr(s string) *string { return new(s) }
-
 // validateAgainst compiles one schema and checks a document against it, so the
 // struct tags cannot drift from the published contract.
 func validateAgainst(t *testing.T, schemaFile string, doc any) {

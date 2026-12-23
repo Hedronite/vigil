@@ -9,11 +9,6 @@ import (
 	"github.com/Hedronite/vigil/internal/render"
 )
 
-// str is a pointer to a copy, for the nullable fields of a document.
-//
-//go:fix inline
-func str(word string) *string { return new(word) }
-
 // gateDoc is one passing and one failing clause: the two answers a table must
 // tell apart at a glance.
 func gateDoc() *gate.Document {
