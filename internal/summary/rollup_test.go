@@ -70,7 +70,7 @@ func TestNoSecondRollup(t *testing.T) {
 	})
 	t.Run("nothing beside the authorities moves it", func(t *testing.T) {
 		scryDown := row("scry")
-		scryDown.DetailCode = ptr("source_unavailable")
+		scryDown.DetailCode = new("source_unavailable")
 		beside := map[string]func(*summary.Input){
 			"grafana down":    func(in *summary.Input) { in.Sources = []summary.Source{row("grafana")} },
 			"prometheus down": func(in *summary.Input) { in.Sources = []summary.Source{row("prom")} },
@@ -91,10 +91,10 @@ func TestNoSecondRollup(t *testing.T) {
 				in.Cubit = json.RawMessage(`{"hosts":[{"host":"lab","observed":false}]}`)
 			},
 			"informational drift": func(in *summary.Input) {
-				in.Declaration = ptr(digestA)
+				in.Declaration = new(digestA)
 				in.Sources = []summary.Source{
-					{ID: "scry", Kind: "scry", State: "ok", Declaration: ptr(digestB)},
-					{ID: "cubit", Kind: "cubit", Host: "lab", State: "ok", Declaration: ptr(digestB)},
+					{ID: "scry", Kind: "scry", State: "ok", Declaration: new(digestB)},
+					{ID: "cubit", Kind: "cubit", Host: "lab", State: "ok", Declaration: new(digestB)},
 				}
 			},
 		}
@@ -183,7 +183,7 @@ func TestStateExitMatrix(t *testing.T) {
 // never read as one.
 func TestExitCode(t *testing.T) {
 	for value, want := range map[string]int{green: 0, yellow: 1, red: 2, "BLUE": 6, "": 6} {
-		if got := summary.ExitCode(&summary.Document{Overall: ptr(value)}); got != want {
+		if got := summary.ExitCode(&summary.Document{Overall: new(value)}); got != want {
 			t.Errorf("%q exits %d, want %d", value, got, want)
 		}
 	}

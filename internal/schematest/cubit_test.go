@@ -30,7 +30,7 @@ func TestVendoredCubitDigests(t *testing.T) {
 		t.Fatalf("read SOURCE: %v", err)
 	}
 	listed := 0
-	for _, line := range strings.Split(string(source), "\n") {
+	for line := range strings.SplitSeq(string(source), "\n") {
 		fields := strings.Fields(line)
 		if len(fields) != 4 || fields[0] != "-" {
 			continue

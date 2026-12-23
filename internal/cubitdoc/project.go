@@ -124,7 +124,7 @@ func exportable(name string) bool {
 	if !workspaceLabel(name) {
 		return false
 	}
-	for _, segment := range strings.Split(name, "/") {
+	for segment := range strings.SplitSeq(name, "/") {
 		if ipv4Shape.MatchString(segment) || tailnetShape.MatchString(segment) {
 			return false
 		}
@@ -138,7 +138,7 @@ func workspaceLabel(name string) bool {
 	if name == "" || len(name) > 64 || !workspacePattern.MatchString(name) {
 		return false
 	}
-	for _, segment := range strings.Split(name, "/") {
+	for segment := range strings.SplitSeq(name, "/") {
 		if segment == "." || segment == ".." {
 			return false
 		}

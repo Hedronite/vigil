@@ -147,7 +147,7 @@ func ParseNeeds(raw []string) ([]Subject, error) {
 	out := make([]Subject, 0, len(raw))
 	seen := make(map[string]bool, len(raw))
 	for _, value := range raw {
-		for _, spec := range strings.Split(value, ",") {
+		for spec := range strings.SplitSeq(value, ",") {
 			need, err := parseSubject(spec)
 			if err != nil {
 				return nil, err

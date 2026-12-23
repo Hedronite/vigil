@@ -168,7 +168,6 @@ func TestSchemasCompile(t *testing.T) {
 		t.Fatalf("no schemas found: %v", err)
 	}
 	for _, path := range paths {
-		path := path
 		t.Run(filepath.Base(path), func(t *testing.T) {
 			compileSchema(t, path)
 			doc := loadJSON(t, path)
@@ -499,7 +498,7 @@ func TestNoTestOnlyPackagesInBinary(t *testing.T) {
 		"github.com/santhosh-tekuri/jsonschema",
 		"golang.org/x/text",
 	}
-	for _, line := range strings.Split(string(out), "\n") {
+	for line := range strings.SplitSeq(string(out), "\n") {
 		for _, pkg := range testOnly {
 			if strings.HasPrefix(strings.TrimSpace(line), pkg) {
 				t.Errorf("the binary depends on %s", strings.TrimSpace(line))

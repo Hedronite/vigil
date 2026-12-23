@@ -247,7 +247,7 @@ func TestCubitSightingsStayBounded(t *testing.T) {
 	opts := cubitPushOpts(t)
 	base := cubitDoc(t, "full")
 	start := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
-	for i := 0; i < 1000; i++ {
+	for i := range 1000 {
 		generated := start.Add(time.Duration(i) * time.Second)
 		now := generated.Add(30 * time.Second)
 		opts.Now = func() time.Time { return now }

@@ -23,16 +23,16 @@ func TestFreshness(t *testing.T) {
 		{name: "new", state: "ok"},
 		{name: "received exactly at stale_after", generated: 120, received: 120, state: "ok"},
 		{name: "received one past stale_after", generated: 121, received: 121, state: "stale"},
-		{name: "valid_for tightens", generated: 61, received: 61, validFor: ptr(60), state: "stale"},
-		{name: "at a tighter valid_for", generated: 60, received: 60, validFor: ptr(60), state: "ok"},
-		{name: "valid_for cannot extend", generated: 121, received: 121, validFor: ptr(600), state: "stale"},
+		{name: "valid_for tightens", generated: 61, received: 61, validFor: new(60), state: "stale"},
+		{name: "at a tighter valid_for", generated: 60, received: 60, validFor: new(60), state: "ok"},
+		{name: "valid_for cannot extend", generated: 121, received: 121, validFor: new(600), state: "stale"},
 		{name: "huge valid_for cannot extend", generated: 121, received: 121, validFor: ptr(math.MaxInt), state: "stale"},
 		{name: "huge valid_for does not overflow", validFor: ptr(math.MaxInt), state: "ok"},
-		{name: "valid_for equal to stale_after", generated: 120, received: 120, validFor: ptr(120), state: "ok"},
+		{name: "valid_for equal to stale_after", generated: 120, received: 120, validFor: new(120), state: "ok"},
 		// A stuck producer clock: the file is new, the time in it is old.
 		{name: "generated within the budget", generated: 130, received: 0, state: "ok", skewed: true},
 		{name: "generated past the budget", generated: 131, received: 0, state: "stale", skewed: true},
-		{name: "generated past a tighter budget", generated: 71, received: 0, validFor: ptr(60), state: "stale", skewed: true},
+		{name: "generated past a tighter budget", generated: 71, received: 0, validFor: new(60), state: "stale", skewed: true},
 		// A producer clock that runs ahead buys no extra life.
 		{name: "future generated, new file", generated: -3600, received: 0, state: "ok", skewed: true},
 		{name: "future generated, old file", generated: -3600, received: 121, state: "stale", skewed: true},
@@ -42,7 +42,7 @@ func TestFreshness(t *testing.T) {
 		{name: "skew at the budget", generated: 20, received: 10, state: "ok"},
 		{name: "skew one past the budget", generated: 21, received: 10, state: "ok", skewed: true},
 		{name: "skew the other way", generated: 10, received: 21, state: "ok", skewed: true},
-		{name: "valid_for zero is not a document", validFor: ptr(0), state: "unavailable"},
+		{name: "valid_for zero is not a document", validFor: new(0), state: "unavailable"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -82,7 +82,7 @@ func TestFreshness(t *testing.T) {
 func TestHeaderPassThrough(t *testing.T) {
 	d := document(yellow)
 	d.GeneratedAt, d.ReceivedAt = ago(5), clock.Add(time.Hour)
-	d.ValidFor, d.Declaration, d.Reasons = ptr(600), ptr(digestA), []string{"watchdog_only"}
+	d.ValidFor, d.Declaration, d.Reasons = new(600), new(digestA), []string{"watchdog_only"}
 	doc := combine(t, input(authority("augur", d)))
 	v, source := doc.Verdicts[0], doc.Sources[0]
 	for name, got := range map[string]*string{"verdict": v.ReceivedAt, "source": source.ReceivedAt} {
@@ -114,7 +114,7 @@ func TestInputIsUntouched(t *testing.T) {
 	d.GeneratedAt, d.ReceivedAt, d.Reasons = ago(900), ago(600), codes
 	d.Hosts = append(d.Hosts, host("lab", green, "held"))
 	in := input(authority("simplex", d))
-	in.Sources = []summary.Source{{ID: "grafana", Kind: "grafana", State: "ok", DetailCode: ptr("timeout")}}
+	in.Sources = []summary.Source{{ID: "grafana", Kind: "grafana", State: "ok", DetailCode: new("timeout")}}
 
 	first := combine(t, in)
 	second := combine(t, in)
@@ -138,11 +138,11 @@ func TestInputIsUntouched(t *testing.T) {
 func TestSourceRows(t *testing.T) {
 	in := input(ok("simplex", green))
 	in.Sources = []summary.Source{
-		{ID: "prom", Kind: "prom", State: "ok", DetailCode: ptr("timeout"), Vantage: "lab"},
+		{ID: "prom", Kind: "prom", State: "ok", DetailCode: new("timeout"), Vantage: "lab"},
 		{ID: "grafana", Kind: "grafana", State: "unavailable"},
-		{ID: "edge", Kind: "prom", State: "unavailable", DetailCode: ptr("")},
-		{ID: "core", Kind: "prom", State: "unavailable", DetailCode: ptr("redirect_refused")},
-		{ID: "scry", Kind: "scry", State: "stale", DetailCode: ptr("source_stale")},
+		{ID: "edge", Kind: "prom", State: "unavailable", DetailCode: new("")},
+		{ID: "core", Kind: "prom", State: "unavailable", DetailCode: new("redirect_refused")},
+		{ID: "scry", Kind: "scry", State: "stale", DetailCode: new("source_stale")},
 	}
 	doc := combine(t, in)
 	got := []string{}

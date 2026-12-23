@@ -415,7 +415,7 @@ func (s *server) goroutines(t *testing.T) int {
 		t.Fatal("SIGQUIT should end the process with a dump")
 	}
 	count := 0
-	for _, line := range strings.Split(s.stderr.String(), "\n") {
+	for line := range strings.SplitSeq(s.stderr.String(), "\n") {
 		if strings.HasPrefix(line, "goroutine ") {
 			count++
 		}

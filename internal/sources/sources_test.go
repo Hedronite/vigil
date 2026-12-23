@@ -231,14 +231,12 @@ func TestInFlightBound(t *testing.T) {
 	cfg.Backends = cfg.Backends[:1]
 
 	var wg sync.WaitGroup
-	for i := 0; i < 3; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 3 {
+		wg.Go(func() {
 			if _, err := sources.Sources(context.Background(), cfg, ov, fixedNow); err != nil {
 				t.Errorf("sources: %v", err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 

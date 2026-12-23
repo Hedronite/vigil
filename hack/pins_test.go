@@ -258,7 +258,7 @@ func TestTheDownloadPagesVerifyOneArchiveOrAll(t *testing.T) {
 func tableRows(t *testing.T, page, header string) [][]string {
 	t.Helper()
 	in, out := false, [][]string{}
-	for _, line := range strings.Split(page, "\n") {
+	for line := range strings.SplitSeq(page, "\n") {
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "## ") {
 			if in {
@@ -298,7 +298,7 @@ func goModRequirements(t *testing.T) map[string]modRequirement {
 	t.Helper()
 	reqs := map[string]modRequirement{}
 	in := false
-	for _, line := range strings.Split(read(t, "go.mod"), "\n") {
+	for line := range strings.SplitSeq(read(t, "go.mod"), "\n") {
 		trimmed := strings.TrimSpace(line)
 		switch {
 		case trimmed == "require (":
@@ -411,7 +411,7 @@ func TestTheActionsUsedInCellsNameEveryWorkflow(t *testing.T) {
 		}
 		found++
 		var got []string
-		for _, name := range strings.Split(cells[3], ",") {
+		for name := range strings.SplitSeq(cells[3], ",") {
 			if name = backticked(name); name != "" {
 				got = append(got, name)
 			}

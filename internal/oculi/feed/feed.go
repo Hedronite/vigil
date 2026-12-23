@@ -233,8 +233,7 @@ func read[T any](ctx context.Context, f *Feed, path string, decode func([]byte) 
 
 func failureOf(err error) *Failure {
 	failure := &Failure{Reason: httpx.Code(err)}
-	var he *httpx.Error
-	if errors.As(err, &he) {
+	if he, ok := errors.AsType[*httpx.Error](err); ok {
 		failure.Status = he.Status
 	}
 	return failure

@@ -65,10 +65,10 @@ func loopbackListen(t *testing.T) string {
 
 func listenFromConfig(t *testing.T, path string) string {
 	t.Helper()
-	for _, line := range strings.Split(readFile(t, path), "\n") {
+	for line := range strings.SplitSeq(readFile(t, path), "\n") {
 		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "listen:") {
-			return strings.Trim(strings.TrimPrefix(line, "listen:"), `" `)
+		if after, ok := strings.CutPrefix(line, "listen:"); ok {
+			return strings.Trim(after, `" `)
 		}
 	}
 	t.Fatal("no listen in config")

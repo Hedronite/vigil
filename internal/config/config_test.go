@@ -331,7 +331,6 @@ tokens:
 	}
 	dir := t.TempDir()
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := config.Load(writeFile(t, dir, strings.ReplaceAll(tc.name, " ", "-")+".yaml", tc.body))
 			if err == nil {
@@ -444,7 +443,6 @@ hosts:
 	}
 	dir := t.TempDir()
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := config.LoadOverlay(writeFile(t, dir, strings.ReplaceAll(tc.name, " ", "-")+".yaml", tc.body))
 			if err == nil {

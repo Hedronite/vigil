@@ -76,8 +76,7 @@ func FromCubitEntry(host string, observed bool, generated time.Time, validFor *i
 // document.
 func cubitRefused(host string, readErr error) (Source, cubitdoc.Host) {
 	row := Source{ID: cubitdoc.Source, Kind: cubitdoc.Source, Host: host, State: reasons.StateUnavailable, DetailCode: new(reasons.SourceUnavailable)}
-	var refused *cubitdoc.UnavailableError
-	if errors.As(readErr, &refused) {
+	if refused, ok := errors.AsType[*cubitdoc.UnavailableError](readErr); ok {
 		row.DetailCode = new(refused.DetailCode)
 	}
 	return row, cubitdoc.Unobserved(host)

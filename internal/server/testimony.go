@@ -538,8 +538,7 @@ func readTestimonyBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	lim := http.MaxBytesReader(w, r.Body, MaxTestimonyBytes+1)
 	body, err := io.ReadAll(lim)
 	if err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			writeAPI(w, http.StatusRequestEntityTooLarge, reasons.BodyCap)
 			return nil, false
 		}
@@ -569,16 +568,13 @@ func DecodeTestimonyBody(source string, body []byte) (time.Time, string, int) {
 // refusal is the code a reader's error reports: its own detail code, or
 // source_unavailable when the error did not come from a reader.
 func refusal(err error) string {
-	var simplexRefused *simplexdoc.UnavailableError
-	if errors.As(err, &simplexRefused) {
+	if simplexRefused, ok := errors.AsType[*simplexdoc.UnavailableError](err); ok {
 		return simplexRefused.DetailCode
 	}
-	var augurRefused *augurdoc.UnavailableError
-	if errors.As(err, &augurRefused) {
+	if augurRefused, ok := errors.AsType[*augurdoc.UnavailableError](err); ok {
 		return augurRefused.DetailCode
 	}
-	var cubitRefused *cubitdoc.UnavailableError
-	if errors.As(err, &cubitRefused) {
+	if cubitRefused, ok := errors.AsType[*cubitdoc.UnavailableError](err); ok {
 		return cubitRefused.DetailCode
 	}
 	return reasons.SourceUnavailable

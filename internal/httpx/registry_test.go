@@ -54,10 +54,8 @@ func dialTo(srv *httptest.Server) dialFunc {
 func hammer(t *testing.T, calls int, get func() (*Client, error)) {
 	t.Helper()
 	var wg sync.WaitGroup
-	for i := 0; i < calls; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range calls {
+		wg.Go(func() {
 			// Each call asks the registry again, as a command would.
 			c, err := get()
 			if err != nil {
@@ -67,7 +65,7 @@ func hammer(t *testing.T, calls int, get func() (*Client, error)) {
 			if _, err := c.Get(context.Background(), Request{Path: "/x", Timeout: 5 * time.Second}); err != nil {
 				t.Errorf("Get: %v", err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 }
@@ -118,11 +116,9 @@ func TestForBackendDoesNotShareAcrossIDs(t *testing.T) {
 		id  string
 		srv *peakServer
 	}{{"prom", a}, {"grafana", b}} {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			hammer(t, 6, func() (*Client, error) { return forBackend(tc.id, cfg, nil) })
-		}()
+		})
 	}
 	wg.Wait()
 	// Each backend is held to two; neither one throttles the other.
@@ -157,10 +153,8 @@ func TestForBackendIsSafeForConcurrentUse(t *testing.T) {
 	got := make([]*Client, n)
 	var wg sync.WaitGroup
 	start := make(chan struct{})
-	for i := 0; i < n; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for i := range n {
+		wg.Go(func() {
 			<-start
 			c, err := ForBackend("prom", Config{Base: "http://" + logical})
 			if err != nil {
@@ -168,7 +162,7 @@ func TestForBackendIsSafeForConcurrentUse(t *testing.T) {
 				return
 			}
 			got[i] = c
-		}()
+		})
 	}
 	close(start)
 	wg.Wait()

@@ -338,7 +338,7 @@ func TestDecodeCaps(t *testing.T) {
 	}
 	roots := func(n int) []any {
 		out := make([]any, 0, n)
-		for i := 0; i < n; i++ {
+		for i := range n {
 			out = append(out, root("r"+strconv.Itoa(i)))
 		}
 		return out
@@ -373,7 +373,7 @@ func TestDecodeCaps(t *testing.T) {
 
 func manyWorkspaces(n int) []any {
 	out := make([]any, 0, n)
-	for i := 0; i < n; i++ {
+	for i := range n {
 		out = append(out, map[string]any{"name": "w" + strconv.Itoa(i), "bytes": 1})
 	}
 	return out

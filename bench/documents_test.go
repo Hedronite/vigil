@@ -2,6 +2,7 @@ package bench_test
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -29,9 +30,7 @@ func edited(tb testing.TB, body []byte, members map[string]any) []byte {
 	if err := json.Unmarshal(body, &doc); err != nil {
 		tb.Fatal(err)
 	}
-	for name, value := range members {
-		doc[name] = value
-	}
+	maps.Copy(doc, members)
 	out, err := json.Marshal(doc)
 	if err != nil {
 		tb.Fatal(err)

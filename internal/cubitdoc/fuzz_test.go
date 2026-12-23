@@ -208,7 +208,7 @@ func noAddressSegment(t *testing.T, host cubitdoc.Host) {
 	}
 	for _, root := range host.Disk.Roots {
 		for _, top := range root.Top {
-			for _, segment := range strings.Split(top.Name, "/") {
+			for segment := range strings.SplitSeq(top.Name, "/") {
 				if quadShape.MatchString(segment) || strings.HasSuffix(segment, tailnetSuffix) {
 					t.Fatalf("%q reached the block with the segment %q", top.Name, segment)
 				}
@@ -279,12 +279,12 @@ func exportableF(name string) bool {
 	if len(name) == 0 || len(name) > 64 || !workspaceShape.MatchString(name) {
 		return false
 	}
-	for _, segment := range strings.Split(name, "/") {
+	for segment := range strings.SplitSeq(name, "/") {
 		if segment == "." || segment == ".." {
 			return false
 		}
 	}
-	for _, segment := range strings.Split(name, "/") {
+	for segment := range strings.SplitSeq(name, "/") {
 		if quadShape.MatchString(segment) || strings.HasSuffix(segment, tailnetSuffix) {
 			return false
 		}

@@ -27,7 +27,8 @@ var clock = time.Date(2026, 11, 13, 18, 0, 0, 0, time.UTC)
 
 func ago(seconds int) time.Time { return clock.Add(-time.Duration(seconds) * time.Second) }
 
-func ptr[T any](v T) *T { return &v }
+//go:fix inline
+func ptr[T any](v T) *T { return new(v) }
 
 func repoRoot(t *testing.T) string {
 	t.Helper()

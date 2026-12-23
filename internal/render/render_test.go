@@ -327,7 +327,7 @@ func TestRenderedJSONConformsToSchema(t *testing.T) {
 // first field is key, or fails.
 func lineFields(t *testing.T, s, key string) []string {
 	t.Helper()
-	for _, line := range strings.Split(strings.TrimRight(s, "\n"), "\n") {
+	for line := range strings.SplitSeq(strings.TrimRight(s, "\n"), "\n") {
 		f := strings.Fields(line)
 		if len(f) > 0 && f[0] == key {
 			return f
@@ -340,7 +340,7 @@ func lineFields(t *testing.T, s, key string) []string {
 // blockHasKey reports whether any key-value block line (before the blank
 // separator) starts with key.
 func blockHasKey(s, key string) bool {
-	for _, line := range strings.Split(s, "\n") {
+	for line := range strings.SplitSeq(s, "\n") {
 		if line == "" {
 			return false
 		}

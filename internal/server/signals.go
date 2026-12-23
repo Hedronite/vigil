@@ -78,8 +78,7 @@ func readPostBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	lim := http.MaxBytesReader(w, r.Body, signals.MaxBody+1)
 	body, err := io.ReadAll(lim)
 	if err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
 			writeAPI(w, http.StatusRequestEntityTooLarge, "body_cap")
 			return nil, false
 		}
