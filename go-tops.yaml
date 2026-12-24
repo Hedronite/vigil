@@ -54,6 +54,9 @@ layers:
   stress: { enabled: true, count: 10, timeout: 60m }
   allocs: { enabled: false, reason: "no per-benchmark allocation budget is declared" }
   bench:  { enabled: false, reason: "no benchmark host is named, and time per op gates only on a named host", regression_pct: 5 }
+  # Release archives are signed via GitHub SLSA v1 attestations in release.yml,
+  # not local detached .sig files.
+  sbom-sig: { sbom_format: cyclonedx-json, signature: optional }
 
 laws:
   ack_ledger: .go-tops/acks.yaml
