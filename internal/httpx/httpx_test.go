@@ -359,14 +359,41 @@ func TestCeilings(t *testing.T) {
 	if got := capBody(0, HardMaxBody); got != HardMaxBody {
 		t.Errorf("capBody(0) = %d", got)
 	}
+	if got := capBody(HardMaxBody, HardMaxBody); got != HardMaxBody {
+		t.Errorf("capBody at the ceiling = %d", got)
+	}
 	if got := capTimeout(time.Hour, DefaultTimeout); got != HardMaxTimeout {
 		t.Errorf("capTimeout = %v, want the ceiling", got)
 	}
 	if got := capTimeout(0, DefaultTimeout); got != DefaultTimeout {
 		t.Errorf("capTimeout(0) = %v", got)
 	}
+	if got := capTimeout(HardMaxTimeout, DefaultTimeout); got != HardMaxTimeout {
+		t.Errorf("capTimeout at the ceiling = %v", got)
+	}
 	if PromMaxBody != 8<<20 || GrafanaMaxBody != 16<<10 {
 		t.Errorf("body caps changed: %d %d", PromMaxBody, GrafanaMaxBody)
+	}
+}
+
+func TestResponseErrBoundaries(t *testing.T) {
+	for _, tc := range []struct {
+		status int
+		ok     bool
+	}{
+		{0, false}, {199, false}, {200, true}, {204, true}, {299, true}, {300, false}, {500, false},
+	} {
+		err := (&Response{Status: tc.status}).Err()
+		if tc.ok && err != nil {
+			t.Errorf("status %d reported as an error: %v", tc.status, err)
+		}
+		if !tc.ok {
+			if err == nil {
+				t.Errorf("status %d was accepted", tc.status)
+			} else {
+				mustCode(t, err, reasons.HTTPStatus)
+			}
+		}
 	}
 }
 

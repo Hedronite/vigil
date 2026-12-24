@@ -149,6 +149,24 @@ func TestSourcesRows(t *testing.T) {
 		}
 	})
 
+	t.Run("redirected readiness keeps its code", func(t *testing.T) {
+		prom := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Redirect(w, r, "/elsewhere", http.StatusFound)
+		}))
+		t.Cleanup(prom.Close)
+		cfg, ov := cfgFor(t, prom.URL, "http://unused.invalid")
+		cfg.Backends = cfg.Backends[:1]
+		doc, err := sources.Sources(context.Background(), cfg, ov, fixedNow)
+		if err != nil {
+			t.Fatalf("sources: %v", err)
+		}
+		row := doc.Sources[0]
+		if row.State != reasons.StateUnavailable || row.DetailCode == nil || *row.DetailCode != reasons.RedirectRefused {
+			t.Errorf("prom row = %+v, want unavailable redirect_refused", row)
+		}
+		validate(t, doc)
+	})
+
 	t.Run("no backends is an empty table", func(t *testing.T) {
 		cfg, ov := cfgFor(t, "http://unused.invalid", "http://unused.invalid")
 		cfg.Backends = nil

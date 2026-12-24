@@ -46,14 +46,18 @@ func runRecoveredWith(f func() int, stderr io.Writer) (code int) {
 }
 
 func versionLine() string {
+	return versionText(version, commit, vcsRevision(), runtime.Version())
+}
+
+func versionText(ver, commit, revision, goVersion string) string {
 	c := commit
 	if c == "" {
-		c = vcsRevision()
+		c = revision
 	}
 	if c == "" {
 		c = "unknown"
 	}
-	return "vigil " + version + " (commit " + c + ", " + runtime.Version() + ")"
+	return "vigil " + ver + " (commit " + c + ", " + goVersion + ")"
 }
 
 func vcsRevision() string {
@@ -61,13 +65,21 @@ func vcsRevision() string {
 	if !ok {
 		return ""
 	}
+	return revisionFrom(info)
+}
+
+func revisionFrom(info *debug.BuildInfo) string {
 	for _, s := range info.Settings {
 		if s.Key == "vcs.revision" {
-			if len(s.Value) > 12 {
-				return s.Value[:12]
-			}
-			return s.Value
+			return shortRevision(s.Value)
 		}
 	}
 	return ""
+}
+
+func shortRevision(value string) string {
+	if len(value) >= 13 {
+		return value[:12]
+	}
+	return value
 }

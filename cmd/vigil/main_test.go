@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"testing"
 	"time"
@@ -124,6 +125,53 @@ func TestRunRecoveredVersion(t *testing.T) {
 	}
 	if !strings.HasPrefix(out.String(), "vigil ") {
 		t.Errorf("stdout = %q", out.String())
+	}
+}
+
+func TestVersionLineComposition(t *testing.T) {
+	cases := []struct {
+		name                      string
+		version, commit, revision string
+		want                      string
+	}{
+		{"link-time commit wins", "v1.2.3", "abc1234", "vvvvvvvvvvvvvvvv", "vigil v1.2.3 (commit abc1234, go-test)"},
+		{"build info revision fills in", "v1.2.3", "", "abc1234", "vigil v1.2.3 (commit abc1234, go-test)"},
+		{"no commit is unknown", "v1.2.3", "", "", "vigil v1.2.3 (commit unknown, go-test)"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := versionText(tc.version, tc.commit, tc.revision, "go-test"); got != tc.want {
+				t.Errorf("versionText = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestRevisionFromBuildInfo(t *testing.T) {
+	cases := []struct {
+		name     string
+		settings []debug.BuildSetting
+		want     string
+	}{
+		{"long revision is shortened", []debug.BuildSetting{{Key: "vcs.time", Value: "2026-12-24T00:00:00Z"}, {Key: "vcs.revision", Value: "0123456789abcdef"}}, "0123456789ab"},
+		{"thirteen characters is shortened", []debug.BuildSetting{{Key: "vcs.revision", Value: "0123456789abc"}}, "0123456789ab"},
+		{"exactly twelve stays", []debug.BuildSetting{{Key: "vcs.revision", Value: "0123456789ab"}}, "0123456789ab"},
+		{"short revision stays", []debug.BuildSetting{{Key: "vcs.revision", Value: "abcdef0"}}, "abcdef0"},
+		{"empty revision stays empty", []debug.BuildSetting{{Key: "vcs.revision", Value: ""}}, ""},
+		{"no revision is empty", []debug.BuildSetting{{Key: "vcs.time", Value: "2026-12-24T00:00:00Z"}}, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := revisionFrom(&debug.BuildInfo{Settings: tc.settings}); got != tc.want {
+				t.Errorf("revisionFrom = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestVerdictExitError(t *testing.T) {
+	if got := verdictExit(exitcode.Red).Error(); got != "verdict exit 2" {
+		t.Fatalf("verdictExit.Error() = %q, want %q", got, "verdict exit 2")
 	}
 }
 

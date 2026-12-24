@@ -740,12 +740,61 @@ func TestQueryTieOrdering(t *testing.T) {
 	}
 }
 
+// TestTargetsTieOrdering pins the full host/job/health sort order and keeps
+// exact ties in input order.
+func TestTargetsTieOrdering(t *testing.T) {
+	target := func(instance, job, health, scrape string) string {
+		return `{"labels":{"instance":"` + instance + `","job":"` + job + `"},"health":"` + health + `","lastScrape":"` + scrape + `"}`
+	}
+	core := "core.example.invalid:9100"
+	spoke := "spoke.example.invalid:9100"
+	body := `{"status":"success","data":{"activeTargets":[` + strings.Join([]string{
+		target(core, "b", "up", "2026-11-14T09:00:01Z"),
+		target(core, "a", "up", "2026-11-14T09:00:02Z"),
+		target(core, "a", "down", "2026-11-14T09:00:03Z"),
+		target(core, "a", "up", "2026-11-14T09:00:04Z"),
+		target(core, "a", "up", "2026-11-14T09:00:05Z"),
+		target(spoke, "a", "down", "2026-11-14T09:00:06Z"),
+	}, ",") + `]}}`
+	srv := serveBody(t, body)
+	cfg, ov := fixtureConfig(t, srv.URL)
+	doc, err := promclient.Targets(context.Background(), cfg, ov, fixedNow)
+	if err != nil {
+		t.Fatalf("targets: %v", err)
+	}
+	want := []struct{ host, job, health, scrape string }{
+		{"core", "a", "down", "2026-11-14T09:00:03Z"},
+		{"core", "a", "up", "2026-11-14T09:00:02Z"},
+		{"core", "a", "up", "2026-11-14T09:00:04Z"},
+		{"core", "a", "up", "2026-11-14T09:00:05Z"},
+		{"core", "b", "up", "2026-11-14T09:00:01Z"},
+		{"spoke", "a", "down", "2026-11-14T09:00:06Z"},
+	}
+	if len(doc.Targets) != len(want) {
+		t.Fatalf("targets = %+v", doc.Targets)
+	}
+	for i, w := range want {
+		got := doc.Targets[i]
+		if got.Host != w.host || got.Job != w.job || got.Health != w.health ||
+			got.LastScrape == nil || *got.LastScrape != w.scrape {
+			t.Errorf("target[%d] = %+v, want %+v", i, got, w)
+		}
+	}
+}
+
 // TestQueryZeroNowOmitsTime verifies the optional time parameter is omitted
-// when the caller supplies no clock.
+// when the caller supplies no clock, and the remaining parameters are sent.
 func TestQueryZeroNowOmitsTime(t *testing.T) {
-	hasTime := make(chan bool, 1)
+	type seenParams struct {
+		hasTime bool
+		query   string
+		timeout string
+		limit   string
+	}
+	seen := make(chan seenParams, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hasTime <- r.URL.Query().Has("time")
+		q := r.URL.Query()
+		seen <- seenParams{q.Has("time"), q.Get("query"), q.Get("timeout"), q.Get("limit")}
 		w.Header().Set("Content-Type", "application/json")
 		if _, err := w.Write([]byte(`{"status":"success","data":{"resultType":"vector","result":[]}}`)); err != nil {
 			t.Error(err)
@@ -756,7 +805,11 @@ func TestQueryZeroNowOmitsTime(t *testing.T) {
 	if _, err := promclient.Query(context.Background(), cfg, ov, "up_all", "", time.Time{}); err != nil {
 		t.Fatalf("zero now: %v", err)
 	}
-	if <-hasTime {
+	got := <-seen
+	if got.hasTime {
 		t.Fatal("zero now sent a time parameter")
+	}
+	if got.query != "up" || got.timeout != "5s" || got.limit != "201" {
+		t.Fatalf("params = %+v, want query up, timeout 5s, limit 201", got)
 	}
 }

@@ -172,6 +172,31 @@ func TestHealthFailures(t *testing.T) {
 			t.Fatalf("got %d/%s", exit, got)
 		}
 	})
+	t.Run("answer after deadline", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			select {
+			case <-time.After(2500 * time.Millisecond):
+				w.Header().Set("Content-Type", "application/json")
+				if _, err := w.Write([]byte(`{"database":"ok"}`)); err != nil {
+					return
+				}
+			case <-r.Context().Done():
+			}
+		}))
+		t.Cleanup(srv.Close)
+		cfg, ov := fixtureConfig(t, srv.URL)
+		start := time.Now()
+		_, err := grafana.Health(context.Background(), cfg, ov, fixedNow)
+		if err == nil {
+			t.Fatal("an answer sent after the two-second deadline was accepted")
+		}
+		if exit, got := code(t, err); exit != exitcode.Unavailable || got != reasons.Timeout {
+			t.Fatalf("got %d/%s", exit, got)
+		}
+		if d := time.Since(start); d > 3*time.Second {
+			t.Errorf("deadline took %v, want about 2s", d)
+		}
+	})
 	t.Run("no address", func(t *testing.T) {
 		cfg, ov := fixtureConfig(t, "http://unused.invalid")
 		ov.Backends = nil

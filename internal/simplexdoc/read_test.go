@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"syscall"
@@ -61,6 +62,17 @@ func TestResolvePath(t *testing.T) {
 			t.Errorf("%q resolved to %q", ref, got)
 		}
 		wantUnavailable(t, err, reasons.SourceUnavailable)
+	}
+}
+
+func TestUnavailableErrorText(t *testing.T) {
+	cause := errors.New("missing file")
+	err := &simplexdoc.UnavailableError{DetailCode: reasons.SourceUnavailable, Cause: cause}
+	if got, want := fmt.Sprint(err), "simplex document source_unavailable: missing file"; got != want {
+		t.Errorf("Error() = %q, want %q", got, want)
+	}
+	if !errors.Is(err, cause) {
+		t.Error("Unwrap lost the cause")
 	}
 }
 

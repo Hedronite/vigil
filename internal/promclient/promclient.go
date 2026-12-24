@@ -16,7 +16,6 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -137,15 +136,12 @@ func Targets(ctx context.Context, cfg *config.Config, ov *config.Overlay, now ti
 			LastScrape: optionalStamp(t.LastScrape),
 		})
 	}
-	sort.SliceStable(doc.Targets, func(i, j int) bool {
-		a, b := doc.Targets[i], doc.Targets[j]
-		if a.Host != b.Host {
-			return a.Host < b.Host
-		}
-		if a.Job != b.Job {
-			return a.Job < b.Job
-		}
-		return a.Health < b.Health
+	slices.SortStableFunc(doc.Targets, func(a, b Target) int {
+		return cmp.Or(
+			cmp.Compare(a.Host, b.Host),
+			cmp.Compare(a.Job, b.Job),
+			cmp.Compare(a.Health, b.Health),
+		)
 	})
 	return doc, nil
 }

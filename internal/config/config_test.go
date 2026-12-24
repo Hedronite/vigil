@@ -372,6 +372,7 @@ func TestListenSpellings(t *testing.T) {
 		"[::ffff:0:0]:10082":         false,
 		"[::FFFF:0000:0000]:10082":   false,
 		"[0:0:0:0:0:ffff:0:0]:10082": false,
+		"[::ffff:127.0.0.1]:10082":   true,
 		"localhost:10082":            false,
 		"127.0.0.1:0":                false,
 		"127.0.0.1:65536":            false,
@@ -514,6 +515,41 @@ backends:
 		t.Fatal("bound an overlay naming an undeclared backend")
 	}
 
+	cfg2, err := config.Load(writeFile(t, dir, "c2.yaml", minimal+`backends:
+  - id: prom
+    kind: prom
+  - id: grafana
+    kind: grafana
+queries:
+  - name: q
+    backend: grafana
+    expr: up
+`))
+	if err != nil {
+		t.Fatalf("load second config: %v", err)
+	}
+	err = good.Bind(cfg2)
+	if err == nil {
+		t.Fatal("bound a config whose query has no overlay address")
+	}
+	var ce *config.Error
+	if !errors.As(err, &ce) || ce.Code != exitcode.Usage || ce.Field != "queries.q.backend" {
+		t.Fatalf("missing address error = %v, want usage at queries.q.backend", err)
+	}
+	if !strings.Contains(fmt.Sprint(ce), "queries.q.backend") {
+		t.Errorf("error text = %q, want the field path", ce)
+	}
+}
+
+func TestConfigErrorFormatting(t *testing.T) {
+	withoutField := &config.Error{Code: exitcode.Usage, File: "config.yaml", Msg: "bad value"}
+	if got := fmt.Sprint(withoutField); got != "config.yaml: bad value" {
+		t.Errorf("Error() without field = %q", got)
+	}
+	withField := &config.Error{Code: exitcode.Usage, File: "config.yaml", Field: "listen", Msg: "bad value"}
+	if got := fmt.Sprint(withField); got != "config.yaml: listen: bad value" {
+		t.Errorf("Error() with field = %q", got)
+	}
 }
 
 // FuzzConfig proves the loader never panics and never returns a half-valid
