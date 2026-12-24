@@ -172,13 +172,12 @@ func TestOnceDrawsEveryRowAtFullLength(t *testing.T) {
 // on stdout, and exits with the code for why.
 func TestOnceFailures(t *testing.T) {
 	good := document(t, "simplex-green")
-	closed := httptest.NewServer(http.NotFoundHandler())
-	closed.Close()
+	const refused = "http://127.0.0.1:1"
 	for _, tc := range []struct {
 		name, base, why string
 		code            int
 	}{
-		{"refused", closed.URL, "unreachable", 4},
+		{"refused", refused, "unreachable", 4},
 		{"server error", served(t, http.StatusInternalServerError, nil), "http_status 500", 4},
 		{"redirect", served(t, http.StatusFound, nil), "redirect_refused 302", 4},
 		{"not a summary", served(t, http.StatusOK, []byte("<html>")), "bad_document", 6},

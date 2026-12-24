@@ -298,7 +298,7 @@ func TestShutdown(t *testing.T) {
 func TestZeroBackendDial(t *testing.T) {
 	addr := loopbackAddr(t)
 	var dials atomic.Int32
-	dialer := &net.Dialer{Timeout: 50 * time.Millisecond}
+	dialer := &net.Dialer{Timeout: 2 * time.Second}
 	transport := &http.Transport{
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			dials.Add(1)

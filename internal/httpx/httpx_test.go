@@ -553,9 +553,7 @@ func TestSlotReleasedAfterFailure(t *testing.T) {
 }
 
 func TestErrorsNeverCarryAddresses(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-	addr := srv.Listener.Addr().String()
-	srv.Close() // nothing listens any more
+	const addr = "127.0.0.1:1"
 	var d net.Dialer
 	c, err := newClient(Config{Base: "http://" + logical}, func(ctx context.Context, n, a string) (net.Conn, error) {
 		return d.DialContext(ctx, n, addr)

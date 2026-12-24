@@ -367,9 +367,7 @@ func TestWildcardListenIsStartupFailure(t *testing.T) {
 }
 
 func TestUnreachableBackendIsExit4(t *testing.T) {
-	srv, _ := promServer(t)
-	addr := srv.URL
-	srv.Close() // nothing listens any more
+	const addr = "http://127.0.0.1:1"
 	cfg, ov := writeDocs(t, wireConfig, addr)
 	for _, args := range [][]string{{"prom", "targets"}, {"prom", "query", "up_all"}} {
 		full := append(append([]string{}, args...), "--json", "--config", cfg, "--overlay", ov)
