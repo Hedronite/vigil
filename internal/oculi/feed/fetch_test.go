@@ -109,12 +109,10 @@ func TestEveryFailureHasAReasonAndKeepsTheLastGoodAnswer(t *testing.T) {
 }
 
 func TestARefusedConnectionAndATimeoutHaveReasons(t *testing.T) {
-	closed := httptest.NewServer(http.NotFoundHandler())
-	closed.Close()
 	stalled := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
 	t.Cleanup(stalled.Close)
 	for _, tc := range []struct{ name, base, reason string }{
-		{"refused", closed.URL, reasons.Unreachable},
+		{"refused", "http://127.0.0.1:1", reasons.Unreachable},
 		{"timeout", stalled.URL, reasons.Timeout},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

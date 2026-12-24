@@ -434,9 +434,7 @@ func TestGateLive(t *testing.T) {
 // TestGateLiveUnreachable: a Vigil that is not listening exits 4 and says so
 // without naming the address.
 func TestGateLiveUnreachable(t *testing.T) {
-	srv, _ := gateServer(t, http.StatusOK, []byte(`{}`))
-	base := srv.URL
-	srv.Close()
+	const base = "http://127.0.0.1:1"
 	urlFile, tokenFile := urlAndToken(t, base, gateRead)
 	code, out, errs := live(t, "gate", "--json", "--needs", "host:edge", "--url-file", urlFile, "--token-file", tokenFile)
 	if code != exitcode.Unavailable || out != "" {

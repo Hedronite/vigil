@@ -181,9 +181,7 @@ func TestNoErrorCarriesTheBearer(t *testing.T) {
 		noToken(t, resp.Err(), testBearer)
 	})
 	t.Run("refused", func(t *testing.T) {
-		srv := httptest.NewServer(http.NotFoundHandler())
-		srv.Close()
-		c, err := New(Config{Base: srv.URL})
+		c, err := New(Config{Base: "http://127.0.0.1:1"})
 		if err != nil {
 			t.Fatal(err)
 		}

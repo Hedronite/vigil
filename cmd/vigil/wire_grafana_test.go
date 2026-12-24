@@ -146,9 +146,7 @@ func TestGrafanaHealthUnhealthyIsExit4(t *testing.T) {
 	defer redirect.Close()
 	slow := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { <-r.Context().Done() }))
 	defer slow.Close()
-	closed := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	closedURL := closed.URL
-	closed.Close()
+	const closedURL = "http://127.0.0.1:1"
 	login, _ := grafanaServer(t, 200, "text/html", "<html><body>Sign in to Grafana</body></html>")
 	dbDown, _ := grafanaServer(t, 200, "application/json", `{"database":"failing"}`)
 	noDB, _ := grafanaServer(t, 200, "application/json", `{"commit":"abc"}`)
@@ -222,9 +220,7 @@ func TestSourcesRowsAreData(t *testing.T) {
 	bad, _ := grafanaServer(t, 500, "text/plain", "boom")
 	ready := promReadyServer(t, 200)
 	notReady := promReadyServer(t, 503)
-	closed := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	closedURL := closed.URL
-	closed.Close()
+	const closedURL = "http://127.0.0.1:1"
 
 	for _, tc := range []struct {
 		name         string

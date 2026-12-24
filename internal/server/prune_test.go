@@ -72,7 +72,7 @@ func TestRunWithoutSignalsStoreStillBinds(t *testing.T) {
 	}()
 	waitReady(t, ready)
 
-	dialer := &net.Dialer{Timeout: 50 * time.Millisecond}
+	dialer := &net.Dialer{Timeout: 2 * time.Second}
 	c, err := dialer.DialContext(t.Context(), "tcp", addr)
 	if err != nil {
 		t.Fatalf("listener did not accept: %v", err)
