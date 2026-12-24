@@ -268,7 +268,7 @@ func TestAStaleAnswerHasNoCurrentColour(t *testing.T) {
 	if len(painted) != 2 {
 		t.Errorf("painted = %q", painted)
 	}
-	first := strings.Split(ansi.Strip(colored), "\n")[0]
+	first, _, _ := strings.Cut(ansi.Strip(colored), "\n")
 	if !strings.Contains(first, "STALE") || strings.Contains(first, "RED") {
 		t.Errorf("header = %q", first)
 	}
@@ -315,7 +315,7 @@ func TestNoWordIsEverCut(t *testing.T) {
 		whole := words(ui.Frame(r.feed.Snapshot(), ui.Screen{}))
 		for width := ui.MinWidth; width <= 130; width++ {
 			frame := view(t, r, false, width, 60)
-			for _, line := range strings.Split(frame, "\n") {
+			for line := range strings.SplitSeq(frame, "\n") {
 				if got := lipgloss.Width(line); got > width {
 					t.Fatalf("%s at %d: a line of %d cells: %q", name, width, got, line)
 				}

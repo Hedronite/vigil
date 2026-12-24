@@ -8,7 +8,7 @@ import (
 func TestLimiterLoopbackExempt(t *testing.T) {
 	var l Limiter
 	addr := netip.MustParseAddr("127.0.0.1")
-	for i := 0; i < 20; i++ {
+	for range 20 {
 		if !l.Allow(addr, 1) {
 			t.Fatal("loopback should be exempt")
 		}
@@ -19,7 +19,7 @@ func TestLimiterEleventhRequestInSecond(t *testing.T) {
 	var l Limiter
 	addr := netip.MustParseAddr("192.0.2.9")
 	const sec int64 = 77
-	for i := 0; i < limitPerSec; i++ {
+	for i := range limitPerSec {
 		if !l.Allow(addr, sec) {
 			t.Fatalf("request %d should pass", i+1)
 		}
@@ -32,7 +32,7 @@ func TestLimiterEleventhRequestInSecond(t *testing.T) {
 func TestLimiterCapsRemote(t *testing.T) {
 	var l Limiter
 	addr := netip.MustParseAddr("192.0.2.1")
-	for i := 0; i < limitPerSec; i++ {
+	for i := range limitPerSec {
 		if !l.Allow(addr, 42) {
 			t.Fatalf("request %d should pass", i)
 		}

@@ -47,7 +47,7 @@ func writeBackends(t *testing.T, cfgBody string, addrs map[string]string) (cfg, 
 	// A fixed id that equals a generated one would read as a duplicate and fail
 	// as config_invalid, far from its cause. Say so here instead.
 	seen := map[string]bool{}
-	for _, line := range strings.Split(cfgBody, "\n") {
+	for line := range strings.SplitSeq(cfgBody, "\n") {
 		if id, ok := strings.CutPrefix(strings.TrimSpace(line), "- id: "); ok {
 			if seen[id] {
 				t.Fatalf("writeBackends: the id %q appears twice in the test config; a fixed id collides with a generated one", id)

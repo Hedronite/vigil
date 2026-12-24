@@ -21,7 +21,7 @@ import (
 func declared(id, severity, digest string) summary.Authority {
 	a := ok(id, severity)
 	if digest != "" {
-		a.Document.Declaration = ptr(digest)
+		a.Document.Declaration = new(digest)
 	}
 	return a
 }
@@ -32,7 +32,7 @@ func witness(id, state, digest string) summary.Source {
 		s.Host = "lab" // a Cubit row names its host, as the schema requires
 	}
 	if digest != "" {
-		s.Declaration = ptr(digest)
+		s.Declaration = new(digest)
 	}
 	return s
 }
@@ -86,19 +86,19 @@ func TestDeclarationDrift(t *testing.T) {
 		},
 		{
 			name: "drift inside the window", reference: digestA, authority: []summary.Authority{declared("simplex", green, digestB)},
-			changed: ptr(ago(240)), overall: green, inGrace: true, drifted: true, lists: `[]|[{"declaration":"B","subjects":["simplex"]}]`,
+			changed: new(ago(240)), overall: green, inGrace: true, drifted: true, lists: `[]|[{"declaration":"B","subjects":["simplex"]}]`,
 		},
 		{
 			name: "drift at the instant of the change", reference: digestA, authority: []summary.Authority{declared("simplex", green, digestB)},
-			changed: ptr(clock), overall: green, inGrace: true, drifted: true, lists: `[]|[{"declaration":"B","subjects":["simplex"]}]`,
+			changed: new(clock), overall: green, inGrace: true, drifted: true, lists: `[]|[{"declaration":"B","subjects":["simplex"]}]`,
 		},
 		{
 			name: "drift one past the window", reference: digestA, authority: []summary.Authority{declared("simplex", green, digestB)},
-			changed: ptr(ago(241)), overall: yellow, drifted: true, reasoned: []string{"simplex"}, lists: `[]|[{"declaration":"B","subjects":["simplex"]}]`,
+			changed: new(ago(241)), overall: yellow, drifted: true, reasoned: []string{"simplex"}, lists: `[]|[{"declaration":"B","subjects":["simplex"]}]`,
 		},
 		{
 			name: "a change after now opens no window", reference: digestA, authority: []summary.Authority{declared("simplex", green, digestB)},
-			changed: ptr(ago(-1)), overall: yellow, drifted: true, reasoned: []string{"simplex"}, lists: `[]|[{"declaration":"B","subjects":["simplex"]}]`,
+			changed: new(ago(-1)), overall: yellow, drifted: true, reasoned: []string{"simplex"}, lists: `[]|[{"declaration":"B","subjects":["simplex"]}]`,
 		},
 		{
 			name: "yellow stays yellow", reference: digestA, authority: []summary.Authority{declared("simplex", yellow, digestB)},
@@ -161,7 +161,7 @@ func TestDeclarationDrift(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			in := input(tc.authority...)
 			if tc.reference != "" {
-				in.Declaration = ptr(tc.reference)
+				in.Declaration = new(tc.reference)
 			}
 			in.Sources, in.VigilDeclChangedAt = tc.rows, tc.changed
 			doc := combine(t, in)
@@ -195,7 +195,7 @@ func TestDeclarationDrift(t *testing.T) {
 // staleOnly is a stale augur on another declaration.
 func staleOnly() summary.Authority {
 	a := stale("augur", green)
-	a.Document.Declaration = ptr(digestB)
+	a.Document.Declaration = new(digestB)
 	return a
 }
 
@@ -205,7 +205,7 @@ func TestFromSimplex(t *testing.T) {
 		ReceivedAt: ago(3),
 		Document: &simplexdoc.Document{
 			GeneratedAt: ago(5), Overall: red, Vantage: simplexdoc.Vantage{ID: "lab", Status: "blind"},
-			Hosts: []simplexdoc.Host{host("lab", red, "vantage_blind")}, ValidFor: ptr(60), Declaration: ptr(digestA),
+			Hosts: []simplexdoc.Host{host("lab", red, "vantage_blind")}, ValidFor: new(60), Declaration: new(digestA),
 		},
 	}
 	a := summary.FromSimplex(seen, nil, 90*time.Second)

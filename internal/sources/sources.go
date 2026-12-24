@@ -71,7 +71,7 @@ func Sources(ctx context.Context, cfg *config.Config, ov *config.Overlay, now ti
 		if state == reasons.StateOK {
 			row.DetailCode = nil
 		} else {
-			row.DetailCode = ptr(detail)
+			row.DetailCode = new(detail)
 		}
 		doc.Sources = append(doc.Sources, row)
 	}
@@ -123,5 +123,3 @@ func stamp(t time.Time) string {
 	}
 	return t.UTC().Format("2006-01-02T15:04:05Z")
 }
-
-func ptr(s string) *string { return &s }

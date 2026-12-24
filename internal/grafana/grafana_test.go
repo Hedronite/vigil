@@ -113,7 +113,6 @@ func TestHealth(t *testing.T) {
 		{"not found", http.StatusNotFound, "no such path", reasons.HTTPStatus},
 	}
 	for _, tc := range cases {
-		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			srv := serve(t, tc.status, tc.body)
 			cfg, ov := fixtureConfig(t, srv.URL)
@@ -259,14 +258,12 @@ func TestInFlightBound(t *testing.T) {
 
 	cfg, ov := fixtureConfig(t, srv.URL)
 	var wg sync.WaitGroup
-	for i := 0; i < 3; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 3 {
+		wg.Go(func() {
 			if _, err := grafana.Health(context.Background(), cfg, ov, fixedNow); err != nil {
 				t.Errorf("targets: %v", err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 

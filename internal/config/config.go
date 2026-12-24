@@ -16,6 +16,7 @@ import (
 	"net/url"
 	"os"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -613,7 +614,7 @@ func checkLocator(file, field, value string) error {
 	if strings.HasPrefix(value, "env:") {
 		return nil
 	}
-	for _, seg := range strings.Split(value, "/") {
+	for seg := range strings.SplitSeq(value, "/") {
 		if seg == "." || seg == ".." {
 			return usageErr(file, field, "path segments may not be . or ..")
 		}
@@ -707,7 +708,7 @@ func checkAddress(file, field, value string) error {
 	if u.RawQuery != "" || u.Fragment != "" {
 		return usageErr(file, field, "no query or fragment")
 	}
-	for _, seg := range strings.Split(u.Path, "/") {
+	for seg := range strings.SplitSeq(u.Path, "/") {
 		if seg == "." || seg == ".." {
 			return usageErr(file, field, "path segments may not be . or ..")
 		}
@@ -748,10 +749,8 @@ func (o *Overlay) Address(id string) (string, bool) {
 // SlugFor maps a target instance label to its public slug.
 func (o *Overlay) SlugFor(instance string) (string, bool) {
 	for _, h := range o.Hosts {
-		for _, inst := range h.Instances {
-			if inst == instance {
-				return h.Slug, true
-			}
+		if slices.Contains(h.Instances, instance) {
+			return h.Slug, true
 		}
 	}
 	return "", false

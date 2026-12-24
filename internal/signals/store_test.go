@@ -8,7 +8,7 @@ import (
 func TestRingCapacity(t *testing.T) {
 	now := time.Date(2026, 11, 13, 18, 0, 0, 0, time.UTC)
 	st := NewStore()
-	for i := 0; i < Capacity+10; i++ {
+	for range Capacity + 10 {
 		_, err := st.Accept(PostFields{
 			Source: "deploy", Kind: "k", Severity: "info",
 		}, now)
@@ -74,7 +74,7 @@ func TestLenLiveCounts(t *testing.T) {
 	if st.LenLive(now) != 0 {
 		t.Fatal("empty store")
 	}
-	for i := 0; i < 3; i++ {
+	for range 3 {
 		if _, err := st.Accept(PostFields{Source: "a", Kind: "b", Severity: "info"}, now); err != nil {
 			t.Fatal(err)
 		}
@@ -96,7 +96,7 @@ func TestAcceptTTLSeconds(t *testing.T) {
 func TestRingLenLiveExactly256After257(t *testing.T) {
 	now := time.Date(2026, 11, 13, 18, 0, 0, 0, time.UTC)
 	st := NewStore()
-	for i := 0; i < Capacity+1; i++ {
+	for range Capacity + 1 {
 		if _, err := st.Accept(PostFields{Source: "a", Kind: "b", Severity: "info"}, now); err != nil {
 			t.Fatal(err)
 		}

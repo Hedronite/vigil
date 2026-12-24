@@ -22,9 +22,6 @@ import (
 // pinned is the clock every expectation is rendered at.
 var pinned = time.Date(2026, 12, 13, 20, 0, 0, 0, time.UTC)
 
-// str is a pointer to a copy, for the nullable fields of an expectation.
-func str(word string) *string { return &word }
-
 // fixtureDoc loads one of the repository's vigil.summary/v0 goldens.
 func fixtureDoc(t *testing.T, name string) *summary.Document {
 	t.Helper()
@@ -45,9 +42,9 @@ func greenDoc() *summary.Document {
 	return &summary.Document{
 		APIVersion:  summary.Version,
 		GeneratedAt: "2026-12-13T19:59:00Z",
-		Overall:     str(exitcode.SeverityGreen),
+		Overall:     new(exitcode.SeverityGreen),
 		Verdicts: []summary.Verdict{{
-			Source: simplexdoc.Source, State: reasons.StateOK, Severity: str(exitcode.SeverityGreen), Reasons: []string{},
+			Source: simplexdoc.Source, State: reasons.StateOK, Severity: new(exitcode.SeverityGreen), Reasons: []string{},
 		}},
 		Hosts: []simplexdoc.Host{{ID: "core", Severity: exitcode.SeverityGreen, Reasons: []string{}, Source: simplexdoc.Source}},
 		Sources: []summary.Source{
@@ -208,7 +205,7 @@ func TestEvaluateWithoutNeedsIsNotAPass(t *testing.T) {
 
 func TestEvaluateDocumentFields(t *testing.T) {
 	doc := greenDoc()
-	doc.Overall = str("PURPLE")
+	doc.Overall = new("PURPLE")
 	got := Evaluate(doc, needs(Request{MaxSeverity: "nonsense", RequireFresh: true}, "host:core", "source:scry", "host:core"), pinned)
 	if got.Overall != nil {
 		t.Errorf("overall = %v, want null for a word outside the vocabulary", *got.Overall)
@@ -264,7 +261,7 @@ func TestHostClause(t *testing.T) {
 		doc := greenDoc()
 		doc.Verdicts[0].State = reasons.StateStale
 		doc.Sources[0].State = reasons.StateStale
-		doc.Sources[0].DetailCode = str(reasons.SourceStale)
+		doc.Sources[0].DetailCode = new(reasons.SourceStale)
 		return doc
 	}
 	cases := []struct {
@@ -278,7 +275,7 @@ func TestHostClause(t *testing.T) {
 			name: "green host passes",
 			doc:  greenDoc(),
 			req:  Request{MaxSeverity: MaxGreen, RequireFresh: true},
-			want: Clause{Subject: "host:core", State: StateOK, Severity: str(exitcode.SeverityGreen), Fresh: true, Pass: true, Reasons: []string{}},
+			want: Clause{Subject: "host:core", State: StateOK, Severity: new(exitcode.SeverityGreen), Fresh: true, Pass: true, Reasons: []string{}},
 		},
 		{
 			name: "yellow host under green fails",
@@ -289,7 +286,7 @@ func TestHostClause(t *testing.T) {
 				return doc
 			}(),
 			req:  Request{MaxSeverity: MaxGreen, RequireFresh: true},
-			want: Clause{Subject: "host:core", State: StateOK, Severity: str(exitcode.SeverityYellow), Fresh: true, Pass: false, Reasons: []string{"prom_up"}},
+			want: Clause{Subject: "host:core", State: StateOK, Severity: new(exitcode.SeverityYellow), Fresh: true, Pass: false, Reasons: []string{"prom_up"}},
 		},
 		{
 			name: "yellow host under yellow passes",
@@ -299,7 +296,7 @@ func TestHostClause(t *testing.T) {
 				return doc
 			}(),
 			req:  Request{MaxSeverity: MaxYellow, RequireFresh: true},
-			want: Clause{Subject: "host:core", State: StateOK, Severity: str(exitcode.SeverityYellow), Fresh: true, Pass: true, Reasons: []string{}},
+			want: Clause{Subject: "host:core", State: StateOK, Severity: new(exitcode.SeverityYellow), Fresh: true, Pass: true, Reasons: []string{}},
 		},
 		{
 			name: "red host never passes",
@@ -309,7 +306,7 @@ func TestHostClause(t *testing.T) {
 				return doc
 			}(),
 			req:  Request{MaxSeverity: MaxYellow, RequireFresh: true},
-			want: Clause{Subject: "host:core", State: StateOK, Severity: str(exitcode.SeverityRed), Fresh: true, Pass: false, Reasons: []string{}},
+			want: Clause{Subject: "host:core", State: StateOK, Severity: new(exitcode.SeverityRed), Fresh: true, Pass: false, Reasons: []string{}},
 		},
 		{
 			name: "a colour outside the vocabulary is null and fails",
@@ -331,13 +328,13 @@ func TestHostClause(t *testing.T) {
 			name: "a stale authority fails a fresh request",
 			doc:  stale(),
 			req:  Request{MaxSeverity: MaxGreen, RequireFresh: true},
-			want: Clause{Subject: "host:core", State: StateStale, Severity: str(exitcode.SeverityGreen), Fresh: false, Pass: false, Reasons: []string{reasons.SourceStale}},
+			want: Clause{Subject: "host:core", State: StateStale, Severity: new(exitcode.SeverityGreen), Fresh: false, Pass: false, Reasons: []string{reasons.SourceStale}},
 		},
 		{
 			name: "a stale authority passes when freshness is not required",
 			doc:  stale(),
 			req:  Request{MaxSeverity: MaxGreen, RequireFresh: false},
-			want: Clause{Subject: "host:core", State: StateOK, Severity: str(exitcode.SeverityGreen), Fresh: false, Pass: true, Reasons: []string{}},
+			want: Clause{Subject: "host:core", State: StateOK, Severity: new(exitcode.SeverityGreen), Fresh: false, Pass: true, Reasons: []string{}},
 		},
 		{
 			name: "a host with no simplex verdict is not fresh",
@@ -347,7 +344,7 @@ func TestHostClause(t *testing.T) {
 				return doc
 			}(),
 			req:  Request{MaxSeverity: MaxGreen, RequireFresh: true},
-			want: Clause{Subject: "host:core", State: StateStale, Severity: str(exitcode.SeverityGreen), Fresh: false, Pass: false, Reasons: []string{reasons.SourceStale}},
+			want: Clause{Subject: "host:core", State: StateStale, Severity: new(exitcode.SeverityGreen), Fresh: false, Pass: false, Reasons: []string{reasons.SourceStale}},
 		},
 		{
 			name: "a simplex row that disagrees with its verdict blocks",
@@ -357,7 +354,7 @@ func TestHostClause(t *testing.T) {
 				return doc
 			}(),
 			req:  Request{MaxSeverity: MaxGreen, RequireFresh: true},
-			want: Clause{Subject: "host:core", State: StateStale, Severity: str(exitcode.SeverityGreen), Fresh: false, Pass: false, Reasons: []string{reasons.SourceStale}},
+			want: Clause{Subject: "host:core", State: StateStale, Severity: new(exitcode.SeverityGreen), Fresh: false, Pass: false, Reasons: []string{reasons.SourceStale}},
 		},
 	}
 	for _, tc := range cases {
@@ -389,11 +386,11 @@ func TestAuthorityClause(t *testing.T) {
 			doc:  greenDoc(),
 			id:   simplexdoc.Source,
 			req:  Request{MaxSeverity: MaxGreen, RequireFresh: true},
-			want: Clause{Subject: "authority:simplex", State: StateOK, Severity: str(exitcode.SeverityGreen), Fresh: true, Pass: true, Reasons: []string{}},
+			want: Clause{Subject: "authority:simplex", State: StateOK, Severity: new(exitcode.SeverityGreen), Fresh: true, Pass: true, Reasons: []string{}},
 		},
 		{
 			name: "an unavailable authority fails with its row's code",
-			doc:  augur(reasons.StateUnavailable, nil, str(reasons.SchemaMajor)),
+			doc:  augur(reasons.StateUnavailable, nil, new(reasons.SchemaMajor)),
 			id:   "augur",
 			req:  Request{MaxSeverity: MaxYellow, RequireFresh: true},
 			want: Clause{Subject: "authority:augur", State: StateUnavailable, Severity: nil, Fresh: false, Pass: false, Reasons: []string{reasons.SchemaMajor}},
@@ -407,37 +404,37 @@ func TestAuthorityClause(t *testing.T) {
 		},
 		{
 			name: "a stale authority fails a fresh request",
-			doc:  augur(reasons.StateStale, str(exitcode.SeverityGreen), str(reasons.SourceStale)),
+			doc:  augur(reasons.StateStale, new(exitcode.SeverityGreen), new(reasons.SourceStale)),
 			id:   "augur",
 			req:  Request{MaxSeverity: MaxGreen, RequireFresh: true},
-			want: Clause{Subject: "authority:augur", State: StateStale, Severity: str(exitcode.SeverityGreen), Fresh: false, Pass: false, Reasons: []string{reasons.SourceStale}},
+			want: Clause{Subject: "authority:augur", State: StateStale, Severity: new(exitcode.SeverityGreen), Fresh: false, Pass: false, Reasons: []string{reasons.SourceStale}},
 		},
 		{
 			name: "a stale authority passes when freshness is not required",
-			doc:  augur(reasons.StateStale, str(exitcode.SeverityGreen), str(reasons.SourceStale)),
+			doc:  augur(reasons.StateStale, new(exitcode.SeverityGreen), new(reasons.SourceStale)),
 			id:   "augur",
 			req:  Request{MaxSeverity: MaxGreen, RequireFresh: false},
-			want: Clause{Subject: "authority:augur", State: StateOK, Severity: str(exitcode.SeverityGreen), Fresh: false, Pass: true, Reasons: []string{}},
+			want: Clause{Subject: "authority:augur", State: StateOK, Severity: new(exitcode.SeverityGreen), Fresh: false, Pass: true, Reasons: []string{}},
 		},
 		{
 			name: "a verdict over the ceiling fails",
-			doc:  augur(reasons.StateOK, str(exitcode.SeverityYellow), nil),
+			doc:  augur(reasons.StateOK, new(exitcode.SeverityYellow), nil),
 			id:   "augur",
 			req:  Request{MaxSeverity: MaxGreen, RequireFresh: true},
-			want: Clause{Subject: "authority:augur", State: StateOK, Severity: str(exitcode.SeverityYellow), Fresh: true, Pass: false, Reasons: []string{}},
+			want: Clause{Subject: "authority:augur", State: StateOK, Severity: new(exitcode.SeverityYellow), Fresh: true, Pass: false, Reasons: []string{}},
 		},
 		{
 			name: "a verdict whose row disagrees is answered by the row",
 			doc: func() *summary.Document {
-				doc := augur(reasons.StateOK, str(exitcode.SeverityGreen), nil)
+				doc := augur(reasons.StateOK, new(exitcode.SeverityGreen), nil)
 				doc.Sources[len(doc.Sources)-1].State = reasons.StateUnavailable
-				doc.Sources[len(doc.Sources)-1].DetailCode = str(reasons.ClockSkew)
+				doc.Sources[len(doc.Sources)-1].DetailCode = new(reasons.ClockSkew)
 				return doc
 			}(),
 			id:  "augur",
 			req: Request{MaxSeverity: MaxGreen, RequireFresh: true},
 			want: Clause{
-				Subject: "authority:augur", State: StateUnavailable, Severity: str(exitcode.SeverityGreen),
+				Subject: "authority:augur", State: StateUnavailable, Severity: new(exitcode.SeverityGreen),
 				Fresh: false, Pass: false, Reasons: []string{reasons.ClockSkew},
 			},
 		},
@@ -508,24 +505,24 @@ func TestSourceClause(t *testing.T) {
 			doc:  greenDoc(),
 			id:   simplexdoc.Source,
 			req:  Request{MaxSeverity: MaxGreen, RequireFresh: true},
-			want: Clause{Subject: "source:simplex", State: StateOK, Severity: str(exitcode.SeverityGreen), Fresh: true, Pass: true, Reasons: []string{}},
+			want: Clause{Subject: "source:simplex", State: StateOK, Severity: new(exitcode.SeverityGreen), Fresh: true, Pass: true, Reasons: []string{}},
 		},
 		{
 			name: "an authority source over the ceiling fails",
 			doc: func() *summary.Document {
 				doc := greenDoc()
-				doc.Verdicts[0].Severity = str(exitcode.SeverityRed)
+				doc.Verdicts[0].Severity = new(exitcode.SeverityRed)
 				return doc
 			}(),
 			id:   simplexdoc.Source,
 			req:  Request{MaxSeverity: MaxYellow, RequireFresh: true},
-			want: Clause{Subject: "source:simplex", State: StateOK, Severity: str(exitcode.SeverityRed), Fresh: true, Pass: false, Reasons: []string{}},
+			want: Clause{Subject: "source:simplex", State: StateOK, Severity: new(exitcode.SeverityRed), Fresh: true, Pass: false, Reasons: []string{}},
 		},
 		{
 			name: "every row must be ok",
 			doc: cubit(
 				okRow("core"),
-				summary.Source{ID: "cubit", Kind: "cubit", Host: "spoke", State: reasons.StateUnavailable, DetailCode: str(reasons.SourceUnavailable)},
+				summary.Source{ID: "cubit", Kind: "cubit", Host: "spoke", State: reasons.StateUnavailable, DetailCode: new(reasons.SourceUnavailable)},
 			),
 			id:  "cubit",
 			req: Request{MaxSeverity: MaxGreen, RequireFresh: true},
@@ -537,7 +534,7 @@ func TestSourceClause(t *testing.T) {
 		{
 			name: "a stale row fails a fresh request",
 			doc: cubit(
-				summary.Source{ID: "cubit", Kind: "cubit", Host: "core", State: reasons.StateStale, DetailCode: str(reasons.SourceStale)},
+				summary.Source{ID: "cubit", Kind: "cubit", Host: "core", State: reasons.StateStale, DetailCode: new(reasons.SourceStale)},
 			),
 			id:  "cubit",
 			req: Request{MaxSeverity: MaxGreen, RequireFresh: true},
@@ -549,7 +546,7 @@ func TestSourceClause(t *testing.T) {
 		{
 			name: "a stale row passes when freshness is not required",
 			doc: cubit(
-				summary.Source{ID: "cubit", Kind: "cubit", Host: "core", State: reasons.StateStale, DetailCode: str(reasons.SourceStale)},
+				summary.Source{ID: "cubit", Kind: "cubit", Host: "core", State: reasons.StateStale, DetailCode: new(reasons.SourceStale)},
 			),
 			id:  "cubit",
 			req: Request{MaxSeverity: MaxGreen, RequireFresh: false},
@@ -561,7 +558,7 @@ func TestSourceClause(t *testing.T) {
 		{
 			name: "a stale row keeps a later fresh row from passing",
 			doc: cubit(
-				summary.Source{ID: "cubit", Kind: "cubit", Host: "core", State: reasons.StateStale, DetailCode: str(reasons.SourceStale)},
+				summary.Source{ID: "cubit", Kind: "cubit", Host: "core", State: reasons.StateStale, DetailCode: new(reasons.SourceStale)},
 				okRow("spoke"),
 			),
 			id:  "cubit",
@@ -574,8 +571,8 @@ func TestSourceClause(t *testing.T) {
 		{
 			name: "one code is carried once",
 			doc: cubit(
-				summary.Source{ID: "cubit", Kind: "cubit", Host: "core", State: reasons.StateUnavailable, DetailCode: str(reasons.Timeout)},
-				summary.Source{ID: "cubit", Kind: "cubit", Host: "spoke", State: reasons.StateUnavailable, DetailCode: str(reasons.Timeout)},
+				summary.Source{ID: "cubit", Kind: "cubit", Host: "core", State: reasons.StateUnavailable, DetailCode: new(reasons.Timeout)},
+				summary.Source{ID: "cubit", Kind: "cubit", Host: "spoke", State: reasons.StateUnavailable, DetailCode: new(reasons.Timeout)},
 			),
 			id:  "cubit",
 			req: Request{MaxSeverity: MaxGreen, RequireFresh: true},
@@ -621,7 +618,7 @@ func TestClusterClause(t *testing.T) {
 			doc:  greenDoc(),
 			id:   "depot",
 			req:  Request{MaxSeverity: MaxGreen, RequireFresh: true},
-			want: Clause{Subject: "cluster:depot", State: StateOK, Severity: str(exitcode.SeverityGreen), Fresh: true, Pass: true, Reasons: []string{}},
+			want: Clause{Subject: "cluster:depot", State: StateOK, Severity: new(exitcode.SeverityGreen), Fresh: true, Pass: true, Reasons: []string{}},
 		},
 		{
 			name: "another alias is missing",
@@ -657,14 +654,14 @@ func TestClusterClause(t *testing.T) {
 		},
 		{
 			name: "an unobserved block with no alias is missing",
-			doc:  withScry(`{"observed":false}`, summary.Source{ID: scrydoc.Source, Kind: scrydoc.Source, State: reasons.StateUnavailable, DetailCode: str(reasons.SourceUnavailable)}),
+			doc:  withScry(`{"observed":false}`, summary.Source{ID: scrydoc.Source, Kind: scrydoc.Source, State: reasons.StateUnavailable, DetailCode: new(reasons.SourceUnavailable)}),
 			id:   "depot",
 			req:  Request{MaxSeverity: MaxGreen, RequireFresh: true},
 			want: Clause{Subject: "cluster:depot", State: StateMissing, Severity: nil, Fresh: false, Pass: false, Reasons: []string{ReasonSubjectMissing}},
 		},
 		{
 			name: "an unobserved cluster fails and says why",
-			doc:  withScry(`{"observed":false,"cluster_alias":"depot"}`, summary.Source{ID: scrydoc.Source, Kind: scrydoc.Source, State: reasons.StateUnavailable, DetailCode: str(reasons.SourceUnavailable)}),
+			doc:  withScry(`{"observed":false,"cluster_alias":"depot"}`, summary.Source{ID: scrydoc.Source, Kind: scrydoc.Source, State: reasons.StateUnavailable, DetailCode: new(reasons.SourceUnavailable)}),
 			id:   "depot",
 			req:  Request{MaxSeverity: MaxGreen, RequireFresh: true},
 			want: Clause{Subject: "cluster:depot", State: StateUnobserved, Severity: nil, Fresh: false, Pass: false, Reasons: []string{reasons.SourceUnavailable}},
@@ -681,34 +678,34 @@ func TestClusterClause(t *testing.T) {
 			doc:  withScry(`{"observed":true,"cluster_alias":"depot","severity":"RED","reasons":["readyz_failed"]}`, okRow),
 			id:   "depot",
 			req:  Request{MaxSeverity: MaxYellow, RequireFresh: true},
-			want: Clause{Subject: "cluster:depot", State: StateOK, Severity: str(exitcode.SeverityRed), Fresh: true, Pass: false, Reasons: []string{"readyz_failed"}},
+			want: Clause{Subject: "cluster:depot", State: StateOK, Severity: new(exitcode.SeverityRed), Fresh: true, Pass: false, Reasons: []string{"readyz_failed"}},
 		},
 		{
 			name: "a yellow cluster passes under yellow",
 			doc:  withScry(`{"observed":true,"cluster_alias":"depot","severity":"YELLOW","reasons":[]}`, okRow),
 			id:   "depot",
 			req:  Request{MaxSeverity: MaxYellow, RequireFresh: true},
-			want: Clause{Subject: "cluster:depot", State: StateOK, Severity: str(exitcode.SeverityYellow), Fresh: true, Pass: true, Reasons: []string{}},
+			want: Clause{Subject: "cluster:depot", State: StateOK, Severity: new(exitcode.SeverityYellow), Fresh: true, Pass: true, Reasons: []string{}},
 		},
 		{
 			name: "a stale row fails a fresh request",
 			doc: withScry(`{"observed":true,"cluster_alias":"depot","severity":"GREEN","reasons":[]}`,
-				summary.Source{ID: scrydoc.Source, Kind: scrydoc.Source, State: reasons.StateStale, DetailCode: str(reasons.SourceStale)}),
+				summary.Source{ID: scrydoc.Source, Kind: scrydoc.Source, State: reasons.StateStale, DetailCode: new(reasons.SourceStale)}),
 			id:  "depot",
 			req: Request{MaxSeverity: MaxGreen, RequireFresh: true},
 			want: Clause{
-				Subject: "cluster:depot", State: StateStale, Severity: str(exitcode.SeverityGreen),
+				Subject: "cluster:depot", State: StateStale, Severity: new(exitcode.SeverityGreen),
 				Fresh: false, Pass: false, Reasons: []string{reasons.SourceStale},
 			},
 		},
 		{
 			name: "a stale row passes when freshness is not required",
 			doc: withScry(`{"observed":true,"cluster_alias":"depot","severity":"GREEN","reasons":[]}`,
-				summary.Source{ID: scrydoc.Source, Kind: scrydoc.Source, State: reasons.StateStale, DetailCode: str(reasons.SourceStale)}),
+				summary.Source{ID: scrydoc.Source, Kind: scrydoc.Source, State: reasons.StateStale, DetailCode: new(reasons.SourceStale)}),
 			id:  "depot",
 			req: Request{MaxSeverity: MaxGreen, RequireFresh: false},
 			want: Clause{
-				Subject: "cluster:depot", State: StateOK, Severity: str(exitcode.SeverityGreen),
+				Subject: "cluster:depot", State: StateOK, Severity: new(exitcode.SeverityGreen),
 				Fresh: false, Pass: true, Reasons: []string{reasons.SourceStale},
 			},
 		},
@@ -722,7 +719,7 @@ func TestClusterClause(t *testing.T) {
 			id:  "depot",
 			req: Request{MaxSeverity: MaxGreen, RequireFresh: false},
 			want: Clause{
-				Subject: "cluster:depot", State: StateUnavailable, Severity: str(exitcode.SeverityGreen),
+				Subject: "cluster:depot", State: StateUnavailable, Severity: new(exitcode.SeverityGreen),
 				Fresh: false, Pass: false, Reasons: []string{reasons.SourceUnavailable},
 			},
 		},
@@ -773,8 +770,8 @@ func TestStatusAndDetailEdges(t *testing.T) {
 		want     string
 	}{
 		{nil, "source_unavailable", "source_unavailable"},
-		{str(""), "source_stale", "source_stale"},
-		{str(reasons.ClockSkew), "source_stale", reasons.ClockSkew},
+		{new(""), "source_stale", "source_stale"},
+		{new(reasons.ClockSkew), "source_stale", reasons.ClockSkew},
 	} {
 		if got := codeOr(tc.code, tc.fallback); got != tc.want {
 			t.Errorf("codeOr(%v) = %q, want %q", tc.code, got, tc.want)
@@ -801,11 +798,11 @@ func TestStatusAndDetailEdges(t *testing.T) {
 		want     bool
 	}{
 		{nil, MaxYellow, false},
-		{str(exitcode.SeverityGreen), MaxGreen, true},
-		{str(exitcode.SeverityGreen), MaxYellow, true},
-		{str(exitcode.SeverityYellow), MaxGreen, false},
-		{str(exitcode.SeverityYellow), MaxYellow, true},
-		{str(exitcode.SeverityRed), MaxYellow, false},
+		{new(exitcode.SeverityGreen), MaxGreen, true},
+		{new(exitcode.SeverityGreen), MaxYellow, true},
+		{new(exitcode.SeverityYellow), MaxGreen, false},
+		{new(exitcode.SeverityYellow), MaxYellow, true},
+		{new(exitcode.SeverityRed), MaxYellow, false},
 	} {
 		if got := withinMax(tc.severity, tc.max); got != tc.want {
 			t.Errorf("withinMax(%v, %q) = %v, want %v", tc.severity, tc.max, got, tc.want)

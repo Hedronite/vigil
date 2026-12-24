@@ -105,9 +105,6 @@ func verdictOf(source string, severity *string, reasons ...string) summary.Verdi
 	}
 }
 
-// word returns a pointer to a colour word.
-func word(s string) *string { return &s }
-
 // TestEveryReadRouteObserves: each of the four document routes builds through
 // the one helper, so the history records what all of them saw, in the order
 // they saw it, and no route is a second path that builds without recording.
@@ -121,10 +118,10 @@ func TestEveryReadRouteObserves(t *testing.T) {
 		wantBody string
 	}
 	steps := []step{
-		{"/v0/summary", word("GREEN"), word("GREEN"), word("GREEN"), `"overall":"GREEN"`},
-		{"/v0/hosts", word("YELLOW"), word("GREEN"), word("YELLOW"), `"id":"lab"`},
-		{"/v0/hosts/lab", word("RED"), word("YELLOW"), word("YELLOW"), `"severity":"GREEN"`},
-		{"/v0/sources", word("GREEN"), word("GREEN"), word("GREEN"), `"id":"simplex"`},
+		{"/v0/summary", new("GREEN"), new("GREEN"), new("GREEN"), `"overall":"GREEN"`},
+		{"/v0/hosts", new("YELLOW"), new("GREEN"), new("YELLOW"), `"id":"lab"`},
+		{"/v0/hosts/lab", new("RED"), new("YELLOW"), new("YELLOW"), `"severity":"GREEN"`},
+		{"/v0/sources", new("GREEN"), new("GREEN"), new("GREEN"), `"id":"simplex"`},
 	}
 	for i, s := range steps {
 		rig.setNext(historyStart.Add(time.Duration(i)*time.Minute), s.overall,
@@ -173,8 +170,8 @@ func TestEveryReadRouteObserves(t *testing.T) {
 // history where it was.
 func TestUnchangedColourAddsNoEvent(t *testing.T) {
 	rig := newHistoryRig(t)
-	rig.setNext(historyStart, word("GREEN"), verdictOf("simplex", word("GREEN")))
-	for i := 0; i < 2; i++ {
+	rig.setNext(historyStart, new("GREEN"), verdictOf("simplex", new("GREEN")))
+	for i := range 2 {
 		if rec := rig.get("/v0/summary"); rec.Code != http.StatusOK {
 			t.Fatalf("summary = %d", rec.Code)
 		}
@@ -190,7 +187,7 @@ func TestUnchangedColourAddsNoEvent(t *testing.T) {
 // events and adds none.
 func TestHistoryReadIsNotAnObservation(t *testing.T) {
 	rig := newHistoryRig(t)
-	rig.setNext(historyStart, word("GREEN"), verdictOf("simplex", word("GREEN")))
+	rig.setNext(historyStart, new("GREEN"), verdictOf("simplex", new("GREEN")))
 	rig.get("/v0/summary")
 	first := events(t, rig.get("/v0/history"))
 	second := events(t, rig.get("/v0/history"))
@@ -211,9 +208,9 @@ func TestHistoryReadIsNotAnObservation(t *testing.T) {
 // clamped, and anything that is not a positive integer is bad_request.
 func TestHistoryLimitQuery(t *testing.T) {
 	rig := newHistoryRig(t)
-	rig.setNext(historyStart, word("GREEN"), verdictOf("simplex", word("GREEN")))
+	rig.setNext(historyStart, new("GREEN"), verdictOf("simplex", new("GREEN")))
 	rig.get("/v0/summary")
-	rig.setNext(historyStart.Add(time.Minute), word("RED"), verdictOf("simplex", word("YELLOW")))
+	rig.setNext(historyStart.Add(time.Minute), new("RED"), verdictOf("simplex", new("YELLOW")))
 	rig.get("/v0/summary")
 	all := events(t, rig.get("/v0/history"))
 	if len(all.Events) != 4 {
@@ -290,7 +287,7 @@ func TestHistoryLimitParsing(t *testing.T) {
 // does.
 func TestHistoryUnauthorizedIsTheSame401(t *testing.T) {
 	rig := newHistoryRig(t)
-	rig.setNext(historyStart, word("GREEN"), verdictOf("simplex", word("GREEN")))
+	rig.setNext(historyStart, new("GREEN"), verdictOf("simplex", new("GREEN")))
 	ref := rig.call(http.MethodGet, "/v0/summary", "")
 	if ref.Code != http.StatusUnauthorized || ref.Body.String() != UnauthorizedBody {
 		t.Fatalf("summary baseline: %d %q", ref.Code, ref.Body.String())
@@ -317,7 +314,7 @@ func TestHistoryUnauthorizedIsTheSame401(t *testing.T) {
 // 405 as /v0/summary, with the same body.
 func TestHistoryMethodMatchesSummary(t *testing.T) {
 	rig := newHistoryRig(t)
-	rig.setNext(historyStart, word("GREEN"), verdictOf("simplex", word("GREEN")))
+	rig.setNext(historyStart, new("GREEN"), verdictOf("simplex", new("GREEN")))
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
 		want := rig.call(method, "/v0/summary", "read")
 		got := rig.call(method, "/v0/history", "read")
@@ -331,7 +328,7 @@ func TestHistoryMethodMatchesSummary(t *testing.T) {
 // alone, newline-terminated, so the history wiring moved no byte.
 func TestSummaryBytesAreTheDocument(t *testing.T) {
 	rig := newHistoryRig(t)
-	rig.setNext(historyStart, word("GREEN"), verdictOf("simplex", word("GREEN")))
+	rig.setNext(historyStart, new("GREEN"), verdictOf("simplex", new("GREEN")))
 	rec := rig.get("/v0/summary")
 	if rec.Code != http.StatusOK {
 		t.Fatalf("summary = %d", rec.Code)
@@ -397,7 +394,7 @@ func TestBuildFailureIsInternalAndRecordsNothing(t *testing.T) {
 // host the document does not carry, and records the observation it made.
 func TestHostByIDMissingIsNotFound(t *testing.T) {
 	rig := newHistoryRig(t)
-	rig.setNext(historyStart, word("GREEN"), verdictOf("simplex", word("GREEN")))
+	rig.setNext(historyStart, new("GREEN"), verdictOf("simplex", new("GREEN")))
 	rec := rig.get("/v0/hosts/missing")
 	if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), `"not_found"`) {
 		t.Fatalf("missing host = %d %q, want 404 not_found", rec.Code, rec.Body.String())

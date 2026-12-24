@@ -135,7 +135,7 @@ func TestPostSignalRateLimited(t *testing.T) {
 		ReadToken: read, SignalToken: sig, Signals: store, Limiter: lim, Now: func() time.Time { return now },
 	})
 	body := []byte(`{"apiVersion":"vigil.signal/v0","source":"d","kind":"k","severity":"info"}`)
-	for i := 0; i < 11; i++ {
+	for i := range 11 {
 		req := httptest.NewRequest(http.MethodPost, "/v0/signals", bytes.NewReader(body))
 		req.RemoteAddr = "192.0.2.7:1234"
 		req.Header.Set("Authorization", "Bearer sig")

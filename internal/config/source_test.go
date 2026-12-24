@@ -27,7 +27,7 @@ const cubitBase = "apiVersion: vigil.config/v0\nauthorities:\n  - id: simplex\n 
 func TestCubitPushRules(t *testing.T) {
 	hosts := func(n int) string {
 		var b strings.Builder
-		for i := 0; i < n; i++ {
+		for i := range n {
 			b.WriteString("      - slug: host" + string(rune('a'+i%26)) + "\n        token_file: env:VIGIL_CUBIT_TOKEN\n")
 		}
 		return b.String()

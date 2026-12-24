@@ -105,8 +105,7 @@ func (e *Error) Error() string { return e.Code }
 
 // Code returns the detail code of a httpx error, or "" for any other error.
 func Code(err error) string {
-	var e *Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*Error](err); ok {
 		return e.Code
 	}
 	return ""
@@ -203,7 +202,7 @@ func parseBase(raw string) (*url.URL, error) {
 }
 
 func hasDotSegment(p string) bool {
-	for _, seg := range strings.Split(p, "/") {
+	for seg := range strings.SplitSeq(p, "/") {
 		if seg == "." || seg == ".." {
 			return true
 		}

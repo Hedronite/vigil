@@ -141,8 +141,7 @@ func TestReadCancelled(t *testing.T) {
 	if seen != nil || !errors.Is(err, context.Canceled) {
 		t.Fatalf("read = %v, %v; want context.Canceled", seen, err)
 	}
-	var gone *augurdoc.UnavailableError
-	if errors.As(err, &gone) {
+	if gone, ok := errors.AsType[*augurdoc.UnavailableError](err); ok {
 		t.Errorf("cancellation reported as %s", gone.DetailCode)
 	}
 }

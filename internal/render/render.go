@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"text/tabwriter"
 
 	"github.com/Hedronite/vigil/internal/grafana"
@@ -222,10 +223,5 @@ func anyJob(series []promclient.Series) bool {
 
 // anySource reports whether some row satisfies f.
 func anySource(rows []sources.Source, f func(sources.Source) bool) bool {
-	for _, r := range rows {
-		if f(r) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(rows, f)
 }

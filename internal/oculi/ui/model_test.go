@@ -188,7 +188,7 @@ func ring(n int) []byte {
 
 // focused is the title that has the mark.
 func focused(frame string) string {
-	for _, line := range strings.Split(frame, "\n") {
+	for line := range strings.SplitSeq(frame, "\n") {
 		if title, ok := strings.CutPrefix(line, "> "); ok {
 			name, _, _ := strings.Cut(title, " (")
 			return name

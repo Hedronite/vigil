@@ -18,8 +18,6 @@ const (
 	digestB = "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 )
 
-func text(s string) *string { return &s }
-
 func goldenSummary(t *testing.T, name string) *summary.Document {
 	t.Helper()
 	body, err := os.ReadFile(filepath.Join(repoRoot(t), "testdata", "summary", name, "document.json"))
@@ -36,14 +34,14 @@ func drifted(t *testing.T) *summary.Document {
 	t.Helper()
 	doc := goldenSummary(t, "simplex-green")
 	seconds := 60
-	doc.Overall = text("YELLOW")
-	doc.Declaration = text(digestA)
+	doc.Overall = new("YELLOW")
+	doc.Declaration = new(digestA)
 	v := &doc.Verdicts[0]
-	v.ReceivedAt, v.ValidFor, v.Declaration = text("2026-11-13T18:00:00Z"), &seconds, text(digestB)
+	v.ReceivedAt, v.ValidFor, v.Declaration = new("2026-11-13T18:00:00Z"), &seconds, new(digestB)
 	v.Reasons = []string{"clock_skew", "declaration_drift"}
 	doc.Sources = append(doc.Sources, summary.Source{ID: "prom", Kind: "prom", State: "ok", Vantage: "lab"})
 	doc.DeclarationDrift = &summary.Drift{
-		Reference: text(digestA), Drifted: true, Undeclared: []string{"cubit"},
+		Reference: new(digestA), Drifted: true, Undeclared: []string{"cubit"},
 		ByDeclaration: []summary.Group{{Declaration: digestA, Subjects: []string{"scry"}}, {Declaration: digestB, Subjects: []string{"augur", "simplex"}}},
 	}
 	return doc
@@ -74,7 +72,7 @@ func TestSummaryGoldens(t *testing.T) {
 	for name, doc := range docs {
 		t.Run(name, func(t *testing.T) {
 			got := table(t, doc)
-			for _, line := range strings.Split(got, "\n") {
+			for line := range strings.SplitSeq(got, "\n") {
 				if strings.TrimRight(line, " \t") != line {
 					t.Errorf("trailing space on %q", line)
 				}
@@ -155,7 +153,7 @@ func TestSummaryTablePrintsOnlyWhatTheDocumentHas(t *testing.T) {
 func TestSummaryTableOddInput(t *testing.T) {
 	doc := &summary.Document{
 		GeneratedAt: "not a time",
-		Verdicts:    []summary.Verdict{{Source: "simplex", State: "stale", ObservedAt: text("2026-11-13T17:57:00Z")}},
+		Verdicts:    []summary.Verdict{{Source: "simplex", State: "stale", ObservedAt: new("2026-11-13T17:57:00Z")}},
 		Hosts:       []simplexdoc.Host{{ID: "lab", Severity: "GREEN"}},
 	}
 	got := table(t, doc)

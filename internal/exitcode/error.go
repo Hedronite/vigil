@@ -26,8 +26,7 @@ func Newf(exit int, code, message string) *Error {
 
 // As reports the Error inside err, if there is one.
 func As(err error) (*Error, bool) {
-	var e *Error
-	if errors.As(err, &e) {
+	if e, ok := errors.AsType[*Error](err); ok {
 		return e, true
 	}
 	return nil, false

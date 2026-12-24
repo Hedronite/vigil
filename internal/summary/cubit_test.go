@@ -46,8 +46,6 @@ func cubitScanAt(t *testing.T, name, host, generated string) *cubitdoc.Document 
 	return doc
 }
 
-func stampPtr(s string) *string { return &s }
-
 // cubitRows is one Cubit state as the rows and block a summary would carry.
 type cubitRows struct {
 	rows  []Source
@@ -122,7 +120,7 @@ func TestCubitNeverColours(t *testing.T) {
 	}
 	states := []string{"absent", "all hosts ok", "one host stale", "one host unobserved", "no testimony", "clock skew refused"}
 	augur := Authority{ID: "augur", StaleAfter: 120 * time.Second, Document: seen(now)}
-	scry := Source{ID: "scry", Kind: "scry", State: reasons.StateOK, ObservedAt: stampPtr("2026-01-15T11:59:00Z")}
+	scry := Source{ID: "scry", Kind: "scry", State: reasons.StateOK, ObservedAt: new("2026-01-15T11:59:00Z")}
 	for name, authority := range authorities {
 		for _, state := range states {
 			for _, beside := range []struct {

@@ -188,8 +188,7 @@ func TestServeSignalPostAccepted(t *testing.T) {
 func TestServeSignalFloodSummaryStable(t *testing.T) {
 	cfg, readTok, sigTok := serveFixture(t)
 	addr := listenFromConfig(t, cfg)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	go func() {
 		if code := run(ctx, []string{"serve", "--config", cfg, "--now", pinned}, io.Discard, io.Discard, liveHandlers()); code != 0 {
 			t.Errorf("serve exit %d", code)
@@ -202,7 +201,7 @@ func TestServeSignalFloodSummaryStable(t *testing.T) {
 	}
 	payload := []byte(`{"apiVersion":"vigil.signal/v0","source":"deploy","kind":"roll","severity":"info"}`)
 	alt := []byte(`{"apiVersion":"vigil.signal/v0","source":"deploy","kind":"roll","severity":"notice","ttl":120}`)
-	for i := 0; i < signals.Capacity+50; i++ {
+	for i := range signals.Capacity + 50 {
 		body := payload
 		if i&1 == 1 {
 			body = alt
@@ -243,8 +242,7 @@ func TestServeSignalFloodSummaryStable(t *testing.T) {
 func TestServeSignalPostAuth(t *testing.T) {
 	cfg, readTok, sigTok := serveFixture(t)
 	addr := listenFromConfig(t, cfg)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
+	ctx := t.Context()
 	go func() {
 		_ = run(ctx, []string{"serve", "--config", cfg, "--now", pinned}, io.Discard, io.Discard, liveHandlers())
 	}()

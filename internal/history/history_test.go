@@ -16,9 +16,6 @@ import (
 // base is the instant every test observes at unless it says otherwise.
 var base = time.Date(2026, 12, 13, 19, 58, 0, 0, time.UTC)
 
-// colour returns a pointer to a colour word, which is what a summary carries.
-func colour(c string) *string { return &c }
-
 // observed builds a summary document carrying one colour per verdict.
 func observed(overall *string, verdicts ...summary.Verdict) *summary.Document {
 	return &summary.Document{
@@ -92,8 +89,8 @@ func TestNilDocumentRecordsNothing(t *testing.T) {
 // colour is not recorded at all until it has one.
 func TestFirstObservationIsATransitionFromNull(t *testing.T) {
 	r := New(0)
-	r.Observe(observed(colour("GREEN"),
-		verdict("simplex", colour("GREEN"), "source_stale"),
+	r.Observe(observed(new("GREEN"),
+		verdict("simplex", new("GREEN"), "source_stale"),
 		verdict("augur", nil),
 	), base)
 	doc := r.Snapshot(0, base)
@@ -122,7 +119,7 @@ func TestFirstObservationIsATransitionFromNull(t *testing.T) {
 // TestUnchangedColourAddsNoEvent: the same colour observed again is not news.
 func TestUnchangedColourAddsNoEvent(t *testing.T) {
 	r := New(0)
-	doc := observed(colour("GREEN"), verdict("simplex", colour("GREEN")))
+	doc := observed(new("GREEN"), verdict("simplex", new("GREEN")))
 	r.Observe(doc, base)
 	r.Observe(doc, base.Add(time.Minute))
 	r.Observe(doc, base.Add(2*time.Minute))
@@ -131,7 +128,7 @@ func TestUnchangedColourAddsNoEvent(t *testing.T) {
 	}
 	// A second verdict whose colour is unchanged is not news either, and a
 	// change to one subject leaves the other alone.
-	doc.Verdicts = append(doc.Verdicts, verdict("augur", colour("GREEN")))
+	doc.Verdicts = append(doc.Verdicts, verdict("augur", new("GREEN")))
 	r.Observe(doc, base.Add(3*time.Minute))
 	if got := len(r.Snapshot(0, base).Events); got != 3 {
 		t.Fatalf("%d events, want 3 after the first observation of augur", got)
@@ -142,8 +139,8 @@ func TestUnchangedColourAddsNoEvent(t *testing.T) {
 // and what it became.
 func TestColourChangeRecordsOneEvent(t *testing.T) {
 	r := New(0)
-	r.Observe(observed(colour("GREEN"), verdict("simplex", colour("GREEN"))), base)
-	r.Observe(observed(colour("YELLOW"), verdict("simplex", colour("YELLOW"), "source_stale")), base.Add(time.Minute))
+	r.Observe(observed(new("GREEN"), verdict("simplex", new("GREEN"))), base)
+	r.Observe(observed(new("YELLOW"), verdict("simplex", new("YELLOW"), "source_stale")), base.Add(time.Minute))
 	events := r.Snapshot(0, base).Events
 	if len(events) != 4 {
 		t.Fatalf("%d events, want 4 (two subjects, two observations)", len(events))
@@ -167,7 +164,7 @@ func TestColourChangeRecordsOneEvent(t *testing.T) {
 // and that is a change worth recording.
 func TestColourToNullIsAChange(t *testing.T) {
 	r := New(0)
-	r.Observe(observed(colour("RED"), verdict("simplex", colour("RED"))), base)
+	r.Observe(observed(new("RED"), verdict("simplex", new("RED"))), base)
 	r.Observe(observed(nil, verdict("simplex", nil)), base.Add(time.Minute))
 	events := r.Snapshot(0, base).Events
 	if len(events) != 4 {
@@ -191,7 +188,7 @@ func TestFirstColourAfterNullIsStillATransition(t *testing.T) {
 	if got := r.Snapshot(0, base).Events; len(got) != 0 {
 		t.Fatalf("%d events for an uncoloured pair, want 0", len(got))
 	}
-	r.Observe(observed(colour("GREEN"), verdict("augur", colour("GREEN"))), base.Add(time.Minute))
+	r.Observe(observed(new("GREEN"), verdict("augur", new("GREEN"))), base.Add(time.Minute))
 	events := r.Snapshot(0, base).Events
 	if len(events) != 2 {
 		t.Fatalf("%d events, want 2", len(events))
@@ -207,7 +204,7 @@ func TestFirstColourAfterNullIsStillATransition(t *testing.T) {
 // hands out its own, so neither caller can edit the other's history.
 func TestRecordedValuesAreCopies(t *testing.T) {
 	r := New(0)
-	doc := observed(colour("GREEN"), verdict("simplex", colour("GREEN"), "source_stale"))
+	doc := observed(new("GREEN"), verdict("simplex", new("GREEN"), "source_stale"))
 	r.Observe(doc, base)
 
 	// Editing the document after the observation moves nothing: the first
@@ -215,7 +212,7 @@ func TestRecordedValuesAreCopies(t *testing.T) {
 	*doc.Overall = "RED"
 	*doc.Verdicts[0].Severity = "RED"
 	doc.Verdicts[0].Reasons[0] = "rewritten"
-	r.Observe(observed(colour("YELLOW"), verdict("simplex", colour("YELLOW"), "source_stale")), base.Add(time.Minute))
+	r.Observe(observed(new("YELLOW"), verdict("simplex", new("YELLOW"), "source_stale")), base.Add(time.Minute))
 	first := r.Snapshot(0, base)
 	if len(first.Events) != 4 {
 		t.Fatalf("%d events, want 4", len(first.Events))
@@ -249,7 +246,7 @@ func TestRecordedValuesAreCopies(t *testing.T) {
 func TestCapacityEviction(t *testing.T) {
 	r := New(2)
 	for i, c := range []string{"GREEN", "YELLOW", "RED"} {
-		r.Observe(observed(colour(c)), base.Add(time.Duration(i)*time.Minute))
+		r.Observe(observed(new(c)), base.Add(time.Duration(i)*time.Minute))
 	}
 	events := r.Snapshot(0, base).Events
 	if len(events) != 2 {
@@ -271,7 +268,7 @@ func TestWraparoundKeepsNewestFirst(t *testing.T) {
 	r := New(3)
 	colours := []string{"GREEN", "YELLOW", "RED", "GREEN", "YELLOW"}
 	for i, c := range colours {
-		r.Observe(observed(colour(c)), base.Add(time.Duration(i)*time.Minute))
+		r.Observe(observed(new(c)), base.Add(time.Duration(i)*time.Minute))
 	}
 	events := r.Snapshot(0, base).Events
 	if len(events) != 3 {
@@ -292,8 +289,8 @@ func TestWraparoundKeepsNewestFirst(t *testing.T) {
 // events; anything else returns everything the ring holds.
 func TestSnapshotLimit(t *testing.T) {
 	r := New(8)
-	for i := 0; i < 4; i++ {
-		r.Observe(observed(colour([]string{"GREEN", "YELLOW", "RED", "GREEN"}[i])), base.Add(time.Duration(i)*time.Minute))
+	for i := range 4 {
+		r.Observe(observed(new([]string{"GREEN", "YELLOW", "RED", "GREEN"}[i])), base.Add(time.Duration(i)*time.Minute))
 	}
 	cases := []struct {
 		limit int
@@ -324,9 +321,9 @@ func TestSnapshotLimit(t *testing.T) {
 // observation keeps document order.
 func TestSameInstantKeepsTheLatestObservationFirst(t *testing.T) {
 	r := New(0)
-	r.Observe(observed(colour("GREEN"),
-		verdict("simplex", colour("GREEN")),
-		verdict("augur", colour("GREEN")),
+	r.Observe(observed(new("GREEN"),
+		verdict("simplex", new("GREEN")),
+		verdict("augur", new("GREEN")),
 	), base)
 	first := subjects(r.Snapshot(0, base))
 	want := []string{Overall, "simplex", "augur"}
@@ -339,9 +336,9 @@ func TestSameInstantKeepsTheLatestObservationFirst(t *testing.T) {
 		}
 	}
 
-	r.Observe(observed(colour("RED"),
-		verdict("simplex", colour("YELLOW")),
-		verdict("augur", colour("GREEN")),
+	r.Observe(observed(new("RED"),
+		verdict("simplex", new("YELLOW")),
+		verdict("augur", new("GREEN")),
 	), base)
 	second := subjects(r.Snapshot(0, base))
 	want = []string{Overall, "simplex", Overall, "simplex", "augur"}
@@ -357,9 +354,9 @@ func TestSameInstantKeepsTheLatestObservationFirst(t *testing.T) {
 	// A third observation at the same instant leads both earlier ones. It
 	// changes only the summary's colour, so its block of one event is
 	// distinguishable from the earlier blocks of two and three.
-	r.Observe(observed(colour("YELLOW"),
-		verdict("simplex", colour("YELLOW")),
-		verdict("augur", colour("GREEN")),
+	r.Observe(observed(new("YELLOW"),
+		verdict("simplex", new("YELLOW")),
+		verdict("augur", new("GREEN")),
 	), base)
 	third := subjects(r.Snapshot(0, base))
 	want = []string{Overall, Overall, "simplex", Overall, "simplex", "augur"}
@@ -377,8 +374,8 @@ func TestSameInstantKeepsTheLatestObservationFirst(t *testing.T) {
 // observed, so an observation stamped earlier does not lead.
 func TestBackwardsClockStillReadsNewestFirst(t *testing.T) {
 	r := New(0)
-	r.Observe(observed(colour("GREEN")), base.Add(time.Minute))
-	r.Observe(observed(colour("RED")), base)
+	r.Observe(observed(new("GREEN")), base.Add(time.Minute))
+	r.Observe(observed(new("RED")), base)
 	events := r.Snapshot(0, base).Events
 	if len(events) != 2 {
 		t.Fatalf("%d events, want 2", len(events))
@@ -407,7 +404,7 @@ func TestSnapshotStampsTheDocument(t *testing.T) {
 func TestObserveConvertsTheObservationToUTC(t *testing.T) {
 	zone := time.FixedZone("elsewhere", -3*60*60)
 	r := New(0)
-	r.Observe(observed(colour("GREEN")), time.Date(2026, 12, 13, 16, 58, 0, 0, zone))
+	r.Observe(observed(new("GREEN")), time.Date(2026, 12, 13, 16, 58, 0, 0, zone))
 	events := r.Snapshot(0, base).Events
 	if len(events) != 1 || events[0].ObservedAt != "2026-12-13T19:58:00Z" {
 		t.Fatalf("observed_at = %+v, want the UTC instant", events)
@@ -418,9 +415,9 @@ func TestObserveConvertsTheObservationToUTC(t *testing.T) {
 // reasons its verdicts published, in document order, once each.
 func TestOverallCarriesEveryDistinctReasonOnce(t *testing.T) {
 	r := New(0)
-	r.Observe(observed(colour("YELLOW"),
-		verdict("simplex", colour("GREEN"), "source_stale", "clock_skew"),
-		verdict("augur", colour("YELLOW"), "source_stale"),
+	r.Observe(observed(new("YELLOW"),
+		verdict("simplex", new("GREEN"), "source_stale", "clock_skew"),
+		verdict("augur", new("YELLOW"), "source_stale"),
 	), base)
 	overall := r.Snapshot(0, base).Events[0]
 	want := []string{"source_stale", "clock_skew"}
@@ -440,7 +437,7 @@ func TestAllReasonsEmptyIsAList(t *testing.T) {
 	if got := allReasons(nil); got == nil {
 		t.Fatal("allReasons(nil) is nil, want an empty list")
 	}
-	body, err := json.Marshal(allReasons([]summary.Verdict{verdict("simplex", colour("GREEN"))}))
+	body, err := json.Marshal(allReasons([]summary.Verdict{verdict("simplex", new("GREEN"))}))
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}
@@ -456,10 +453,10 @@ func TestSameColourAndCopy(t *testing.T) {
 		want bool
 	}{
 		{nil, nil, true},
-		{nil, colour("GREEN"), false},
-		{colour("GREEN"), nil, false},
-		{colour("GREEN"), colour("GREEN"), true},
-		{colour("GREEN"), colour("RED"), false},
+		{nil, new("GREEN"), false},
+		{new("GREEN"), nil, false},
+		{new("GREEN"), new("GREEN"), true},
+		{new("GREEN"), new("RED"), false},
 	}
 	for _, c := range cases {
 		if got := sameColour(c.a, c.b); got != c.want {
@@ -469,7 +466,7 @@ func TestSameColourAndCopy(t *testing.T) {
 	if copyColour(nil) != nil {
 		t.Error("copyColour(nil) is not nil")
 	}
-	src := colour("RED")
+	src := new("RED")
 	dup := copyColour(src)
 	if dup == src {
 		t.Error("copyColour returned the same pointer")
@@ -484,22 +481,20 @@ func TestSameColourAndCopy(t *testing.T) {
 func TestConcurrentObserveAndSnapshot(t *testing.T) {
 	r := New(16)
 	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
+	for i := range 8 {
 		wg.Add(1)
 		go func(i int) {
 			defer wg.Done()
 			cycle := []string{"GREEN", "YELLOW", "RED"}
-			for n := 0; n < 32; n++ {
-				r.Observe(observed(colour(cycle[n%len(cycle)]),
-					verdict("simplex", colour(cycle[(n+i)%len(cycle)]))), base.Add(time.Duration(n)*time.Second))
+			for n := range 32 {
+				r.Observe(observed(new(cycle[n%len(cycle)]),
+					verdict("simplex", new(cycle[(n+i)%len(cycle)]))), base.Add(time.Duration(n)*time.Second))
 			}
 		}(i)
 	}
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for n := 0; n < 32; n++ {
+	for range 8 {
+		wg.Go(func() {
+			for range 32 {
 				doc := r.Snapshot(4, base)
 				if doc.Events == nil {
 					t.Error("snapshot events is nil")
@@ -510,7 +505,7 @@ func TestConcurrentObserveAndSnapshot(t *testing.T) {
 					return
 				}
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if got := len(r.Snapshot(0, base).Events); got > 16 {
@@ -553,12 +548,12 @@ func TestSnapshotSatisfiesTheSchema(t *testing.T) {
 	sch := compileHistorySchema(t)
 	r := New(0)
 	r.Observe(observed(nil, verdict("augur", nil)), base)
-	r.Observe(observed(colour("GREEN"),
-		verdict("simplex", colour("GREEN"), "source_stale"),
-		verdict("augur", colour("GREEN")),
+	r.Observe(observed(new("GREEN"),
+		verdict("simplex", new("GREEN"), "source_stale"),
+		verdict("augur", new("GREEN")),
 	), base.Add(time.Minute))
-	r.Observe(observed(colour("RED"),
-		verdict("simplex", colour("RED"), "source_stale", "declaration_drift"),
+	r.Observe(observed(new("RED"),
+		verdict("simplex", new("RED"), "source_stale", "declaration_drift"),
 		verdict("augur", nil, "authority_unavailable"),
 	), base.Add(2*time.Minute))
 	r.Observe(observed(nil,
@@ -586,8 +581,8 @@ func TestSnapshotSatisfiesTheSchema(t *testing.T) {
 // first.
 func ExampleRing() {
 	r := New(0)
-	r.Observe(observed(colour("GREEN")), base)
-	r.Observe(observed(colour("RED")), base.Add(time.Minute))
+	r.Observe(observed(new("GREEN")), base)
+	r.Observe(observed(new("RED")), base.Add(time.Minute))
 	for _, e := range r.Snapshot(0, base).Events {
 		from := "null"
 		if e.From != nil {

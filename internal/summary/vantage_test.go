@@ -246,10 +246,10 @@ func vantageStamp(t time.Time) string { return t.UTC().Format(time.RFC3339Nano) 
 func TestAggregateVerdictRules(t *testing.T) {
 	edge := vantage("edge", yellow, host("core", green))
 	edge.Document.GeneratedAt, edge.Document.ReceivedAt = ago(5), ago(4)
-	edge.Document.ValidFor, edge.Document.Declaration, edge.Document.Reasons = ptr(60), ptr(digestA), []string{"watchdog_only"}
+	edge.Document.ValidFor, edge.Document.Declaration, edge.Document.Reasons = new(60), new(digestA), []string{"watchdog_only"}
 	lab := vantage("lab", red, host("core", red), host("depot", green))
 	lab.Document.GeneratedAt, lab.Document.ReceivedAt = ago(3), ago(2)
-	lab.Document.ValidFor, lab.Document.Declaration, lab.Document.Reasons = ptr(90), ptr(digestB), []string{"rule_matched", "watchdog_only"}
+	lab.Document.ValidFor, lab.Document.Declaration, lab.Document.Reasons = new(90), new(digestB), []string{"rule_matched", "watchdog_only"}
 	spoke := summary.Vantage{Slug: "spoke", StaleAfter: 120 * time.Second, DetailCode: "schema_major"}
 	doc := combine(t, input(multiVantageAuthority(spoke, lab, edge)))
 	v := doc.Verdicts[0]
@@ -305,10 +305,10 @@ func TestMergedHostsTakeTheWorstSeverity(t *testing.T) {
 func TestAggregateEqualSeverityKeepsFirst(t *testing.T) {
 	edge := vantage("edge", red, host("core", yellow))
 	edge.Document.GeneratedAt, edge.Document.ReceivedAt = ago(8), ago(7)
-	edge.Document.ValidFor, edge.Document.Declaration = ptr(60), ptr(digestA)
+	edge.Document.ValidFor, edge.Document.Declaration = new(60), new(digestA)
 	lab := vantage("lab", red, host("core", red))
 	lab.Document.GeneratedAt, lab.Document.ReceivedAt = ago(3), ago(2)
-	lab.Document.ValidFor, lab.Document.Declaration = ptr(90), ptr(digestB)
+	lab.Document.ValidFor, lab.Document.Declaration = new(90), new(digestB)
 	doc := combine(t, input(multiVantageAuthority(lab, edge)))
 	v := doc.Verdicts[0]
 	if v.Severity == nil || *v.Severity != red {
@@ -329,7 +329,7 @@ func TestAggregateEqualSeverityKeepsFirst(t *testing.T) {
 // unavailable, contributes no hosts and no matrix row.
 func TestVantageDocumentUnusable(t *testing.T) {
 	bad := document(red)
-	bad.ValidFor = ptr(0)
+	bad.ValidFor = new(0)
 	bad.Hosts = []simplexdoc.Host{host("core", red)}
 	a := multiVantageAuthority(
 		summary.Vantage{Slug: "edge", StaleAfter: 120 * time.Second, Document: bad},
@@ -408,7 +408,7 @@ func TestFromSimplexVantage(t *testing.T) {
 		ReceivedAt: ago(3),
 		Document: &simplexdoc.Document{
 			GeneratedAt: ago(5), Overall: yellow, Vantage: simplexdoc.Vantage{ID: "edge", Status: "ok"},
-			Hosts: []simplexdoc.Host{host("core", green)}, ValidFor: ptr(60), Declaration: ptr(digestA),
+			Hosts: []simplexdoc.Host{host("core", green)}, ValidFor: new(60), Declaration: new(digestA),
 		},
 	}
 	v := summary.FromSimplexVantage("edge", seen, nil, 90*time.Second)

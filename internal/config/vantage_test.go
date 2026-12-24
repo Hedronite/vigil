@@ -65,7 +65,7 @@ func TestVantageConfigLoad(t *testing.T) {
 // sixteenVantages lists the maximum sixteen distinct vantage slugs.
 func sixteenVantages() string {
 	var b strings.Builder
-	for i := 0; i < 16; i++ {
+	for i := range 16 {
 		fmt.Fprintf(&b, "      - {slug: v%02d, token_file: env:V%02d}\n", i, i)
 	}
 	return b.String()

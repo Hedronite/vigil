@@ -93,8 +93,7 @@ func loadTestimonyTokenHash(cfg *config.Config) ([32]byte, error) {
 // The refusal of a file that exists names its path and why; no refusal carries
 // the content.
 func tokenUnusable(code, message string, err error) error {
-	var refused *server.TokenFileError
-	if errors.As(err, &refused) {
+	if refused, ok := errors.AsType[*server.TokenFileError](err); ok {
 		message += ": " + refused.Error()
 	}
 	return exitcode.Newf(exitcode.Startup, code, message)

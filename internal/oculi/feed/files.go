@@ -106,8 +106,7 @@ func lineOf(f *os.File) (line string, err error) {
 // bare drops the path from a file system error: FileError says what may be
 // shown.
 func bare(err error) error {
-	var pe *fs.PathError
-	if errors.As(err, &pe) {
+	if pe, ok := errors.AsType[*fs.PathError](err); ok {
 		return pe.Err
 	}
 	return err

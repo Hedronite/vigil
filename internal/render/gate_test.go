@@ -9,9 +9,6 @@ import (
 	"github.com/Hedronite/vigil/internal/render"
 )
 
-// str is a pointer to a copy, for the nullable fields of a document.
-func str(word string) *string { return &word }
-
 // gateDoc is one passing and one failing clause: the two answers a table must
 // tell apart at a glance.
 func gateDoc() *gate.Document {
@@ -19,15 +16,15 @@ func gateDoc() *gate.Document {
 		APIVersion:  gate.Version,
 		GeneratedAt: "2026-12-13T20:00:00Z",
 		Pass:        false,
-		Overall:     str("YELLOW"),
+		Overall:     new("YELLOW"),
 		MaxSeverity: gate.MaxGreen,
 		Clauses: []gate.Clause{
 			{
-				Subject: "host:core", State: gate.StateOK, Severity: str("GREEN"),
+				Subject: "host:core", State: gate.StateOK, Severity: new("GREEN"),
 				Fresh: true, Pass: true, Reasons: []string{},
 			},
 			{
-				Subject: "authority:augur", State: gate.StateStale, Severity: str("YELLOW"),
+				Subject: "authority:augur", State: gate.StateStale, Severity: new("YELLOW"),
 				Fresh: false, Pass: false, Reasons: []string{"source_stale"},
 			},
 		},

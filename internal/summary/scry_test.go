@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -53,7 +54,6 @@ func scryForms(t *testing.T) map[string]func() (summary.Source, json.RawMessage,
 		},
 	}
 	for _, name := range map[string]string{"green": green, "yellow": yellow, "red": red} {
-		name := name
 		out["ok "+name] = func() (summary.Source, json.RawMessage, bool) {
 			row, block := scryCase(t, map[string]string{green: "green", yellow: "yellow", red: "red"}[name], clock)
 			return row, block, true
@@ -402,10 +402,8 @@ func containsGroup(drift *summary.Drift, digest string, subject string) bool {
 		if group.Declaration != digest {
 			continue
 		}
-		for _, s := range group.Subjects {
-			if s == subject {
-				return true
-			}
+		if slices.Contains(group.Subjects, subject) {
+			return true
 		}
 	}
 	return false

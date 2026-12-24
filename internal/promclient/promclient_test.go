@@ -134,9 +134,9 @@ func TestTargetsMapping(t *testing.T) {
 	}
 	// Rows sort by host, then job, then health.
 	want := []promclient.Target{
-		{Host: "core", Job: "node", Health: "up", LastScrape: ptr("2026-11-14T09:00:00Z")},
+		{Host: "core", Job: "node", Health: "up", LastScrape: new("2026-11-14T09:00:00Z")},
 		{Host: "edge", Job: "node", Health: "unknown", LastScrape: nil},
-		{Host: "spoke", Job: "redacted", Health: "down", LastScrape: ptr("2026-11-14T09:00:00Z")},
+		{Host: "spoke", Job: "redacted", Health: "down", LastScrape: new("2026-11-14T09:00:00Z")},
 	}
 	if len(doc.Targets) != len(want) {
 		t.Fatalf("targets = %+v", doc.Targets)
@@ -375,7 +375,7 @@ func TestQueryRules(t *testing.T) {
 	t.Run("body cap", func(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			chunk := strings.Repeat("x", 1<<20)
-			for i := 0; i < 9; i++ {
+			for range 9 {
 				_, _ = w.Write([]byte(chunk))
 			}
 		}))
@@ -398,8 +398,6 @@ func TestQueryRules(t *testing.T) {
 		}
 	})
 }
-
-func ptr(s string) *string { return &s }
 
 // validateAgainst compiles one schema and checks a document against it, so the
 // struct tags cannot drift from the published contract.
@@ -471,14 +469,12 @@ func TestInFlightBound(t *testing.T) {
 
 	cfg, ov := fixtureConfig(t, srv.URL)
 	var wg sync.WaitGroup
-	for i := 0; i < 3; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 3 {
+		wg.Go(func() {
 			if _, err := promclient.Targets(context.Background(), cfg, ov, fixedNow); err != nil {
 				t.Errorf("targets: %v", err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 

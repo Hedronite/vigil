@@ -7,7 +7,7 @@ import (
 
 func TestLimiterPeerEviction(t *testing.T) {
 	var l Limiter
-	for i := 0; i < maxPeers+2; i++ {
+	for i := range maxPeers + 2 {
 		addr := netip.AddrFrom4([4]byte{192, 0, 2, byte(i)})
 		if !l.Allow(addr, 100) {
 			t.Fatalf("peer %d blocked unexpectedly", i)

@@ -124,9 +124,9 @@ func TestNon2xxComesBackAsResponse(t *testing.T) {
 }
 
 func TestRedirectsRefused(t *testing.T) {
-	var landed int32
+	var landed atomic.Int32
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt32(&landed, 1)
+		landed.Add(1)
 	}))
 	defer other.Close()
 	for _, status := range []int{301, 302, 303, 307, 308} {
@@ -141,7 +141,7 @@ func TestRedirectsRefused(t *testing.T) {
 		}
 		mustCode(t, err, reasons.RedirectRefused)
 	}
-	if n := atomic.LoadInt32(&landed); n != 0 {
+	if n := landed.Load(); n != 0 {
 		t.Errorf("a redirect was followed %d time(s)", n)
 	}
 }
@@ -205,7 +205,7 @@ func TestBodyCap(t *testing.T) {
 func TestBodyCapWithoutContentLength(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fl := w.(http.Flusher)
-		for i := 0; i < 20; i++ {
+		for range 20 {
 			_, _ = w.Write(bytes.Repeat([]byte("a"), 10))
 			fl.Flush()
 		}
@@ -371,14 +371,12 @@ func TestTwoInFlight(t *testing.T) {
 	defer srv.Close()
 	c := newTestClient(t, srv, Config{Timeout: 5 * time.Second})
 	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 8 {
+		wg.Go(func() {
 			if _, err := c.Get(context.Background(), Request{Path: "/x"}); err != nil {
 				t.Errorf("Get: %v", err)
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	mu.Lock()
@@ -404,12 +402,10 @@ func TestDeadlineCoversWaitingForSlot(t *testing.T) {
 	defer srv.Close()
 	c := newTestClient(t, srv, Config{Timeout: 5 * time.Second})
 	var wg sync.WaitGroup
-	for i := 0; i < 2; i++ {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+	for range 2 {
+		wg.Go(func() {
 			_, _ = c.Get(context.Background(), Request{Path: "/x"})
-		}()
+		})
 	}
 	started.Wait()
 	start := time.Now()
@@ -428,7 +424,7 @@ func TestSlotReleasedAfterFailure(t *testing.T) {
 	}))
 	defer srv.Close()
 	c := newTestClient(t, srv, Config{})
-	for i := 0; i < 6; i++ {
+	for i := range 6 {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		_, err := c.Get(ctx, Request{Path: "/x"})
 		cancel()
