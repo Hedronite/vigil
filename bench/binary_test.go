@@ -351,9 +351,10 @@ func (s *server) gets(t *testing.T, n int) ([]time.Duration, int) {
 	return took, size
 }
 
-// unsettled marks every file just written and reads for most of the second
-// during which serve does not trust what it kept: each read opens and hashes
-// all of them. The writes themselves are what a producer does on its interval.
+// unsettled marks every file just written and reads while serve does not
+// trust what it kept: each read opens and hashes all of them. The writes
+// themselves are what a producer does on its interval. A fixed read count
+// keeps the measurement independent of the wall clock.
 func (s *server) unsettled(t *testing.T) []time.Duration {
 	t.Helper()
 	now := time.Now()
@@ -363,7 +364,7 @@ func (s *server) unsettled(t *testing.T) []time.Duration {
 		}
 	}
 	var took []time.Duration
-	for time.Since(now) < 900*time.Millisecond {
+	for range requests / 10 {
 		one, _ := s.gets(t, 1)
 		took = append(took, one...)
 	}

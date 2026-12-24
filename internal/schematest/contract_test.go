@@ -2,8 +2,10 @@ package schematest_test
 
 import (
 	"encoding/json"
+	"errors"
 	"math"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -11,6 +13,7 @@ import (
 	"github.com/Hedronite/vigil/internal/config"
 	"github.com/Hedronite/vigil/internal/reasons"
 	"github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 )
 
 const (
@@ -108,14 +111,38 @@ func runMutants(t *testing.T, schema, base string, cases []mutant) {
 func checkVerdict(t *testing.T, sch *jsonschema.Schema, doc any, at string) {
 	t.Helper()
 	err := sch.Validate(doc)
-	switch {
-	case at == "" && err != nil:
-		t.Errorf("rejected, want it to validate: %v", err)
-	case at != "" && err == nil:
-		t.Errorf("validated, want a rejection at %s", at)
-	case at != "" && !strings.Contains(err.Error(), "at '"+at+"'"):
-		t.Errorf("rejected for another reason, want %s: %v", at, err)
+	if at == "" {
+		if err != nil {
+			t.Errorf("rejected, want it to validate: %v", err)
+		}
+		return
 	}
+	if err == nil {
+		t.Errorf("validated, want a rejection at %s", at)
+		return
+	}
+	var verr *jsonschema.ValidationError
+	if !errors.As(err, &verr) {
+		t.Errorf("rejected with %T, want *jsonschema.ValidationError: %v", err, err)
+		return
+	}
+	if !slices.Contains(failurePaths(verr), at) {
+		t.Errorf("rejected at %v, want %s: %v", failurePaths(verr), at, err)
+	}
+}
+
+// missingProperty reports whether a validation error tree names prop as a
+// missing required property.
+func missingProperty(err *jsonschema.ValidationError, prop string) bool {
+	if req, ok := err.ErrorKind.(*kind.Required); ok && slices.Contains(req.Missing, prop) {
+		return true
+	}
+	for _, cause := range err.Causes {
+		if missingProperty(cause, prop) {
+			return true
+		}
+	}
+	return false
 }
 
 const (
@@ -201,8 +228,13 @@ func TestHealthStateDetailCoupling(t *testing.T) {
 	sch := compileSchema(t, filepath.Join(root, "schema", "vigil.health.v0.schema.json"))
 	doc := loadJSON(t, filepath.Join(root, "testdata", "health", "valid", "unavailable.json"))
 	apply(t, doc, edit{"detail_code", absent{}})
-	if err := sch.Validate(doc); err == nil || !strings.Contains(err.Error(), "missing property 'detail_code'") {
-		t.Errorf("unavailable without a code: %v, want detail_code reported missing", err)
+	if err := sch.Validate(doc); err == nil {
+		t.Error("unavailable without a code validated")
+	} else {
+		var verr *jsonschema.ValidationError
+		if !errors.As(err, &verr) || !missingProperty(verr, "detail_code") {
+			t.Errorf("unavailable without a code: %v, want detail_code reported missing", err)
+		}
 	}
 }
 

@@ -10,7 +10,7 @@ import (
 
 func TestReadTokenPathEnvOverridesLocator(t *testing.T) {
 	_, err := ReadTokenPath("")
-	if err != ErrTokenMissing {
+	if !errors.Is(err, ErrTokenMissing) {
 		t.Fatalf("empty locator = %v, want ErrTokenMissing", err)
 	}
 	want := filepath.Join(t.TempDir(), "t")
@@ -30,7 +30,7 @@ func TestLoadReadTokenHashMissing(t *testing.T) {
 
 func TestLoadSignalTokenHash(t *testing.T) {
 	_, err := LoadSignalTokenHash("")
-	if err != ErrTokenMissing {
+	if !errors.Is(err, ErrTokenMissing) {
 		t.Fatalf("missing = %v", err)
 	}
 	okPath := tokenFile(t, strings.Repeat("a", 32), 0o600)
@@ -48,7 +48,7 @@ func TestLoadSignalTokenHash(t *testing.T) {
 
 func TestTestimonyTokenPathEnvAndMissing(t *testing.T) {
 	_, err := TestimonyTokenPath("")
-	if err != ErrTokenMissing {
+	if !errors.Is(err, ErrTokenMissing) {
 		t.Fatalf("empty = %v, want ErrTokenMissing", err)
 	}
 	want := filepath.Join(t.TempDir(), "t")
@@ -61,7 +61,7 @@ func TestTestimonyTokenPathEnvAndMissing(t *testing.T) {
 
 func TestLoadTestimonyTokenHash(t *testing.T) {
 	_, err := LoadTestimonyTokenHash("")
-	if err != ErrTokenMissing {
+	if !errors.Is(err, ErrTokenMissing) {
 		t.Fatalf("missing = %v", err)
 	}
 	okPath := tokenFile(t, strings.Repeat("a", 32), 0o600)
@@ -73,7 +73,7 @@ func TestLoadTestimonyTokenHash(t *testing.T) {
 
 func TestSignalTokenPathEnvAndMissing(t *testing.T) {
 	_, err := SignalTokenPath("")
-	if err != ErrTokenMissing {
+	if !errors.Is(err, ErrTokenMissing) {
 		t.Fatalf("empty = %v, want ErrTokenMissing", err)
 	}
 	want := filepath.Join(t.TempDir(), "s")

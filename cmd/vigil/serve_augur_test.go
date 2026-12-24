@@ -79,10 +79,11 @@ func startServe(t *testing.T, cfg string, at time.Time) (addr string, stop func(
 	addr = listenFromConfig(t, cfg)
 	ctx, cancel := context.WithCancel(context.Background())
 	errc := make(chan int, 1)
+	ready := expectListen(t)
 	go func() {
 		errc <- run(ctx, []string{"serve", "--config", cfg, "--now", at.UTC().Format(time.RFC3339)}, io.Discard, io.Discard, liveHandlers())
 	}()
-	waitListen(t, addr)
+	waitListen(t, ready)
 	return addr, func() {
 		cancel()
 		if code := <-errc; code != 0 {

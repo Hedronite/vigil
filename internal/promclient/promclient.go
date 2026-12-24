@@ -262,7 +262,7 @@ func promBackend(cfg *config.Config) (config.Backend, error) {
 	}
 }
 
-func newClient(cfg *config.Config, ov *config.Overlay, backend config.Backend) (*httpx.Client, error) {
+func newClient(cfg *config.Config, ov *config.Overlay, backend config.Backend) (*httpx.HTTPClient, error) {
 	address, ok := ov.Address(backend.ID)
 	if !ok {
 		return nil, exitcode.Newf(exitcode.Usage, codeNoAddress, "the backend has no address in the overlay")

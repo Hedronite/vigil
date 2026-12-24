@@ -52,7 +52,7 @@ func pushOpts(t *testing.T, testimonySecret string) Options {
 
 func postTestimonyHTTP(t *testing.T, opts Options, source, token string, body []byte) *httptest.ResponseRecorder {
 	t.Helper()
-	req := httptest.NewRequest(http.MethodPost, "/v0/testimony/"+source, bytes.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v0/testimony/"+source, bytes.NewReader(body))
 	req.SetPathValue("source", source)
 	if token != "" {
 		req.Header.Set("Authorization", "Bearer "+token)
@@ -253,7 +253,7 @@ func TestTestimonyStoreAcceptUnit(t *testing.T) {
 
 func TestTestimonyWrongMethod(t *testing.T) {
 	opts := pushOpts(t, "witness")
-	req := httptest.NewRequest(http.MethodGet, "/v0/testimony/simplex", nil)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v0/testimony/simplex", nil)
 	req.SetPathValue("source", "simplex")
 	rec := httptest.NewRecorder()
 	testimonyRoutes(opts).ServeHTTP(rec, req)

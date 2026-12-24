@@ -114,6 +114,26 @@ func at(doc any, path ...string) any {
 	return cur
 }
 
+// mustString requires a decoded string field.
+func mustString(t *testing.T, v any, what string) string {
+	t.Helper()
+	s, ok := v.(string)
+	if !ok {
+		t.Fatalf("%s is not a string: %T", what, v)
+	}
+	return s
+}
+
+// mustSlice requires a decoded JSON array.
+func mustSlice(t *testing.T, v any, what string) []any {
+	t.Helper()
+	xs, ok := v.([]any)
+	if !ok {
+		t.Fatalf("%s is not an array: %T", what, v)
+	}
+	return xs
+}
+
 // strEnum returns a schema enum as a string slice, ignoring a null member.
 func strEnum(t *testing.T, doc any, path ...string) []string {
 	t.Helper()
@@ -171,7 +191,7 @@ func TestSchemasCompile(t *testing.T) {
 		t.Run(filepath.Base(path), func(t *testing.T) {
 			compileSchema(t, path)
 			doc := loadJSON(t, path)
-			id := at(doc, "$id").(string)
+			id := mustString(t, at(doc, "$id"), "schema $id")
 			// A vendored schema keeps the $id of the repository it comes from.
 			want := "https://github.com/Hedronite/vigil/schema/"
 			switch filepath.Base(path) {
@@ -287,8 +307,14 @@ func TestFixturesValidateAsLabelled(t *testing.T) {
 	gateSch := compileSchema(t, filepath.Join(root, "schema", "vigil.gate.v0.schema.json"))
 
 	check := func(kind string, sch *jsonschema.Schema, load func(*testing.T, string) any, ext string) {
-		valid, _ := filepath.Glob(filepath.Join(testdata, kind, "valid", "*"+ext))
-		invalid, _ := filepath.Glob(filepath.Join(testdata, kind, "invalid", "*"+ext))
+		valid, err := filepath.Glob(filepath.Join(testdata, kind, "valid", "*"+ext))
+		if err != nil {
+			t.Fatalf("%s: glob valid: %v", kind, err)
+		}
+		invalid, err := filepath.Glob(filepath.Join(testdata, kind, "invalid", "*"+ext))
+		if err != nil {
+			t.Fatalf("%s: glob invalid: %v", kind, err)
+		}
 		if len(valid) == 0 || len(invalid) == 0 {
 			t.Fatalf("%s: found %d valid and %d invalid fixtures", kind, len(valid), len(invalid))
 		}
@@ -316,7 +342,10 @@ func TestFixturesValidateAsLabelled(t *testing.T) {
 	check("gate", gateSch, loadJSON, ".json")
 
 	// Vendored documents must satisfy Simplex's own schema.
-	docs, _ := filepath.Glob(filepath.Join(testdata, "simplex", "*", "document.json"))
+	docs, err := filepath.Glob(filepath.Join(testdata, "simplex", "*", "document.json"))
+	if err != nil {
+		t.Fatalf("glob simplex documents: %v", err)
+	}
 	if len(docs) == 0 {
 		t.Fatal("no vendored Simplex documents")
 	}
@@ -391,14 +420,14 @@ func TestFixturesValidateAsLabelled(t *testing.T) {
 			continue
 		}
 		want := mustExit(t, filepath.Join(dir, "expected_exit"))
-		gotOverall, gotExit := derive(doc)
+		gotOverall, gotExit := derive(t, doc)
 		if docOverall := at(doc, "overall"); docOverall != gotOverall {
 			t.Errorf("summary/%s: overall %v, the verdicts say %v", name, docOverall, gotOverall)
 		}
 		if gotExit != want {
 			t.Errorf("summary/%s: expected_exit %d, the verdicts say %d", name, want, gotExit)
 		}
-		for _, raw := range at(doc, "verdicts").([]any) {
+		for _, raw := range mustSlice(t, at(doc, "verdicts"), "verdicts") {
 			sev := at(raw, "severity")
 			switch at(raw, "state") {
 			case reasons.StateUnavailable:
@@ -440,16 +469,20 @@ func mustExit(t *testing.T, path string) int {
 // derive recomputes the summary from its verdicts: worst of the available ones,
 // a stale authority capping GREEN at YELLOW, any unavailable authority capping
 // at YELLOW, and a null verdict with exit 4 when nothing is readable.
-func derive(doc any) (any, int) {
+func derive(t *testing.T, doc any) (any, int) {
+	t.Helper()
 	worst, available, capped := 0, 0, false
 	rank := map[string]int{
 		exitcode.SeverityGreen:  0,
 		exitcode.SeverityYellow: 1,
 		exitcode.SeverityRed:    2,
 	}
-	verdicts, _ := at(doc, "verdicts").([]any)
+	verdicts := mustSlice(t, at(doc, "verdicts"), "verdicts")
 	for _, raw := range verdicts {
-		state, _ := at(raw, "state").(string)
+		state, ok := at(raw, "state").(string)
+		if !ok {
+			t.Fatalf("verdict state is not a string: %T", at(raw, "state"))
+		}
 		if state == reasons.StateUnavailable {
 			capped = true
 			continue
@@ -486,7 +519,7 @@ func derive(doc any) (any, int) {
 // allowed, because the config loader and the CLI need them.
 func TestNoTestOnlyPackagesInBinary(t *testing.T) {
 	root := repoRoot(t)
-	cmd := exec.Command("go", "list", "-deps", "./cmd/vigil")
+	cmd := exec.CommandContext(t.Context(), "go", "list", "-deps", "./cmd/vigil")
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {
@@ -578,7 +611,7 @@ func TestV1DocumentDrift(t *testing.T) {
 	root := repoRoot(t)
 	schemaPath := func(name string) string { return filepath.Join(root, "schema", name) }
 
-	summaryID, _ := at(loadJSON(t, schemaPath("vigil.summary.v0.schema.json")), "$id").(string)
+	summaryID := mustString(t, at(loadJSON(t, schemaPath("vigil.summary.v0.schema.json")), "$id"), "summary $id")
 	if summaryID == "" {
 		t.Fatal("summary schema has no $id")
 	}

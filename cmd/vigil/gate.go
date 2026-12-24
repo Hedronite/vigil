@@ -72,7 +72,7 @@ type GateHandler func(ctx context.Context, inv GateInvocation) error
 // addGateCommand wires `vigil gate` into root. common reads the global flags, so
 // a URL-shaped --config and a malformed --now are refused as they are for every
 // other command.
-func addGateCommand(root *cobra.Command, h GateHandler, common func() (Invocation, error)) {
+func addGateCommand(ctx context.Context, root *cobra.Command, h GateHandler, common func() (Invocation, error)) {
 	var (
 		needs                                  []string
 		maxSeverity, urlFile, tokenFile, saved string
@@ -90,7 +90,7 @@ func addGateCommand(root *cobra.Command, h GateHandler, common func() (Invocatio
 			"document (--from-summary): exactly one. The exit code is 0 when every\n" +
 			"subject passes and 2 when one does not, and the document is printed either\n" +
 			"way.",
-		Args: cobra.NoArgs,
+		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			base, err := common()
 			if err != nil {
@@ -114,7 +114,7 @@ func addGateCommand(root *cobra.Command, h GateHandler, common func() (Invocatio
 			if h == nil {
 				return exitcode.New(exitcode.Internal, "internal")
 			}
-			return handlerError(h(cmd.Context(), inv))
+			return handlerError(h(ctx, inv))
 		},
 	}
 	f := gateCmd.Flags()

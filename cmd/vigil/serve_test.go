@@ -52,7 +52,8 @@ tokens:
 
 func loopbackListen(t *testing.T) string {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	var lc net.ListenConfig
+	ln, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,25 +76,26 @@ func listenFromConfig(t *testing.T, path string) string {
 	return ""
 }
 
-func waitListen(t *testing.T, addr string) {
+func expectListen(t *testing.T) <-chan struct{} {
 	t.Helper()
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		c, err := net.DialTimeout("tcp", addr, 50*time.Millisecond)
-		if err == nil {
-			if closeErr := c.Close(); closeErr != nil {
-				t.Fatal(closeErr)
-			}
-			return
-		}
-		time.Sleep(20 * time.Millisecond)
+	ready := make(chan struct{})
+	serveOnListen = func() { close(ready) }
+	t.Cleanup(func() { serveOnListen = nil })
+	return ready
+}
+
+func waitListen(t *testing.T, ready <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-ready:
+	case <-time.After(3 * time.Second):
+		t.Fatal("listener did not open")
 	}
-	t.Fatalf("listener %s did not open", addr)
 }
 
 func fetchSummary(t *testing.T, addr, token string) (string, int) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodGet, "http://"+addr+"/v0/summary", nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+"/v0/summary", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,10 +120,11 @@ func TestServeSummaryMatchesCLI(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	errc := make(chan int, 1)
+	ready := expectListen(t)
 	go func() {
 		errc <- run(ctx, []string{"serve", "--config", cfg, "--now", pinned}, io.Discard, io.Discard, liveHandlers())
 	}()
-	waitListen(t, addr)
+	waitListen(t, ready)
 	_, _, cliOut := summarise(t, summaryConfig, "--now", pinned)
 	httpOut, code := fetchSummary(t, addr, secret)
 	if code != http.StatusOK {
@@ -177,10 +180,11 @@ func TestServeSummaryMatchesCLIWithAugur(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	errc := make(chan int, 1)
+	ready := expectListen(t)
 	go func() {
 		errc <- run(ctx, []string{"serve", "--config", cfg, "--now", pinned}, io.Discard, io.Discard, liveHandlers())
 	}()
-	waitListen(t, addr)
+	waitListen(t, ready)
 	_, _, cliOut := summarise(t, summaryConfig+augurAuthority, "--now", pinned)
 	httpOut, code := fetchSummary(t, addr, secret)
 	if code != http.StatusOK {
@@ -237,10 +241,11 @@ func TestServeSummaryMatchesCLIWithScry(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	errc := make(chan int, 1)
+	ready := expectListen(t)
 	go func() {
 		errc <- run(ctx, []string{"serve", "--config", cfg, "--now", pinned}, io.Discard, io.Discard, liveHandlers())
 	}()
-	waitListen(t, addr)
+	waitListen(t, ready)
 	_, _, cliOut := summarise(t, summaryConfig+scrySource, "--now", pinned)
 	httpOut, code := fetchSummary(t, addr, secret)
 	if code != http.StatusOK {
@@ -308,13 +313,14 @@ hosts:
 	client := &http.Client{Transport: transport}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	ready := expectListen(t)
 	go func() {
 		if code := run(ctx, []string{"serve", "--config", cfg, "--overlay", overlay, "--now", pinned}, io.Discard, io.Discard, liveHandlers()); code != 0 {
 			t.Errorf("serve exit %d", code)
 		}
 	}()
-	waitListen(t, addr)
-	req, err := http.NewRequest(http.MethodGet, "http://"+addr+"/v0/sources", nil)
+	waitListen(t, ready)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+"/v0/sources", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -334,13 +340,13 @@ hosts:
 
 func TestServeShutdownExitZero(t *testing.T) {
 	cfg, _, _ := serveFixture(t)
-	addr := listenFromConfig(t, cfg)
 	ctx, cancel := context.WithCancel(context.Background())
 	codec := make(chan int, 1)
+	ready := expectListen(t)
 	go func() {
 		codec <- run(ctx, []string{"serve", "--config", cfg, "--now", pinned}, io.Discard, io.Discard, liveHandlers())
 	}()
-	waitListen(t, addr)
+	waitListen(t, ready)
 	cancel()
 	select {
 	case code := <-codec:
@@ -415,7 +421,8 @@ tokens:
 func TestServeBindFailure(t *testing.T) {
 	cfg, _, _ := serveFixture(t)
 	addr := listenFromConfig(t, cfg)
-	hold, err := net.Listen("tcp", addr)
+	var lc net.ListenConfig
+	hold, err := lc.Listen(t.Context(), "tcp", addr)
 	if err != nil {
 		t.Fatal(err)
 	}

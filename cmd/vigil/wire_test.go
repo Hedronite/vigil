@@ -43,7 +43,14 @@ func loadSchema(t *testing.T, file string) *jsonschema.Schema {
 		if err := json.Unmarshal(b, &doc); err != nil {
 			t.Fatal(err)
 		}
-		id := doc.(map[string]any)["$id"].(string)
+		obj, ok := doc.(map[string]any)
+		if !ok {
+			t.Fatalf("%s: schema is not an object", f)
+		}
+		id, ok := obj["$id"].(string)
+		if !ok || id == "" {
+			t.Fatalf("%s: schema has no $id", f)
+		}
 		if err := c.AddResource(id, doc); err != nil {
 			t.Fatal(err)
 		}
@@ -81,9 +88,13 @@ func promServer(t *testing.T) (*httptest.Server, *int) {
 		w.Header().Set("Content-Type", "application/json")
 		switch r.URL.Path {
 		case "/api/v1/targets":
-			_, _ = w.Write(targets)
+			if _, err := w.Write(targets); err != nil {
+				t.Errorf("write targets: %v", err)
+			}
 		case "/api/v1/query":
-			_, _ = w.Write(query)
+			if _, err := w.Write(query); err != nil {
+				t.Errorf("write query: %v", err)
+			}
 		default:
 			http.NotFound(w, r)
 		}

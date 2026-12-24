@@ -16,13 +16,16 @@ import (
 // peakServer is a backend that records how many calls it served at once.
 type peakServer struct {
 	*httptest.Server
-	cur, peak int32
-	mu        sync.Mutex
+	cur, peak   int32
+	mu          sync.Mutex
+	entered     chan struct{}
+	release     chan struct{}
+	releaseOnce sync.Once
 }
 
 func newPeakServer(t *testing.T) *peakServer {
 	t.Helper()
-	p := &peakServer{}
+	p := &peakServer{entered: make(chan struct{}, 64), release: make(chan struct{})}
 	p.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := atomic.AddInt32(&p.cur, 1)
 		p.mu.Lock()
@@ -30,12 +33,16 @@ func newPeakServer(t *testing.T) *peakServer {
 			p.peak = n
 		}
 		p.mu.Unlock()
-		time.Sleep(80 * time.Millisecond)
+		p.entered <- struct{}{}
+		<-p.release
 		atomic.AddInt32(&p.cur, -1)
 	}))
 	t.Cleanup(p.Close)
+	t.Cleanup(p.closeRelease)
 	return p
 }
+
+func (p *peakServer) closeRelease() { p.releaseOnce.Do(func() { close(p.release) }) }
 
 func (p *peakServer) peakSeen() int32 {
 	p.mu.Lock()
@@ -51,7 +58,7 @@ func dialTo(srv *httptest.Server) dialFunc {
 	}
 }
 
-func hammer(t *testing.T, calls int, get func() (*Client, error)) {
+func hammer(t *testing.T, calls int, get func() (*HTTPClient, error)) {
 	t.Helper()
 	var wg sync.WaitGroup
 	for range calls {
@@ -87,7 +94,14 @@ func TestForBackendSharesOneSemaphorePerID(t *testing.T) {
 		t.Fatal("two calls with one id returned different clients")
 	}
 	// Nine concurrent calls, each resolving the client afresh.
-	hammer(t, 9, func() (*Client, error) { return forBackend("prom", cfg, dialTo(srv.Server)) })
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		hammer(t, 9, func() (*HTTPClient, error) { return forBackend("prom", cfg, dialTo(srv.Server)) })
+	}()
+	waitEntered(t, srv.entered, 2)
+	srv.closeRelease()
+	<-done
 	// The literal 2 is the product rule; the constant could be changed along
 	// with the code.
 	if got := srv.peakSeen(); got != 2 || MaxInFlight != 2 {
@@ -117,9 +131,13 @@ func TestForBackendDoesNotShareAcrossIDs(t *testing.T) {
 		srv *peakServer
 	}{{"prom", a}, {"grafana", b}} {
 		wg.Go(func() {
-			hammer(t, 6, func() (*Client, error) { return forBackend(tc.id, cfg, nil) })
+			hammer(t, 6, func() (*HTTPClient, error) { return forBackend(tc.id, cfg, nil) })
 		})
 	}
+	waitEntered(t, a.entered, 2)
+	waitEntered(t, b.entered, 2)
+	a.closeRelease()
+	b.closeRelease()
 	wg.Wait()
 	// Each backend is held to two; neither one throttles the other.
 	if a.peakSeen() != 2 || b.peakSeen() != 2 {
@@ -150,7 +168,7 @@ func TestForBackendIsSafeForConcurrentUse(t *testing.T) {
 	resetRegistry()
 	t.Cleanup(resetRegistry)
 	const n = 64
-	got := make([]*Client, n)
+	got := make([]*HTTPClient, n)
 	var wg sync.WaitGroup
 	start := make(chan struct{})
 	for i := range n {

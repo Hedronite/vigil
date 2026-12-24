@@ -32,7 +32,9 @@ func spy(calls *[]string, inv *Invocation) Handlers {
 			if inv != nil {
 				*inv = i
 			}
-			_, _ = i.Stdout.Write([]byte("document-" + name + "\n"))
+			if _, err := i.Stdout.Write([]byte("document-" + name + "\n")); err != nil {
+				return err
+			}
 			return nil
 		}
 	}
@@ -52,7 +54,14 @@ var errorSchema = func() *jsonschema.Schema {
 	if err := json.Unmarshal(b, &doc); err != nil {
 		panic(err)
 	}
-	id := doc.(map[string]any)["$id"].(string)
+	obj, ok := doc.(map[string]any)
+	if !ok {
+		panic("error schema is not an object")
+	}
+	id, ok := obj["$id"].(string)
+	if !ok || id == "" {
+		panic("error schema has no $id")
+	}
 	c := jsonschema.NewCompiler()
 	if err := c.AddResource(id, doc); err != nil {
 		panic(err)
@@ -80,7 +89,19 @@ func oneErrorLine(t *testing.T, label, stderr string) string {
 	if err := errorSchema.Validate(v); err != nil {
 		t.Fatalf("%s: stderr is not vigil.error/v0: %v (%q)", label, err, stderr)
 	}
-	return v.(map[string]any)["error"].(map[string]any)["code"].(string)
+	obj, ok := v.(map[string]any)
+	if !ok {
+		t.Fatalf("%s: stderr document is not an object: %q", label, stderr)
+	}
+	errObj, ok := obj["error"].(map[string]any)
+	if !ok {
+		t.Fatalf("%s: stderr document has no error object: %q", label, stderr)
+	}
+	code, ok := errObj["code"].(string)
+	if !ok {
+		t.Fatalf("%s: stderr error has no code: %q", label, stderr)
+	}
+	return code
 }
 
 func TestVersion(t *testing.T) {
@@ -275,7 +296,9 @@ func TestHandlerErrorsMapToExitAndCode(t *testing.T) {
 		{exitcode.New(exitcode.Startup, "wildcard_listen"), exitcode.Startup, "wildcard_listen"},
 	} {
 		h := Handlers{Sources: func(_ context.Context, i Invocation) error {
-			_, _ = i.Stdout.Write([]byte("partial document\n"))
+			if _, err := i.Stdout.Write([]byte("partial document\n")); err != nil {
+				t.Fatal(err)
+			}
 			return tc.err
 		}}
 		code, out, errs := call(t, h, "sources")
@@ -354,7 +377,7 @@ func TestPanicExitsInternalWithOneJSONLine(t *testing.T) {
 
 func TestCommandSetIsExactlyThePublished(t *testing.T) {
 	var out bytes.Buffer
-	root := newRoot(&out, defaultHandlers())
+	root := newRoot(t.Context(), &out, defaultHandlers())
 	var got []string
 	for _, c := range root.Commands() {
 		if len(c.Commands()) == 0 {

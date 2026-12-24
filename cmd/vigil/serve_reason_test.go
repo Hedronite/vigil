@@ -28,10 +28,11 @@ func TestAShutdownPastItsDeadlineIsServeFailed(t *testing.T) {
 	defer cancel()
 	var errs bytes.Buffer
 	exited := make(chan int, 1)
+	ready := expectListen(t)
 	go func() {
 		exited <- run(ctx, []string{"serve", "--config", cfg, "--now", pinned}, io.Discard, &errs, liveHandlers())
 	}()
-	waitListen(t, addr)
+	waitListen(t, ready)
 	held := holdARequest(t, addr, signalSecret)
 	defer func() {
 		if err := held.Close(); err != nil {

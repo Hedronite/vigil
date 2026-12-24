@@ -51,7 +51,7 @@ func summaryCommand(runSummary func(*cobra.Command, []string) error) *cobra.Comm
 			"never colour it. This command reads files only, so a pushed authority or\n" +
 			"Cubit host is unavailable here. The exit code is the verdict: 0 GREEN,\n" +
 			"1 YELLOW, 2 RED, and 4 when no authority could be read.",
-		Args: cobra.NoArgs,
+		Args: noArgs,
 		RunE: runSummary,
 	}
 }

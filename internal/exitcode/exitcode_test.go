@@ -60,7 +60,10 @@ func TestSemanticsDocMatchesTable(t *testing.T) {
 	row := regexp.MustCompile(`(?m)^\| ([0-9]) \| (.+) \|$`)
 	found := map[int]string{}
 	for _, m := range row.FindAllStringSubmatch(string(raw), -1) {
-		code, _ := strconv.Atoi(m[1])
+		code, err := strconv.Atoi(m[1])
+		if err != nil {
+			t.Fatalf("exit row %q: %v", m[1], err)
+		}
 		found[code] = m[2]
 	}
 	for _, e := range Table {

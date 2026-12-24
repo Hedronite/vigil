@@ -131,7 +131,7 @@ func longer(monotonic, wall time.Duration) time.Duration { return max(monotonic,
 
 // Feed reads one Vigil. It is safe for concurrent use.
 type Feed struct {
-	client   *httpx.Client
+	client   *httpx.HTTPClient
 	token    string
 	interval time.Duration
 	now      func() time.Time

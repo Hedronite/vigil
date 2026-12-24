@@ -47,6 +47,37 @@ func build(t *testing.T, specs []string) []byte {
 	return body
 }
 
+// TestRelativeOutNamesTheArchive: the release script names -out relative to the
+// repository root, and the write lands exactly there.
+func TestRelativeOutNamesTheArchive(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "dist"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(dir)
+	var errs bytes.Buffer
+	args := append([]string{"-out", "dist/archive.tar.gz", "-dir", "tool_1", "-mtime", "1700000000"}, inputs(t)...)
+	if code := status(args, &errs); code != 0 || errs.Len() != 0 {
+		t.Fatalf("exit %d: %s", code, errs.String())
+	}
+	if _, err := os.Stat(filepath.Join(dir, "dist", "archive.tar.gz")); err != nil {
+		t.Fatalf("archive was not written under the relative target: %v", err)
+	}
+}
+
+// TestInvalidOutNameIsRefused: a path with no base name is refused before
+// opening a root, so it never writes into the current directory.
+func TestInvalidOutNameIsRefused(t *testing.T) {
+	specs := inputs(t)
+	for _, out := range []string{".", ".."} {
+		var errs bytes.Buffer
+		args := append([]string{"-out", out, "-dir", "tool_1", "-mtime", "1700000000"}, specs...)
+		if code := status(args, &errs); code != 1 || !strings.Contains(errs.String(), "invalid output name") {
+			t.Errorf("-out %q: exit %d, stderr %q", out, code, errs.String())
+		}
+	}
+}
+
 // TestTheArchiveIsDeterministic: the same inputs give the same bytes, whatever
 // order they are named in and whenever the sources were written.
 func TestTheArchiveIsDeterministic(t *testing.T) {
@@ -123,6 +154,9 @@ func TestRefusals(t *testing.T) {
 	for name, args := range map[string][]string{
 		"no arguments":       nil,
 		"no out":             {"-dir", "d", "-mtime", "0", ok},
+		"out is dot":         {"-out", ".", "-dir", "d", "-mtime", "0", ok},
+		"out is dotdot":      {"-out", "..", "-dir", "d", "-mtime", "0", ok},
+		"out is directory":   {"-out", dir, "-dir", "d", "-mtime", "0", ok},
 		"no dir":             {"-out", out, "-mtime", "0", ok},
 		"no mtime":           {"-out", out, "-dir", "d", ok},
 		"negative mtime":     {"-out", out, "-dir", "d", "-mtime", "-1", ok},

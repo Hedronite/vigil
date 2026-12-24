@@ -22,6 +22,7 @@ import (
 	"io"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -64,7 +65,18 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(asked.out, body, 0o644); err != nil {
+	cleaned := filepath.Clean(asked.out)
+	base := filepath.Base(cleaned)
+	if base == "" || base == "." || base == ".." {
+		return errors.New("write the archive: invalid output name")
+	}
+	root, err := os.OpenRoot(filepath.Dir(cleaned))
+	if err != nil {
+		return fmt.Errorf("write the archive: %w", err)
+	}
+	writeErr := root.WriteFile(base, body, 0o644)
+	closeErr := root.Close()
+	if err := errors.Join(writeErr, closeErr); err != nil {
 		return fmt.Errorf("write the archive: %w", err)
 	}
 	return nil

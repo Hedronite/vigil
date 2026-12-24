@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -24,7 +25,7 @@ const logical = "backend.example.test:9090"
 
 // newTestClient returns a Client whose logical backend address dials srv. Any
 // other address (a proxy, say) dials for real.
-func newTestClient(t *testing.T, srv *httptest.Server, cfg Config) *Client {
+func newTestClient(t *testing.T, srv *httptest.Server, cfg Config) *HTTPClient {
 	t.Helper()
 	cfg.Base = "http://" + logical
 	target := srv.Listener.Addr().String()
@@ -51,13 +52,28 @@ func mustCode(t *testing.T, err error, want string) {
 	}
 }
 
+// waitEntered waits for n handlers to report they are in flight, failing
+// instead of blocking forever when a refused request never reaches them.
+func waitEntered(t *testing.T, ch <-chan struct{}, n int) {
+	t.Helper()
+	for range n {
+		select {
+		case <-ch:
+		case <-time.After(3 * time.Second):
+			t.Fatal("request did not reach the handler")
+		}
+	}
+}
+
 func TestGetHappyPath(t *testing.T) {
 	var gotMethod, gotURI, gotAccept string
 	var gotLen int64
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotMethod, gotURI, gotAccept, gotLen = r.Method, r.URL.RequestURI(), r.Header.Get("Accept"), r.ContentLength
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"ok":true}`))
+		if _, err := w.Write([]byte(`{"ok":true}`)); err != nil {
+			return
+		}
 	}))
 	defer srv.Close()
 	c := newTestClient(t, srv, Config{})
@@ -105,7 +121,9 @@ func TestBasePathPrefix(t *testing.T) {
 func TestNon2xxComesBackAsResponse(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(400)
-		_, _ = w.Write([]byte(`{"status":"error","errorType":"bad_data"}`))
+		if _, err := w.Write([]byte(`{"status":"error","errorType":"bad_data"}`)); err != nil {
+			return
+		}
 	}))
 	defer srv.Close()
 	c := newTestClient(t, srv, Config{})
@@ -146,6 +164,33 @@ func TestRedirectsRefused(t *testing.T) {
 	}
 }
 
+func TestRedirectBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		status  int
+		wantErr string
+	}{
+		{299, ""},
+		{300, reasons.RedirectRefused},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(tc.status)
+		}))
+		c := newTestClient(t, srv, Config{})
+		resp, err := c.Get(t.Context(), Request{Path: "/api/health"})
+		srv.Close()
+		if tc.wantErr == "" {
+			if err != nil || resp == nil || resp.Status != tc.status {
+				t.Errorf("status %d: resp=%+v err=%v", tc.status, resp, err)
+			}
+			continue
+		}
+		if resp != nil {
+			t.Errorf("status %d: got a response, want none", tc.status)
+		}
+		mustCode(t, err, tc.wantErr)
+	}
+}
+
 func TestProxyEnvironmentIgnored(t *testing.T) {
 	var viaProxy, direct int32
 	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -180,7 +225,9 @@ func TestProxyEnvironmentIgnored(t *testing.T) {
 func TestBodyCap(t *testing.T) {
 	body := func(n int) http.HandlerFunc {
 		return func(w http.ResponseWriter, r *http.Request) {
-			_, _ = w.Write(bytes.Repeat([]byte("a"), n))
+			if _, err := w.Write(bytes.Repeat([]byte("a"), n)); err != nil {
+				return
+			}
 		}
 	}
 	srv := httptest.NewServer(body(101))
@@ -204,9 +251,15 @@ func TestBodyCap(t *testing.T) {
 
 func TestBodyCapWithoutContentLength(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fl := w.(http.Flusher)
+		fl, ok := w.(http.Flusher)
+		if !ok {
+			t.Error("response writer is not a flusher")
+			return
+		}
 		for range 20 {
-			_, _ = w.Write(bytes.Repeat([]byte("a"), 10))
+			if _, err := w.Write(bytes.Repeat([]byte("a"), 10)); err != nil {
+				return
+			}
 			fl.Flush()
 		}
 	}))
@@ -223,8 +276,15 @@ func TestBodyCapRejectsDeclaredLengthEarly(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Length", "1073741824")
 		w.WriteHeader(200)
-		_, _ = w.Write([]byte("just a few bytes"))
-		w.(http.Flusher).Flush()
+		if _, err := w.Write([]byte("just a few bytes")); err != nil {
+			return
+		}
+		fl, ok := w.(http.Flusher)
+		if !ok {
+			t.Error("response writer is not a flusher")
+			return
+		}
+		fl.Flush()
 		select {
 		case <-release:
 		case <-r.Context().Done():
@@ -250,7 +310,12 @@ func TestBodyCapStopsReading(t *testing.T) {
 			if _, err := w.Write(chunk); err != nil {
 				return
 			}
-			w.(http.Flusher).Flush()
+			fl, ok := w.(http.Flusher)
+			if !ok {
+				t.Error("response writer is not a flusher")
+				return
+			}
+			fl.Flush()
 		}
 	}))
 	defer srv.Close()
@@ -266,14 +331,20 @@ func TestBodyCapStopsReading(t *testing.T) {
 func TestBodyCapAppliesAfterDecompression(t *testing.T) {
 	var gz bytes.Buffer
 	zw := gzip.NewWriter(&gz)
-	_, _ = zw.Write(bytes.Repeat([]byte("0"), 1<<20))
-	_ = zw.Close()
+	if _, err := zw.Write(bytes.Repeat([]byte("0"), 1<<20)); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
 	if gz.Len() > 4096 {
 		t.Fatalf("test input is not small enough: %d bytes", gz.Len())
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Encoding", "gzip")
-		_, _ = w.Write(gz.Bytes())
+		if _, err := w.Write(gz.Bytes()); err != nil {
+			return
+		}
 	}))
 	defer srv.Close()
 	c := newTestClient(t, srv, Config{MaxBody: 16 << 10})
@@ -322,8 +393,15 @@ func TestDeadlineOnSlowBody(t *testing.T) {
 	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(200)
-		_, _ = w.Write([]byte("partial"))
-		w.(http.Flusher).Flush()
+		if _, err := w.Write([]byte("partial")); err != nil {
+			return
+		}
+		fl, ok := w.(http.Flusher)
+		if !ok {
+			t.Error("response writer is not a flusher")
+			return
+		}
+		fl.Flush()
 		select {
 		case <-release:
 		case <-r.Context().Done():
@@ -358,6 +436,8 @@ func TestClientDefaultDeadline(t *testing.T) {
 func TestTwoInFlight(t *testing.T) {
 	var cur, peak int32
 	var mu sync.Mutex
+	entered := make(chan struct{}, 8)
+	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := atomic.AddInt32(&cur, 1)
 		mu.Lock()
@@ -365,10 +445,14 @@ func TestTwoInFlight(t *testing.T) {
 			peak = n
 		}
 		mu.Unlock()
-		time.Sleep(80 * time.Millisecond)
+		entered <- struct{}{}
+		<-release
 		atomic.AddInt32(&cur, -1)
 	}))
 	defer srv.Close()
+	var releaseOnce sync.Once
+	releaseAll := func() { releaseOnce.Do(func() { close(release) }) }
+	defer releaseAll()
 	c := newTestClient(t, srv, Config{Timeout: 5 * time.Second})
 	var wg sync.WaitGroup
 	for range 8 {
@@ -378,43 +462,50 @@ func TestTwoInFlight(t *testing.T) {
 			}
 		})
 	}
+	waitEntered(t, entered, 2)
+	releaseAll()
 	wg.Wait()
 	mu.Lock()
-	defer mu.Unlock()
+	got := peak
+	mu.Unlock()
 	// The literal 2 is the product rule; comparing against the constant
 	// would let a changed constant pass.
-	if peak != 2 || MaxInFlight != 2 {
-		t.Errorf("peak in flight = %d (MaxInFlight %d), want exactly 2", peak, MaxInFlight)
+	if got != 2 || MaxInFlight != 2 {
+		t.Errorf("peak in flight = %d (MaxInFlight %d), want exactly 2", got, MaxInFlight)
 	}
 }
 
 func TestDeadlineCoversWaitingForSlot(t *testing.T) {
 	release := make(chan struct{})
-	var started sync.WaitGroup
-	started.Add(2)
+	started := make(chan struct{}, 2)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		started.Done()
+		started <- struct{}{}
 		select {
 		case <-release:
 		case <-r.Context().Done():
 		}
 	}))
 	defer srv.Close()
+	var releaseOnce sync.Once
+	releaseAll := func() { releaseOnce.Do(func() { close(release) }) }
+	defer releaseAll()
 	c := newTestClient(t, srv, Config{Timeout: 5 * time.Second})
 	var wg sync.WaitGroup
 	for range 2 {
 		wg.Go(func() {
-			_, _ = c.Get(context.Background(), Request{Path: "/x"})
+			if _, err := c.Get(context.Background(), Request{Path: "/x"}); err != nil {
+				t.Errorf("Get: %v", err)
+			}
 		})
 	}
-	started.Wait()
+	waitEntered(t, started, 2)
 	start := time.Now()
 	_, err := c.Get(context.Background(), Request{Path: "/x", Timeout: 100 * time.Millisecond})
 	mustCode(t, err, reasons.Timeout)
 	if d := time.Since(start); d > 2*time.Second {
 		t.Errorf("waiting for a slot ignored the deadline: %v", d)
 	}
-	close(release)
+	releaseAll()
 	wg.Wait()
 }
 
@@ -447,10 +538,14 @@ func TestErrorsNeverCarryAddresses(t *testing.T) {
 	}
 	_, err = c.Get(context.Background(), Request{Path: "/api/v1/targets"})
 	mustCode(t, err, reasons.Unreachable)
-	host, port, _ := net.SplitHostPort(addr)
+	host, port, splitErr := net.SplitHostPort(addr)
+	if splitErr != nil {
+		t.Fatal(splitErr)
+	}
+	msg := fmt.Sprint(err)
 	for _, leak := range []string{host, port, "example.test", "9090", "http", "/api"} {
-		if strings.Contains(err.Error(), leak) {
-			t.Errorf("error %q leaks %q", err.Error(), leak)
+		if strings.Contains(msg, leak) {
+			t.Errorf("error %q leaks %q", msg, leak)
 		}
 	}
 }

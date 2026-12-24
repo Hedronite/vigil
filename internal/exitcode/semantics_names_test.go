@@ -87,7 +87,11 @@ func missingNames(doc, root string, tests map[string]bool) []string {
 		if ext := filepath.Ext(filepath.Base(p)); ext != "" && !fileExts[ext] {
 			continue // a symbol, such as internal/exitcode.Table
 		}
-		matches, _ := filepath.Glob(filepath.Join(root, filepath.FromSlash(p)))
+		matches, err := filepath.Glob(filepath.Join(root, filepath.FromSlash(p)))
+		if err != nil {
+			missing = append(missing, "bad glob for "+tok)
+			continue
+		}
 		if len(matches) == 0 {
 			missing = append(missing, "no such path "+tok)
 		}

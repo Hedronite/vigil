@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/Hedronite/vigil/internal/exitcode"
 )
@@ -86,7 +87,7 @@ var (
 // and nothing on stdout. A verdict code comes only with its document.
 func run(ctx context.Context, args []string, stdout, stderr io.Writer, h Handlers) int {
 	var out bytes.Buffer
-	root := newRoot(&out, h)
+	root := newRoot(ctx, &out, h)
 	root.SetArgs(args)
 	root.SetOut(stdout) // help text only: --help is a success
 	root.SetErr(io.Discard)
@@ -102,16 +103,14 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer, h Handler
 	if !ok {
 		ee = classifyUsage(err)
 	}
-	writeError(stderr, ee)
-	return ee.Exit
+	return writeError(stderr, ee).Exit
 }
 
 // flush writes the held output and returns code. A document that did not reach
 // stdout is not a verdict.
 func flush(stdout, stderr io.Writer, out []byte, code int) int {
 	if _, err := stdout.Write(out); err != nil {
-		writeError(stderr, exitcode.New(exitcode.Internal, "internal"))
-		return exitcode.Internal
+		return writeError(stderr, exitcode.New(exitcode.Internal, "internal")).Exit
 	}
 	return code
 }
@@ -130,7 +129,7 @@ func handlerError(err error) error {
 }
 
 // newRoot builds the tree. out collects handler output.
-func newRoot(out *bytes.Buffer, h Handlers) *cobra.Command {
+func newRoot(ctx context.Context, out *bytes.Buffer, h Handlers) *cobra.Command {
 	var (
 		config, overlay, now string
 		asJSON               bool
@@ -161,11 +160,13 @@ func newRoot(out *bytes.Buffer, h Handlers) *cobra.Command {
 		Short: "Vigil: one query surface over the mesh's named backends",
 		Long: "Vigil reads named backends (Prometheus, Grafana) and authority documents\n" +
 			"through names in its config. No command takes a URL, a selector or PromQL.",
-		Args: cobra.NoArgs,
+		Args: noArgs,
 		RunE: func(*cobra.Command, []string) error { return usage("a command is required") },
 		// Completion is not part of the surface.
 		CompletionOptions: cobra.CompletionOptions{DisableDefaultCmd: true},
 	}
+	root.SetContext(ctx)
+	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return flagUsage(err) })
 	f := root.PersistentFlags()
 	f.StringVar(&config, "config", "", "path to the vigil.config/v0 file")
 	f.StringVar(&overlay, "overlay", "", "path to the vigil.overlay/v0 file (backend addresses)")
@@ -185,14 +186,14 @@ func newRoot(out *bytes.Buffer, h Handlers) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			return handlerError(handler(cmd.Context(), i))
+			return handlerError(handler(ctx, i))
 		}
 	}
 
 	version := &cobra.Command{
 		Use:   "version",
 		Short: "Print the version, the commit and the Go runtime",
-		Args:  cobra.NoArgs,
+		Args:  noArgs,
 		RunE: func(*cobra.Command, []string) error {
 			_, _ = fmt.Fprintln(out, versionLine())
 			return nil
@@ -203,7 +204,7 @@ func newRoot(out *bytes.Buffer, h Handlers) *cobra.Command {
 	targets := &cobra.Command{
 		Use:   "targets",
 		Short: "List scrape targets: host slug, health, last scrape",
-		Args:  cobra.NoArgs,
+		Args:  noArgs,
 		RunE:  run(h.PromTargets, nil, nil),
 	}
 	var host string
@@ -235,7 +236,7 @@ func newRoot(out *bytes.Buffer, h Handlers) *cobra.Command {
 	health := &cobra.Command{
 		Use:   "health",
 		Short: "Call the Grafana health endpoint (a source, never a verdict)",
-		Args:  cobra.NoArgs,
+		Args:  noArgs,
 		RunE:  run(h.GrafanaHealth, nil, nil),
 	}
 	grafana.AddCommand(health)
@@ -243,21 +244,21 @@ func newRoot(out *bytes.Buffer, h Handlers) *cobra.Command {
 	sources := &cobra.Command{
 		Use:   "sources",
 		Short: "List the configured backends and their reachability",
-		Args:  cobra.NoArgs,
+		Args:  noArgs,
 		RunE:  run(h.Sources, nil, nil),
 	}
 
 	validate := &cobra.Command{
 		Use:   "validate",
 		Short: "Validate config and optional overlay without probing",
-		Args:  cobra.NoArgs,
+		Args:  noArgs,
 		RunE:  run(h.Validate, nil, nil),
 	}
 
 	summarize := run(h.SimplexSummary, nil, nil)
 	root.AddCommand(version, prom, grafana, sources, validate, summaryCommand(summarize), simplexCommand(summarize))
-	addGateCommand(root, h.Gate, func() (Invocation, error) { return inv("", "") })
-	addServeCommand(root, inv, &allowNonLoopback)
+	addGateCommand(ctx, root, h.Gate, func() (Invocation, error) { return inv("", "") })
+	addServeCommand(ctx, root, inv, &allowNonLoopback)
 	return root
 }
 
@@ -266,7 +267,7 @@ func group(use, short string) *cobra.Command {
 	return &cobra.Command{
 		Use:   use,
 		Short: short,
-		Args:  cobra.NoArgs,
+		Args:  noArgs,
 		RunE:  func(*cobra.Command, []string) error { return usage("a subcommand is required") },
 	}
 }
@@ -274,28 +275,43 @@ func group(use, short string) *cobra.Command {
 // usage is a usage error with fixed message text.
 func usage(msg string) *exitcode.Error { return exitcode.Newf(exitcode.Usage, "usage", msg) }
 
+// noArgs refuses unexpected positional arguments with fixed usage text that
+// never repeats the argument.
+func noArgs(_ *cobra.Command, args []string) error {
+	if len(args) > 0 {
+		return usage("unknown command; see vigil --help")
+	}
+	return nil
+}
+
 // plainPath reports whether s looks like a file path and not a URL: no scheme
 // separator and no characters a URL needs.
 func plainPath(s string) bool {
 	return !strings.Contains(s, "://") && !strings.ContainsAny(s, "?#\x00\r\n")
 }
 
-// classifyUsage turns a cobra parse error into a usage error. The message is
-// chosen from fixed text, never copied from the error: cobra echoes the
+// flagUsage turns a pflag parse error into a usage error. The message is
+// chosen from the error's type, never copied from the error: pflag echoes the
 // argument, and an argument can be a URL.
+func flagUsage(err error) error {
+	if errors.Is(err, pflag.ErrHelp) {
+		return err
+	}
+	return classifyUsage(err)
+}
+
+// classifyUsage turns a typed Cobra or pflag parse error into a usage error.
 func classifyUsage(err error) *exitcode.Error {
-	s := err.Error()
+	var notExist *pflag.NotExistError
+	var valueRequired *pflag.ValueRequiredError
+	var invalidValue *pflag.InvalidValueError
 	switch {
-	case strings.HasPrefix(s, "unknown command"):
-		return usage("unknown command; see vigil --help")
-	case strings.Contains(s, "unknown flag"), strings.Contains(s, "unknown shorthand flag"):
+	case errors.As(err, &notExist):
 		return usage("unknown flag; see vigil --help")
-	case strings.Contains(s, "flag needs an argument"):
+	case errors.As(err, &valueRequired):
 		return usage("a flag is missing its value")
-	case strings.Contains(s, "invalid argument"):
+	case errors.As(err, &invalidValue):
 		return usage("a flag value is invalid")
-	case strings.HasPrefix(s, "accepts"), strings.HasPrefix(s, "requires"):
-		return usage("unexpected arguments; no command takes a URL, selector or PromQL")
 	}
 	return usage("usage error; see vigil --help")
 }
@@ -313,11 +329,14 @@ type errorBody struct {
 
 // writeError prints exactly one vigil.error/v0 line. A non-Vigil error never
 // reaches here with its own text: callers pass an exitcode.Error.
-func writeError(w io.Writer, e *exitcode.Error) {
+func writeError(w io.Writer, e *exitcode.Error) *exitcode.Error {
 	doc := errorDoc{APIVersion: "vigil.error/v0", Error: errorBody{Code: e.Code, Message: e.Message}}
 	b, err := json.Marshal(doc)
 	if err != nil {
 		b = []byte(`{"apiVersion":"vigil.error/v0","error":{"code":"internal"}}`)
 	}
-	_, _ = w.Write(append(b, '\n'))
+	if _, err := w.Write(append(b, '\n')); err != nil {
+		return exitcode.New(exitcode.Internal, "internal")
+	}
+	return e
 }

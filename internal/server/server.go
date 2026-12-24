@@ -61,6 +61,12 @@ type Options struct {
 	// ShutdownTimeout is how long a shutdown may take; zero uses the default
 	// five seconds. Tests shorten it.
 	ShutdownTimeout time.Duration
+	// OnListen, when set, runs once the listener is open and before Serve
+	// starts. Tests use it to wait for readiness without polling.
+	OnListen func()
+	// OnPrune, when set, runs after each background signal prune. Tests use it
+	// to wait for a prune tick without polling.
+	OnPrune func()
 	// SkewBudget is how far a pushed generated_at may lead the server clock.
 	// The testimony route refuses anything later; it is the same budget
 	// freshness uses.
@@ -121,11 +127,12 @@ func (o Options) checkVantageTokens() error {
 	return nil
 }
 
-func openListener(opts Options) (net.Listener, error) {
+func openListener(ctx context.Context, opts Options) (net.Listener, error) {
 	if opts.Listener != nil {
 		return opts.Listener, nil
 	}
-	ln, err := net.Listen("tcp", opts.Listen)
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", opts.Listen)
 	if err != nil {
 		return nil, fmt.Errorf("bind %s: %w", opts.Listen, err)
 	}
@@ -137,9 +144,12 @@ func Run(ctx context.Context, opts Options) error {
 	if err := validateRunOptions(opts); err != nil {
 		return err
 	}
-	ln, err := openListener(opts)
+	ln, err := openListener(ctx, opts)
 	if err != nil {
 		return err
+	}
+	if opts.OnListen != nil {
+		opts.OnListen()
 	}
 	srv := &http.Server{
 		Handler:           routes(opts),
@@ -154,7 +164,7 @@ func Run(ctx context.Context, opts Options) error {
 		if every == 0 {
 			every = signalPruneInterval
 		}
-		go pruneSignalsEvery(ctx, opts.Signals, opts.now, every)
+		go pruneSignalsEvery(ctx, opts.Signals, opts.now, every, opts.OnPrune)
 	}
 	errCh := make(chan error, 1)
 	go func() {
@@ -162,7 +172,7 @@ func Run(ctx context.Context, opts Options) error {
 	}()
 	select {
 	case <-ctx.Done():
-		stop, cancel := context.WithTimeout(context.Background(), opts.shutdownTimeout())
+		stop, cancel := context.WithTimeout(context.WithoutCancel(ctx), opts.shutdownTimeout())
 		defer cancel()
 		return srv.Shutdown(stop)
 	case err := <-errCh:
