@@ -186,20 +186,30 @@ func capTimeout(v, def time.Duration) time.Duration {
 // parseBase accepts an http or https URL with a host and nothing else but an
 // optional clean path prefix.
 func parseBase(raw string) (*url.URL, error) {
-	bad := &Error{Code: "invalid_base"}
 	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
-		return nil, bad
+	if err != nil {
+		return nil, invalidBase()
 	}
-	if u.User != nil || u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || u.Opaque != "" {
-		return nil, bad
-	}
-	if hasDotSegment(u.Path) || strings.ContainsAny(raw, " \t\r\n\\") {
-		return nil, bad
+	if !validBaseURL(u, raw) {
+		return nil, invalidBase()
 	}
 	u.Path = strings.TrimRight(u.Path, "/")
 	u.RawPath = ""
 	return u, nil
+}
+
+func invalidBase() error { return &Error{Code: "invalid_base"} }
+
+func validBaseURL(u *url.URL, raw string) bool {
+	return validBaseScheme(u.Scheme) && validBaseAuthority(u) &&
+		!hasDotSegment(u.Path) && !strings.ContainsAny(raw, " \t\r\n\\")
+}
+
+func validBaseScheme(scheme string) bool { return scheme == "http" || scheme == "https" }
+
+func validBaseAuthority(u *url.URL) bool {
+	return u.Hostname() != "" && u.User == nil && u.RawQuery == "" &&
+		!u.ForceQuery && u.Fragment == "" && u.Opaque == ""
 }
 
 func hasDotSegment(p string) bool {
@@ -217,17 +227,21 @@ func validPath(p string) bool {
 	if len(p) < 2 || p[0] != '/' || strings.Contains(p, "//") || hasDotSegment(p) {
 		return false
 	}
-	for i := 0; i < len(p); i++ {
-		c := p[i]
-		switch {
-		case c >= 'a' && c <= 'z', c >= 'A' && c <= 'Z', c >= '0' && c <= '9':
-		case c == '/' || c == '-' || c == '_' || c == '.':
-		default:
+	return validPathChars(p)
+}
+
+const validPathAlphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/-_."
+
+func validPathChars(p string) bool {
+	for i := range len(p) {
+		if !validPathByte(p[i]) {
 			return false
 		}
 	}
 	return true
 }
+
+func validPathByte(c byte) bool { return strings.IndexByte(validPathAlphabet, c) >= 0 }
 
 // Get performs one bounded GET. A redirect, a transport failure, a deadline
 // or an oversize body comes back as an *Error; any other status comes back in

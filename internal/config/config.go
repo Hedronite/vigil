@@ -258,6 +258,30 @@ func Load(path string) (*Config, error) {
 }
 
 func (c *Config) validate() error {
+	if err := c.validateHeader(); err != nil {
+		return err
+	}
+	backendIDs, err := c.validateBackends()
+	if err != nil {
+		return err
+	}
+	if err := c.validateAuthorities(); err != nil {
+		return err
+	}
+	if err := c.validateSources(); err != nil {
+		return err
+	}
+	if err := c.checkFreshness(); err != nil {
+		return err
+	}
+	if err := c.validateQueries(backendIDs); err != nil {
+		return err
+	}
+	return c.validateTokens()
+}
+
+// validateHeader checks the version, declaration, listen default and bind.
+func (c *Config) validateHeader() error {
 	if c.APIVersion != ConfigMajor {
 		return usageErr(c.file, "apiVersion", "want %q, got %q", ConfigMajor, c.APIVersion)
 	}
@@ -267,80 +291,95 @@ func (c *Config) validate() error {
 	if c.Listen == "" {
 		c.Listen = DefaultListen
 	}
-	if err := checkListen(c.file, c.Listen); err != nil {
-		return err
-	}
+	return checkListen(c.file, c.Listen)
+}
 
+// validateBackends checks each backend and returns the declared ids.
+func (c *Config) validateBackends() (map[string]bool, error) {
 	backendIDs := map[string]bool{}
 	for i, b := range c.Backends {
 		field := fmt.Sprintf("backends[%d]", i)
 		if !slugPattern.MatchString(b.ID) {
-			return usageErr(c.file, field+".id", "%q is not a slug", b.ID)
+			return nil, usageErr(c.file, field+".id", "%q is not a slug", b.ID)
 		}
 		if backendIDs[b.ID] {
-			return usageErr(c.file, field+".id", "duplicate id %q", b.ID)
+			return nil, usageErr(c.file, field+".id", "duplicate id %q", b.ID)
 		}
 		backendIDs[b.ID] = true
-		switch b.Kind {
-		case "prom", "grafana":
-		default:
-			return usageErr(c.file, field+".kind", "want prom or grafana, got %q", b.Kind)
+		if !knownBackendKind(b.Kind) {
+			return nil, usageErr(c.file, field+".kind", "want prom or grafana, got %q", b.Kind)
 		}
-		if b.Vantage != "" && !slugPattern.MatchString(b.Vantage) {
-			return usageErr(c.file, field+".vantage", "%q is not a slug", b.Vantage)
+		if !validOptionalSlug(b.Vantage) {
+			return nil, usageErr(c.file, field+".vantage", "%q is not a slug", b.Vantage)
 		}
 	}
+	return backendIDs, nil
+}
 
-	if err := c.validateAuthorities(); err != nil {
-		return err
-	}
+func knownBackendKind(kind string) bool { return kind == "prom" || kind == "grafana" }
 
-	if err := c.validateSources(); err != nil {
-		return err
-	}
+func validOptionalSlug(value string) bool { return value == "" || slugPattern.MatchString(value) }
 
-	if err := c.checkFreshness(); err != nil {
-		return err
-	}
-
+// validateQueries checks query names, backends, expressions, timeouts and caps.
+func (c *Config) validateQueries(backendIDs map[string]bool) error {
 	names := map[string]bool{}
 	for i := range c.Queries {
-		q := &c.Queries[i]
-		field := fmt.Sprintf("queries[%d]", i)
-		if !jobPattern.MatchString(q.Name) {
-			return usageErr(c.file, field+".name", "%q is not a name", q.Name)
-		}
-		if names[q.Name] {
-			return usageErr(c.file, field+".name", "duplicate name %q", q.Name)
-		}
-		names[q.Name] = true
-		if !backendIDs[q.Backend] {
-			return usageErr(c.file, field+".backend", "no backend %q", q.Backend)
-		}
-		if len(q.Expr) == 0 || len(q.Expr) > maxExprLength {
-			return usageErr(c.file, field+".expr", "want 1 to %d bytes", maxExprLength)
-		}
-		if strings.ContainsAny(q.Expr, "\r\n") {
-			return usageErr(c.file, field+".expr", "must be a single line")
-		}
-		if !exprPattern.MatchString(q.Expr) {
-			return usageErr(c.file, field+".expr", "only the literal {{.host}} may appear in braces")
-		}
-		if q.Timeout == "" {
-			q.Timeout = DefaultQueryTimeout
-		}
-		if !timeoutPattern.MatchString(q.Timeout) {
-			return usageErr(c.file, field+".timeout", "want 1s to %s, got %q", MaxQueryTimeout, q.Timeout)
-		}
-		if q.MaxSeries == 0 {
-			q.MaxSeries = DefaultMaxSeries
-		}
-		if q.MaxSeries < 1 || q.MaxSeries > maxSeriesCap {
-			return usageErr(c.file, field+".max_series", "want 1 to %d, got %d", maxSeriesCap, q.MaxSeries)
+		if err := c.validateQuery(i, backendIDs, names); err != nil {
+			return err
 		}
 	}
+	return nil
+}
 
-	return c.validateTokens()
+func (c *Config) validateQuery(i int, backendIDs, names map[string]bool) error {
+	q := &c.Queries[i]
+	field := fmt.Sprintf("queries[%d]", i)
+	if !jobPattern.MatchString(q.Name) {
+		return usageErr(c.file, field+".name", "%q is not a name", q.Name)
+	}
+	if names[q.Name] {
+		return usageErr(c.file, field+".name", "duplicate name %q", q.Name)
+	}
+	names[q.Name] = true
+	if !backendIDs[q.Backend] {
+		return usageErr(c.file, field+".backend", "no backend %q", q.Backend)
+	}
+	if err := validateQueryExpr(c.file, field, q.Expr); err != nil {
+		return err
+	}
+	if q.Timeout == "" {
+		q.Timeout = DefaultQueryTimeout
+	}
+	if !timeoutPattern.MatchString(q.Timeout) {
+		return usageErr(c.file, field+".timeout", "want 1s to %s, got %q", MaxQueryTimeout, q.Timeout)
+	}
+	if q.MaxSeries == 0 {
+		q.MaxSeries = DefaultMaxSeries
+	}
+	if err := validateMaxSeries(c.file, field, q.MaxSeries); err != nil {
+		return err
+	}
+	return nil
+}
+
+func validateQueryExpr(file, field, expr string) error {
+	if len(expr) == 0 || len(expr) > maxExprLength {
+		return usageErr(file, field+".expr", "want 1 to %d bytes", maxExprLength)
+	}
+	if strings.ContainsAny(expr, "\r\n") {
+		return usageErr(file, field+".expr", "must be a single line")
+	}
+	if !exprPattern.MatchString(expr) {
+		return usageErr(file, field+".expr", "only the literal {{.host}} may appear in braces")
+	}
+	return nil
+}
+
+func validateMaxSeries(file, field string, n int) error {
+	if n < 1 || n > maxSeriesCap {
+		return usageErr(file, field+".max_series", "want 1 to %d, got %d", maxSeriesCap, n)
+	}
+	return nil
 }
 
 // validateSources checks the informational sources. A Scry source is read from
@@ -645,6 +684,14 @@ func (o *Overlay) validate() error {
 	if o.APIVersion != OverlayMajor {
 		return usageErr(o.file, "apiVersion", "want %q, got %q", OverlayMajor, o.APIVersion)
 	}
+	if err := o.validateBackends(); err != nil {
+		return err
+	}
+	return o.validateHosts()
+}
+
+// validateBackends checks overlay backend slugs, uniqueness and addresses.
+func (o *Overlay) validateBackends() error {
 	ids := map[string]bool{}
 	for i, b := range o.Backends {
 		field := fmt.Sprintf("backends[%d]", i)
@@ -659,31 +706,46 @@ func (o *Overlay) validate() error {
 			return err
 		}
 	}
+	return nil
+}
 
+// validateHosts checks overlay host slugs and their instance ownership.
+func (o *Overlay) validateHosts() error {
 	slugs := map[string]bool{}
 	instances := map[string]string{}
 	for i, h := range o.Hosts {
-		field := fmt.Sprintf("hosts[%d]", i)
-		if !slugPattern.MatchString(h.Slug) {
-			return usageErr(o.file, field+".slug", "%q is not a slug", h.Slug)
+		if err := o.validateHost(i, h, slugs, instances); err != nil {
+			return err
 		}
-		if slugs[h.Slug] {
-			return usageErr(o.file, field+".slug", "duplicate slug %q", h.Slug)
+	}
+	return nil
+}
+
+func (o *Overlay) validateHost(i int, h OverlayHost, slugs map[string]bool, instances map[string]string) error {
+	field := fmt.Sprintf("hosts[%d]", i)
+	if !slugPattern.MatchString(h.Slug) {
+		return usageErr(o.file, field+".slug", "%q is not a slug", h.Slug)
+	}
+	if slugs[h.Slug] {
+		return usageErr(o.file, field+".slug", "duplicate slug %q", h.Slug)
+	}
+	slugs[h.Slug] = true
+	if len(h.Instances) == 0 {
+		return usageErr(o.file, field+".instances", "at least one instance label is required")
+	}
+	return o.validateInstances(field, h, instances)
+}
+
+func (o *Overlay) validateInstances(field string, h OverlayHost, instances map[string]string) error {
+	for j, inst := range h.Instances {
+		ifail := fmt.Sprintf("%s.instances[%d]", field, j)
+		if !instancePattern.MatchString(inst) {
+			return usageErr(o.file, ifail, "%q is not an instance label", inst)
 		}
-		slugs[h.Slug] = true
-		if len(h.Instances) == 0 {
-			return usageErr(o.file, field+".instances", "at least one instance label is required")
+		if owner, ok := instances[inst]; ok {
+			return usageErr(o.file, ifail, "instance %q already maps to %q", inst, owner)
 		}
-		for j, inst := range h.Instances {
-			ifail := fmt.Sprintf("%s.instances[%d]", field, j)
-			if !instancePattern.MatchString(inst) {
-				return usageErr(o.file, ifail, "%q is not an instance label", inst)
-			}
-			if owner, ok := instances[inst]; ok {
-				return usageErr(o.file, ifail, "instance %q already maps to %q", inst, owner)
-			}
-			instances[inst] = h.Slug
-		}
+		instances[inst] = h.Slug
 	}
 	return nil
 }
@@ -696,7 +758,17 @@ func checkAddress(file, field, value string) error {
 	if err != nil {
 		return usageErr(file, field, "not a URL: %v", err)
 	}
-	if u.Scheme != "http" && u.Scheme != "https" {
+	if err := checkAddressShape(file, field, u); err != nil {
+		return err
+	}
+	if hasDotPathSegment(u.Path) {
+		return usageErr(file, field, "path segments may not be . or ..")
+	}
+	return nil
+}
+
+func checkAddressShape(file, field string, u *url.URL) error {
+	if !validAddressScheme(u.Scheme) {
 		return usageErr(file, field, "want http or https, got %q", u.Scheme)
 	}
 	if u.Host == "" {
@@ -708,12 +780,18 @@ func checkAddress(file, field, value string) error {
 	if u.RawQuery != "" || u.Fragment != "" {
 		return usageErr(file, field, "no query or fragment")
 	}
-	for seg := range strings.SplitSeq(u.Path, "/") {
+	return nil
+}
+
+func validAddressScheme(s string) bool { return s == "http" || s == "https" }
+
+func hasDotPathSegment(path string) bool {
+	for seg := range strings.SplitSeq(path, "/") {
 		if seg == "." || seg == ".." {
-			return usageErr(file, field, "path segments may not be . or ..")
+			return true
 		}
 	}
-	return nil
+	return false
 }
 
 // Backend returns the named backend, if the config declares it.

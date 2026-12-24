@@ -555,7 +555,7 @@ func TestInvalidBase(t *testing.T) {
 		"", "localhost:9090", "ftp://example.test", "file:///etc/passwd", "http://",
 		"http://user:pw@example.test", "http://example.test?x=1", "http://example.test#f",
 		"http://example.test/a/../b", "http://example.test/./a", "http://example.test/a b",
-		"http://exa mple.test", "//example.test", "http:example.test",
+		"http://exa mple.test", "//example.test", "http:example.test", "http://example.test?",
 	}
 	for _, b := range bad {
 		if _, err := New(Config{Base: b}); err == nil {
@@ -566,6 +566,31 @@ func TestInvalidBase(t *testing.T) {
 	for _, b := range good {
 		if _, err := New(Config{Base: b}); err != nil {
 			t.Errorf("New(%q): %v", b, err)
+		}
+	}
+}
+
+// TestValidPathCharacterEndpoints exercises the exact byte-class boundaries
+// and every allowed punctuation character.
+func TestValidPathCharacterEndpoints(t *testing.T) {
+	for _, c := range []byte("azAZ09/-_.") {
+		if !validPathByte(c) {
+			t.Errorf("validPathByte(%q) = false", c)
+		}
+	}
+	for _, c := range []byte("@[`{:;~ ") {
+		if validPathByte(c) {
+			t.Errorf("validPathByte(%q) = true", c)
+		}
+	}
+	for _, p := range []string{"/a", "/z", "/A", "/Z", "/0", "/9", "/-", "/_", "/a.b", "/a/b", "/a/"} {
+		if !validPath(p) {
+			t.Errorf("validPath(%q) = false", p)
+		}
+	}
+	for _, p := range []string{"/a@b", "/a[b", "/a`b", "/a{b", "/a:b", "/a;b", "/a~b", "/a b", "/a//b", "/a/./b"} {
+		if validPath(p) {
+			t.Errorf("validPath(%q) = true", p)
 		}
 	}
 }
