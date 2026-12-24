@@ -23,8 +23,9 @@ All notable changes to Vigil are recorded here. Vigil follows
   hardened the stress tests; G5 enforcement (`7c2c5f4e`) graduated the
   repository to `enforce: hard`.
 - `vigil.summary/v0`, CLI flags and exit codes 0..6, HTTP `/v0/*`, all 18
-  summary goldens, and vendored schemas stay byte-identical to 0.3.0; this
-  patch has no product Go code changes.
+  summary goldens, and vendored schemas stay byte-identical to 0.3.0; all
+  changes are internal Go-TOPS hardening with no external behavior or contract
+  changes.
 
 ## [0.3.0]
 
