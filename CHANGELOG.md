@@ -4,6 +4,28 @@ All notable changes to Vigil are recorded here. Vigil follows
 [Semantic Versioning](https://semver.org/); while the major version is 0, the
 `v0` documents change only by addition.
 
+## [0.3.1]
+
+### Changed
+
+- Graduated to `enforce: hard` in `go-tops.yaml` with the canonical empty
+  survivors-only `.go-tops/baseline.json`: 32/32 required Go-TOPS laws pass,
+  whole-module mutation is 1,662/1,662 killed (0 explained, 0 unexplained,
+  0 `.go-tops/survivors.yaml` entries), and the stress suite tolerates closed
+  port reuse and test dial deadlines under `-race -count=10`.
+- Completed the Go-TOPS debt burn-down phases named by their merge commits:
+  G1 G-47 modernize (`f6b5e85a`) removed all 234 findings across 55 files; G2
+  non-G-47 laws burn-down (`148eca10`) cleared 135 findings across 9 laws with
+  zero `//nolint` and zero `//tops:ack`; G3 CRAP decomposition (`0e0b01c8`)
+  brought the 8 functions over CRAP 10 down to at most 10 without scar-guards;
+  G4 mutation burn-down (`ac183ae3`, `44e2a40d`) reduced whole-module mutation
+  survivors from 69 to 0 unexplained with 0 `survivors.yaml` entries and
+  hardened the stress tests; G5 enforcement (`7c2c5f4e`) graduated the
+  repository to `enforce: hard`.
+- `vigil.summary/v0`, CLI flags and exit codes 0..6, HTTP `/v0/*`, all 18
+  summary goldens, and vendored schemas stay byte-identical to 0.3.0; this
+  patch has no product Go code changes.
+
 ## [0.3.0]
 
 ### Added
