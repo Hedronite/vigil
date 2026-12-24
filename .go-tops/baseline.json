@@ -41,23 +41,14 @@
   ],
   "judged_laws": 32,
   "ledger": {
-    "survivors": {
-      "cmd/vigil/main.go": 5,
-      "cmd/vigil/summary.go": 2,
-      "cmd/vigil/wire.go": 3,
-      "internal/config/config.go": 19,
-      "internal/grafana/grafana.go": 3,
-      "internal/httpx/httpx.go": 11,
-      "internal/promclient/promclient.go": 18,
-      "internal/render/render.go": 2,
-      "internal/scrydoc/decode.go": 1,
-      "internal/simplexdoc/read.go": 1,
-      "internal/sources/sources.go": 2,
-      "internal/summary/authority.go": 2
-    }
+    "survivors": {}
   },
+  "regressions": [
+    {"from": null, "key": "sha256:c6b0979dc31c1657d85b442b07df225356904668ad2646ef17b5f2ff32959462", "kind": "survivors_timed_out", "owner": "gotops", "reason": "written by gotops baseline --kind survivors", "to": 4}
+  ],
   "survivors_timed_out": [
-    "internal/httpx/httpx.go:capTimeout:CONDITIONALS_NEGATION:3b024eb4572d17731301f76a77be8937b66182e9e183297e9378af5f8a683996",
+    "internal/history/history.go:Ring.Snapshot:CONDITIONALS_NEGATION:05dc948002e8263ab4f994854fd27cb433953b0c606e6dbe34bbafc84a044631",
+    "internal/httpx/httpx.go:HTTPClient.Get:CONDITIONALS_NEGATION:ca6b720e4445caac3415f154e28f2e3fbd34a5b6d732b544e22ac368dc5125b6",
     "internal/oculi/ui/layout.go:fitted:CONDITIONALS_NEGATION:c2d769de4e89e5d3f43e0cebac807c6ae40c2aa6756e54d985069b9d14c74566",
     "internal/server/server.go:validateRunOptions:CONDITIONALS_NEGATION:4702db1556d21affc99670083c923d36c5ee9f569558f2f155d6d5fb4ecd7c03"
   ]
