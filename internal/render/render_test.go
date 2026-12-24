@@ -476,6 +476,48 @@ func TestTablesPrintOnlyWhatTheDocumentHas(t *testing.T) {
 	}
 }
 
+func TestSourcesColumnsFollowTheRows(t *testing.T) {
+	at := "2026-11-14T09:00:00Z"
+	detail := "source_unavailable"
+	cases := []struct {
+		name        string
+		row         sources.Source
+		wantDetail  bool
+		wantVantage bool
+	}{
+		{
+			name: "neither",
+			row:  sources.Source{ID: "prom", Kind: "prom", State: "ok", ObservedAt: &at},
+		},
+		{
+			name:       "detail only",
+			row:        sources.Source{ID: "prom", Kind: "prom", State: "unavailable", ObservedAt: &at, DetailCode: &detail},
+			wantDetail: true,
+		},
+		{
+			name:        "vantage only",
+			row:         sources.Source{ID: "prom", Kind: "prom", State: "ok", ObservedAt: &at, Vantage: "lab"},
+			wantVantage: true,
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := &sources.Doc{APIVersion: sources.Version, GeneratedAt: at, Sources: []sources.Source{tc.row}}
+			var buf bytes.Buffer
+			if err := render.Sources(&buf, doc); err != nil {
+				t.Fatalf("render sources: %v", err)
+			}
+			headers := strings.Join(headerFields(t, buf.String()), " ")
+			if got := strings.Contains(headers, "DETAIL_CODE"); got != tc.wantDetail {
+				t.Errorf("DETAIL_CODE present = %v, want %v (%s)", got, tc.wantDetail, headers)
+			}
+			if got := strings.Contains(headers, "VANTAGE"); got != tc.wantVantage {
+				t.Errorf("VANTAGE present = %v, want %v (%s)", got, tc.wantVantage, headers)
+			}
+		})
+	}
+}
+
 func equalFields(got, want []string) bool {
 	if len(got) != len(want) {
 		return false

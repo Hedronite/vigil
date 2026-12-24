@@ -119,6 +119,14 @@ func lookup(name string) (string, error) {
 	return value, nil
 }
 
+type openedFile interface {
+	io.Reader
+	Stat() (fs.FileInfo, error)
+	Close() error
+}
+
+type openFileFunc func(name string, flag int, perm fs.FileMode) (openedFile, error)
+
 // ReadFile returns the bytes and modification time of a regular file of at most
 // MaxBytes. Both come from the one open file, so a writer that renames a new
 // document into place cannot pair one file's bytes with another's time.
@@ -126,10 +134,16 @@ func lookup(name string) (string, error) {
 // The open does not block: a named pipe with no writer would otherwise hang the
 // caller before it could be refused.
 func ReadFile(ctx context.Context, path string) (body []byte, modified time.Time, err error) {
+	return readFile(ctx, path, func(name string, flag int, perm fs.FileMode) (openedFile, error) {
+		return os.OpenFile(name, flag, perm)
+	})
+}
+
+func readFile(ctx context.Context, path string, open openFileFunc) (body []byte, modified time.Time, err error) {
 	if err := ctx.Err(); err != nil {
 		return nil, time.Time{}, fmt.Errorf("read simplex document: %w", err)
 	}
-	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	f, err := open(path, os.O_RDONLY|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return nil, time.Time{}, unavailable(err)
 	}

@@ -101,10 +101,7 @@ func promReady(ctx context.Context, ov *config.Overlay, backend config.Backend) 
 		}
 		return reasons.StateUnavailable, reasons.Unreachable, nil
 	}
-	if err := resp.Err(); err != nil {
-		if code := httpx.Code(err); code != "" {
-			return reasons.StateUnavailable, code, nil
-		}
+	if resp.Err() != nil {
 		return reasons.StateUnavailable, reasons.HTTPStatus, nil
 	}
 	return reasons.StateOK, "", nil

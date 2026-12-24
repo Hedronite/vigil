@@ -43,6 +43,7 @@ func TestFreshness(t *testing.T) {
 		{name: "skew one past the budget", generated: 21, received: 10, state: "ok", skewed: true},
 		{name: "skew the other way", generated: 10, received: 21, state: "ok", skewed: true},
 		{name: "valid_for zero is not a document", validFor: new(0), state: "unavailable"},
+		{name: "smallest valid_for is usable", validFor: new(1), state: "ok"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -74,6 +75,21 @@ func TestFreshness(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestLifetimeIsTheSmallerBound: a fractional stale_after does not let a
+// producer's valid_for outlast the configured whole-second age bound.
+func TestLifetimeIsTheSmallerBound(t *testing.T) {
+	d := document(green)
+	d.ValidFor = new(120)
+	d.GeneratedAt = clock.Add(-120*time.Second - time.Millisecond)
+	d.ReceivedAt = d.GeneratedAt
+	a := authority("simplex", d)
+	a.StaleAfter = 120*time.Second + 500*time.Millisecond
+	doc := combine(t, input(a))
+	if got := doc.Verdicts[0].State; got != "stale" {
+		t.Fatalf("state = %s, want stale: valid_for 120s is shorter than stale_after 120.5s", got)
 	}
 }
 

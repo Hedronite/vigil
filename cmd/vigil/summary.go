@@ -114,9 +114,8 @@ func buildSummary(ctx context.Context, cfg *config.Config, now time.Time) (*summ
 		return nil, err
 	}
 	in := summary.Input{
-		SkewBudget:       skew,
-		Declaration:      cfg.Declaration,
-		DeclarationGrace: time.Duration(*cfg.Freshness.DeclarationGraceS) * time.Second,
+		SkewBudget:  skew,
+		Declaration: cfg.Declaration,
 	}
 	for _, configured := range cfg.Authorities {
 		authority, block, err := readAuthority(ctx, cfg.Freshness, configured, now)

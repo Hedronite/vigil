@@ -167,20 +167,17 @@ func newClient(cfg Config, dial dialFunc) (*HTTPClient, error) {
 }
 
 func capBody(v, ceiling int64) int64 {
-	if v <= 0 || v > ceiling {
+	if v <= 0 {
 		return ceiling
 	}
-	return v
+	return min(v, ceiling)
 }
 
 func capTimeout(v, def time.Duration) time.Duration {
 	if v <= 0 {
 		v = def
 	}
-	if v > HardMaxTimeout {
-		v = HardMaxTimeout
-	}
-	return v
+	return min(v, HardMaxTimeout)
 }
 
 // parseBase accepts an http or https URL with a host and nothing else but an
@@ -270,7 +267,7 @@ func (c *HTTPClient) Get(ctx context.Context, req Request) (*Response, error) {
 
 	resp, err := c.hc.Do(hr)
 	if err != nil {
-		if resp != nil && resp.Body != nil {
+		if resp != nil {
 			_ = resp.Body.Close()
 		}
 		return nil, classify(ctx, err)

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -443,6 +444,22 @@ func TestConfigFailureNeverEchoesAHostileField(t *testing.T) {
 	err := configFailure("config", &config.Error{Code: exitcode.Usage, Field: "queries.up_all.backend"})
 	if ee, _ := exitcode.As(err); ee == nil || ee.Message != "the config is invalid at queries.up_all.backend" {
 		t.Errorf("a clean field path should be kept: %v", err)
+	}
+}
+
+// TestConfigFailureNonConfigError covers a loader failure that carries no
+// field path at all: it still maps to the fixed text and usage exit.
+func TestConfigFailureNonConfigError(t *testing.T) {
+	err := configFailure("overlay", errors.New("unreadable "+marker))
+	ee, ok := exitcode.As(err)
+	if !ok || ee.Exit != exitcode.Usage || ee.Code != "overlay_invalid" {
+		t.Fatalf("error = %v, want usage overlay_invalid", err)
+	}
+	if ee.Message != "the overlay could not be loaded" {
+		t.Errorf("message = %q, want the fixed text", ee.Message)
+	}
+	if strings.Contains(ee.Message, marker) {
+		t.Errorf("message echoes the loader error: %q", ee.Message)
 	}
 }
 

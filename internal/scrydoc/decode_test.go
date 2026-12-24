@@ -194,6 +194,7 @@ func TestDecodeRefusals(t *testing.T) {
 	add("an unknown reason", unavailable, edit{"reasons", []any{"made_up"}})
 	add("a badly shaped reason", unavailable, edit{"reasons", []any{"Not Snake"}})
 	add("a negative node count", unavailable, edit{"nodes/total", -1})
+	add("a negative ready count", unavailable, edit{"nodes/ready", -1})
 	add("a null nodes", unavailable, edit{"nodes", nil})
 	add("a null readyz", unavailable, edit{"readyz", nil})
 	add("more ready than total", unavailable, edit{"nodes/total", 1}, edit{"nodes/ready", 2})

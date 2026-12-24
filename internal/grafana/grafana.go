@@ -26,6 +26,8 @@ const (
 	codeNoBackend = "no_backend"
 	codeAmbiguous = "ambiguous_backend"
 	codeNoAddress = "no_address"
+
+	checkTimeout = 2 * time.Second
 )
 
 // HealthDoc is vigil.health/v0, printed only when the backend is healthy.
@@ -72,14 +74,14 @@ func Check(ctx context.Context, cfg *config.Config, ov *config.Overlay, backend 
 	client, err := httpx.ForBackend(backend.ID, httpx.Config{
 		Base:    address,
 		MaxBody: httpx.GrafanaMaxBody,
-		Timeout: 2 * time.Second,
+		Timeout: checkTimeout,
 	})
 	if err != nil {
 		return reasons.StateUnavailable, codeNoAddress, nil
 	}
 	resp, err := client.Get(ctx, httpx.Request{
 		Path:    "/api/health",
-		Timeout: 2 * time.Second,
+		Timeout: checkTimeout,
 		MaxBody: httpx.GrafanaMaxBody,
 	})
 	if err != nil {
@@ -88,10 +90,7 @@ func Check(ctx context.Context, cfg *config.Config, ov *config.Overlay, backend 
 		}
 		return reasons.StateUnavailable, reasons.Unreachable, nil
 	}
-	if err := resp.Err(); err != nil {
-		if code := httpx.Code(err); code != "" {
-			return reasons.StateUnavailable, code, nil
-		}
+	if resp.Err() != nil {
 		return reasons.StateUnavailable, reasons.HTTPStatus, nil
 	}
 	var payload struct {
