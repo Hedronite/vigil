@@ -9,11 +9,13 @@
 package promclient
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -164,15 +166,19 @@ func Query(ctx context.Context, cfg *config.Config, ov *config.Overlay, name, ho
 	if err != nil {
 		return nil, err
 	}
-
 	client, err := newClient(cfg, ov, backend)
 	if err != nil {
 		return nil, err
 	}
-	timeout, err := parseTimeout(q.Timeout)
+	payload, err := fetchQuery(ctx, client, q, expr, now)
 	if err != nil {
 		return nil, err
 	}
+	return buildQueryDoc(backend, q, host, ov, payload, now)
+}
+
+// queryParams is the query string one configured query sends.
+func queryParams(q config.Query, expr string, now time.Time) url.Values {
 	params := url.Values{
 		"query":   {expr},
 		"timeout": {q.Timeout},
@@ -182,9 +188,19 @@ func Query(ctx context.Context, cfg *config.Config, ov *config.Overlay, name, ho
 	if !now.IsZero() {
 		params.Set("time", now.UTC().Format(time.RFC3339))
 	}
+	return params
+}
+
+// fetchQuery performs the bounded query request and accepts only a complete,
+// warning-free success answer inside the series cap.
+func fetchQuery(ctx context.Context, client *httpx.HTTPClient, q config.Query, expr string, now time.Time) (*queryPayload, error) {
+	timeout, err := parseTimeout(q.Timeout)
+	if err != nil {
+		return nil, err
+	}
 	resp, err := client.Get(ctx, httpx.Request{
 		Path:    "/api/v1/query",
-		Query:   params,
+		Query:   queryParams(q, expr, now),
 		Timeout: timeout,
 	})
 	if err != nil {
@@ -193,54 +209,74 @@ func Query(ctx context.Context, cfg *config.Config, ov *config.Overlay, name, ho
 	if err := resp.Err(); err != nil {
 		return nil, httpxError(err)
 	}
-
 	var payload queryPayload
 	if err := json.Unmarshal(resp.Body, &payload); err != nil {
 		return nil, exitcode.New(exitcode.Unavailable, reasons.HTTPStatus)
 	}
+	if err := acceptQueryPayload(&payload, q.MaxSeries); err != nil {
+		return nil, err
+	}
+	return &payload, nil
+}
+
+// acceptQueryPayload refuses API failures, warnings and oversized result sets.
+func acceptQueryPayload(payload *queryPayload, maxSeries int) error {
 	if payload.Status != "success" {
-		return nil, apiError(payload.ErrorType)
+		return apiError(payload.ErrorType)
 	}
 	// A warning means the answer may be partial. It is never rendered.
 	if len(payload.Warnings) > 0 {
-		return nil, exitcode.New(exitcode.Unavailable, reasons.QueryWarnings)
+		return exitcode.New(exitcode.Unavailable, reasons.QueryWarnings)
 	}
-	if len(payload.Data.Result) > q.MaxSeries {
-		return nil, exitcode.New(exitcode.Unavailable, reasons.SeriesCap)
+	if len(payload.Data.Result) > maxSeries {
+		return exitcode.New(exitcode.Unavailable, reasons.SeriesCap)
 	}
+	return nil
+}
 
-	doc := &QueryDoc{
+// buildQueryDoc maps the accepted series and sorts the document.
+func buildQueryDoc(backend config.Backend, q config.Query, host string, ov *config.Overlay, payload *queryPayload, now time.Time) (*QueryDoc, error) {
+	series, err := mapQuerySeries(ov, payload.Data.Result)
+	if err != nil {
+		return nil, err
+	}
+	sortQuerySeries(series)
+	return &QueryDoc{
 		APIVersion:  QueryVersion,
 		Backend:     backend.ID,
 		Vantage:     vantage(backend),
 		Name:        q.Name,
 		Host:        host,
 		EvaluatedAt: stamp(now),
-		Series:      make([]Series, 0, len(payload.Data.Result)),
-	}
-	for _, r := range payload.Data.Result {
+		Series:      series,
+	}, nil
+}
+
+// mapQuerySeries maps one result series to its public host, job and value.
+func mapQuerySeries(ov *config.Overlay, results []queryResult) ([]Series, error) {
+	series := make([]Series, 0, len(results))
+	for _, r := range results {
 		value, ok := sample(r.Value)
 		if !ok {
 			return nil, exitcode.New(exitcode.Unavailable, reasons.HTTPStatus)
 		}
-		mapped := mapInstance(ov, r.Metric["instance"])
-		item := Series{Host: mapped, Value: value}
-		if job := jobWord(r.Metric["job"]); job != "" {
-			item.Job = job
-		}
-		doc.Series = append(doc.Series, item)
+		series = append(series, Series{
+			Host:  mapInstance(ov, r.Metric["instance"]),
+			Job:   jobWord(r.Metric["job"]),
+			Value: value,
+		})
 	}
-	sort.SliceStable(doc.Series, func(i, j int) bool {
-		a, b := doc.Series[i], doc.Series[j]
-		if a.Host != b.Host {
-			return a.Host < b.Host
-		}
-		if a.Job != b.Job {
-			return a.Job < b.Job
-		}
-		return a.Value < b.Value
+	return series, nil
+}
+
+func sortQuerySeries(series []Series) {
+	slices.SortStableFunc(series, func(a, b Series) int {
+		return cmp.Or(
+			cmp.Compare(a.Host, b.Host),
+			cmp.Compare(a.Job, b.Job),
+			cmp.Compare(a.Value, b.Value),
+		)
 	})
-	return doc, nil
 }
 
 // promBackend picks the single Prometheus backend the config declares. Two
@@ -463,9 +499,11 @@ type queryPayload struct {
 	Warnings  []string `json:"warnings"`
 	ErrorType string   `json:"errorType"`
 	Data      struct {
-		Result []struct {
-			Metric map[string]string `json:"metric"`
-			Value  []json.RawMessage `json:"value"`
-		} `json:"result"`
+		Result []queryResult `json:"result"`
 	} `json:"data"`
+}
+
+type queryResult struct {
+	Metric map[string]string `json:"metric"`
+	Value  []json.RawMessage `json:"value"`
 }

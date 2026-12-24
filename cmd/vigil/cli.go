@@ -128,33 +128,57 @@ func handlerError(err error) error {
 	return exitcode.New(exitcode.Internal, "internal")
 }
 
+type invocationFunc func(name, host string) (Invocation, error)
+
+// globalFlags holds the persistent flags every subcommand shares.
+type globalFlags struct {
+	config, overlay, now string
+	asJSON               bool
+	allowNonLoopback     bool
+	out                  *bytes.Buffer
+}
+
+// bind attaches the persistent flags to the root command's flag set.
+func (g *globalFlags) bind(f *pflag.FlagSet) {
+	f.StringVar(&g.config, "config", "", "path to the vigil.config/v0 file")
+	f.StringVar(&g.overlay, "overlay", "", "path to the vigil.overlay/v0 file (backend addresses)")
+	f.BoolVar(&g.asJSON, "json", false, "print the document alone on stdout")
+	f.StringVar(&g.now, "now", "", "pin the clock to an RFC 3339 time (tests and deterministic renders)")
+}
+
+// checkPaths refuses URL-shaped paths before any command runs.
+func (g *globalFlags) checkPaths() error {
+	for _, p := range []string{g.config, g.overlay} {
+		if p != "" && !plainPath(p) {
+			return usage("a path is required here, not a URL")
+		}
+	}
+	return nil
+}
+
+// invocation turns the current persistent flags and command arguments into one
+// handler invocation.
+func (g *globalFlags) invocation(name, host string) (Invocation, error) {
+	i := Invocation{
+		Name: name, Host: host, ConfigPath: g.config, OverlayPath: g.overlay,
+		JSON: g.asJSON, Stdout: g.out,
+	}
+	if err := g.checkPaths(); err != nil {
+		return i, err
+	}
+	if g.now != "" {
+		t, err := time.Parse(time.RFC3339, g.now)
+		if err != nil {
+			return i, usage("--now must be an RFC 3339 time")
+		}
+		i.Now = t
+	}
+	return i, nil
+}
+
 // newRoot builds the tree. out collects handler output.
 func newRoot(ctx context.Context, out *bytes.Buffer, h Handlers) *cobra.Command {
-	var (
-		config, overlay, now string
-		asJSON               bool
-		allowNonLoopback     bool
-	)
-	inv := func(name, host string) (Invocation, error) {
-		i := Invocation{
-			Name: name, Host: host, ConfigPath: config, OverlayPath: overlay,
-			JSON: asJSON, Stdout: out,
-		}
-		for _, p := range []string{config, overlay} {
-			if p != "" && !plainPath(p) {
-				return i, usage("a path is required here, not a URL")
-			}
-		}
-		if now != "" {
-			t, err := time.Parse(time.RFC3339, now)
-			if err != nil {
-				return i, usage("--now must be an RFC 3339 time")
-			}
-			i.Now = t
-		}
-		return i, nil
-	}
-
+	globals := &globalFlags{out: out}
 	root := &cobra.Command{
 		Use:   "vigil",
 		Short: "Vigil: one query surface over the mesh's named backends",
@@ -167,30 +191,45 @@ func newRoot(ctx context.Context, out *bytes.Buffer, h Handlers) *cobra.Command 
 	}
 	root.SetContext(ctx)
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return flagUsage(err) })
-	f := root.PersistentFlags()
-	f.StringVar(&config, "config", "", "path to the vigil.config/v0 file")
-	f.StringVar(&overlay, "overlay", "", "path to the vigil.overlay/v0 file (backend addresses)")
-	f.BoolVar(&asJSON, "json", false, "print the document alone on stdout")
-	f.StringVar(&now, "now", "", "pin the clock to an RFC 3339 time (tests and deterministic renders)")
+	globals.bind(root.PersistentFlags())
 
-	run := func(handler Handler, name func(args []string) string, host *string) func(*cobra.Command, []string) error {
-		return func(cmd *cobra.Command, args []string) error {
-			n, hv := "", ""
-			if name != nil {
-				n = name(args)
-			}
-			if host != nil {
-				hv = *host
-			}
-			i, err := inv(n, hv)
-			if err != nil {
-				return err
-			}
-			return handlerError(handler(ctx, i))
+	summarize := commandRun(ctx, globals.invocation, h.SimplexSummary, nil, nil)
+	root.AddCommand(
+		versionCommand(out),
+		promCommand(ctx, globals, h),
+		grafanaCommand(ctx, globals, h),
+		leafCommand(ctx, globals, h.Sources, "sources", "List the configured backends and their reachability"),
+		leafCommand(ctx, globals, h.Validate, "validate", "Validate config and optional overlay without probing"),
+		summaryCommand(summarize),
+		simplexCommand(summarize),
+	)
+	addGateCommand(ctx, root, h.Gate, func() (Invocation, error) { return globals.invocation("", "") })
+	addServeCommand(ctx, root, globals.invocation, &globals.allowNonLoopback)
+	return root
+}
+
+// commandRun builds a Cobra handler that resolves the invocation and passes the
+// command context to the handler.
+func commandRun(ctx context.Context, inv invocationFunc, handler Handler, name func(args []string) string, host *string) func(*cobra.Command, []string) error {
+	return func(_ *cobra.Command, args []string) error {
+		n, hv := "", ""
+		if name != nil {
+			n = name(args)
 		}
+		if host != nil {
+			hv = *host
+		}
+		i, err := inv(n, hv)
+		if err != nil {
+			return err
+		}
+		return handlerError(handler(ctx, i))
 	}
+}
 
-	version := &cobra.Command{
+// versionCommand builds the version subcommand.
+func versionCommand(out *bytes.Buffer) *cobra.Command {
+	return &cobra.Command{
 		Use:   "version",
 		Short: "Print the version, the commit and the Go runtime",
 		Args:  noArgs,
@@ -199,13 +238,16 @@ func newRoot(ctx context.Context, out *bytes.Buffer, h Handlers) *cobra.Command 
 			return nil
 		},
 	}
+}
 
+// promCommand builds the prom group and its targets and query subcommands.
+func promCommand(ctx context.Context, globals *globalFlags, h Handlers) *cobra.Command {
 	prom := group("prom", "Query the named Prometheus backend")
 	targets := &cobra.Command{
 		Use:   "targets",
 		Short: "List scrape targets: host slug, health, last scrape",
 		Args:  noArgs,
-		RunE:  run(h.PromTargets, nil, nil),
+		RunE:  commandRun(ctx, globals.invocation, h.PromTargets, nil, nil),
 	}
 	var host string
 	query := &cobra.Command{
@@ -213,53 +255,62 @@ func newRoot(ctx context.Context, out *bytes.Buffer, h Handlers) *cobra.Command 
 		Short: "Run one named query from the config",
 		Long: "Run one named query from the config. The name is the only handle:\n" +
 			"there is no free-form PromQL. --host fills the {{.host}} placeholder.",
-		Args: func(_ *cobra.Command, args []string) error {
-			if len(args) != 1 {
-				return usage("a query name is required")
-			}
-			if !queryNamePattern.MatchString(args[0]) {
-				return usage("the query name is not a configured name")
-			}
-			return nil
-		},
+		Args: validateQueryArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if host != "" && !hostSlugPattern.MatchString(host) {
-				return usage("--host must be a host slug")
+			if err := checkQueryHost(host); err != nil {
+				return err
 			}
-			return run(h.PromQuery, func(a []string) string { return a[0] }, &host)(cmd, args)
+			return commandRun(ctx, globals.invocation, h.PromQuery, firstArg, &host)(cmd, args)
 		},
 	}
 	query.Flags().StringVar(&host, "host", "", "host slug for the {{.host}} placeholder")
 	prom.AddCommand(targets, query)
+	return prom
+}
 
+// validateQueryArgs checks the single query-name argument.
+func validateQueryArgs(_ *cobra.Command, args []string) error {
+	if len(args) != 1 {
+		return usage("a query name is required")
+	}
+	if !queryNamePattern.MatchString(args[0]) {
+		return usage("the query name is not a configured name")
+	}
+	return nil
+}
+
+// checkQueryHost refuses a host flag value that is not a host slug.
+func checkQueryHost(host string) error {
+	if host != "" && !hostSlugPattern.MatchString(host) {
+		return usage("--host must be a host slug")
+	}
+	return nil
+}
+
+// firstArg names the first query argument, after validateQueryArgs accepted it.
+func firstArg(args []string) string { return args[0] }
+
+// grafanaCommand builds the grafana group and its health subcommand.
+func grafanaCommand(ctx context.Context, globals *globalFlags, h Handlers) *cobra.Command {
 	grafana := group("grafana", "Check the named Grafana backend")
 	health := &cobra.Command{
 		Use:   "health",
 		Short: "Call the Grafana health endpoint (a source, never a verdict)",
 		Args:  noArgs,
-		RunE:  run(h.GrafanaHealth, nil, nil),
+		RunE:  commandRun(ctx, globals.invocation, h.GrafanaHealth, nil, nil),
 	}
 	grafana.AddCommand(health)
+	return grafana
+}
 
-	sources := &cobra.Command{
-		Use:   "sources",
-		Short: "List the configured backends and their reachability",
+// leafCommand builds a top-level command that uses the global flags only.
+func leafCommand(ctx context.Context, globals *globalFlags, handler Handler, use, short string) *cobra.Command {
+	return &cobra.Command{
+		Use:   use,
+		Short: short,
 		Args:  noArgs,
-		RunE:  run(h.Sources, nil, nil),
+		RunE:  commandRun(ctx, globals.invocation, handler, nil, nil),
 	}
-
-	validate := &cobra.Command{
-		Use:   "validate",
-		Short: "Validate config and optional overlay without probing",
-		Args:  noArgs,
-		RunE:  run(h.Validate, nil, nil),
-	}
-
-	summarize := run(h.SimplexSummary, nil, nil)
-	root.AddCommand(version, prom, grafana, sources, validate, summaryCommand(summarize), simplexCommand(summarize))
-	addGateCommand(ctx, root, h.Gate, func() (Invocation, error) { return inv("", "") })
-	addServeCommand(ctx, root, inv, &allowNonLoopback)
-	return root
 }
 
 // group is a command that only holds subcommands.

@@ -613,3 +613,150 @@ func TestAFixtureBuiltAgainReachesItsOwnServer(t *testing.T) {
 		}
 	}
 }
+
+// TestQueryValidationEdges covers unknown names, bad timeouts, transport and
+// decode failures, and missing overlay addresses.
+func TestQueryValidationEdges(t *testing.T) {
+	srv, _ := serveFixture(t, "query-plain.json")
+	cfg, ov := fixtureConfig(t, srv.URL)
+
+	if exit, got := code(t, func() error {
+		_, err := promclient.Query(context.Background(), cfg, ov, "missing", "", fixedNow)
+		return err
+	}()); exit != exitcode.Usage || got != "unknown_query" {
+		t.Fatalf("unknown query got %d/%s", exit, got)
+	}
+
+	for i := range cfg.Queries {
+		if cfg.Queries[i].Name == "up_all" {
+			cfg.Queries[i].Timeout = "0s"
+		}
+	}
+	if exit, got := code(t, func() error {
+		_, err := promclient.Query(context.Background(), cfg, ov, "up_all", "", fixedNow)
+		return err
+	}()); exit != exitcode.Usage || got != "bad_timeout" {
+		t.Fatalf("bad timeout got %d/%s", exit, got)
+	}
+
+	cfg, ov = fixtureConfig(t, srv.URL)
+	ov.Backends = nil
+	if exit, got := code(t, func() error {
+		_, err := promclient.Query(context.Background(), cfg, ov, "up_all", "", fixedNow)
+		return err
+	}()); exit != exitcode.Usage || got != "no_address" {
+		t.Fatalf("missing address got %d/%s", exit, got)
+	}
+
+	cfg, ov = fixtureConfig(t, srv.URL)
+	badStatus := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "no", http.StatusInternalServerError)
+	}))
+	t.Cleanup(badStatus.Close)
+	cfg, ov = fixtureConfig(t, badStatus.URL)
+	if exit, got := code(t, func() error {
+		_, err := promclient.Query(context.Background(), cfg, ov, "up_all", "", fixedNow)
+		return err
+	}()); exit != exitcode.Unavailable || got != reasons.HTTPStatus {
+		t.Fatalf("http status got %d/%s", exit, got)
+	}
+
+	badJSON := serveBody(t, "not json")
+	cfg, ov = fixtureConfig(t, badJSON.URL)
+	if exit, got := code(t, func() error {
+		_, err := promclient.Query(context.Background(), cfg, ov, "up_all", "", fixedNow)
+		return err
+	}()); exit != exitcode.Unavailable || got != reasons.HTTPStatus {
+		t.Fatalf("bad json got %d/%s", exit, got)
+	}
+}
+
+// TestQuerySeriesCapBoundary accepts exactly the configured cap and refuses
+// one more result.
+func TestQuerySeriesCapBoundary(t *testing.T) {
+	series := func(n int) string {
+		items := make([]string, n)
+		for i := range items {
+			items[i] = `{"metric":{"instance":"core"},"value":[1,"1"]}`
+		}
+		return `{"status":"success","data":{"resultType":"vector","result":[` + strings.Join(items, ",") + `]}}`
+	}
+	for _, tc := range []struct {
+		n       int
+		wantErr bool
+	}{
+		{3, false},
+		{4, true},
+	} {
+		srv := serveBody(t, series(tc.n))
+		cfg, ov := fixtureConfig(t, srv.URL)
+		doc, err := promclient.Query(context.Background(), cfg, ov, "small_cap", "", fixedNow)
+		if tc.wantErr {
+			if exit, got := code(t, err); exit != exitcode.Unavailable || got != reasons.SeriesCap {
+				t.Errorf("%d series: got %d/%s, want series_cap", tc.n, exit, got)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("%d series refused: %v", tc.n, err)
+		}
+		if doc == nil || len(doc.Series) != tc.n {
+			t.Errorf("%d series: %+v", tc.n, doc)
+		}
+	}
+}
+
+// TestQueryTieOrdering pins the full host/job/value sort order, including
+// equal series.
+func TestQueryTieOrdering(t *testing.T) {
+	const body = `{"status":"success","data":{"resultType":"vector","result":[
+		{"metric":{"instance":"spoke.example.invalid:9100","job":"node"},"value":[1,"2"]},
+		{"metric":{"instance":"core.example.invalid:9100","job":"b"},"value":[1,"3"]},
+		{"metric":{"instance":"core.example.invalid:9100","job":"a"},"value":[1,"3"]},
+		{"metric":{"instance":"core.example.invalid:9100","job":"a"},"value":[1,"1"]},
+		{"metric":{"instance":"core.example.invalid:9100","job":"a"},"value":[1,"1"]}
+	]}}`
+	srv := serveBody(t, body)
+	cfg, ov := fixtureConfig(t, srv.URL)
+	doc, err := promclient.Query(context.Background(), cfg, ov, "up_all", "", fixedNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []struct{ host, job, value string }{
+		{"core", "a", "1"},
+		{"core", "a", "1"},
+		{"core", "a", "3"},
+		{"core", "b", "3"},
+		{"spoke", "node", "2"},
+	}
+	if len(doc.Series) != len(want) {
+		t.Fatalf("series = %+v", doc.Series)
+	}
+	for i, w := range want {
+		got := doc.Series[i]
+		if got.Host != w.host || got.Job != w.job || got.Value != w.value {
+			t.Errorf("series[%d] = %+v, want %+v", i, got, w)
+		}
+	}
+}
+
+// TestQueryZeroNowOmitsTime verifies the optional time parameter is omitted
+// when the caller supplies no clock.
+func TestQueryZeroNowOmitsTime(t *testing.T) {
+	hasTime := make(chan bool, 1)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hasTime <- r.URL.Query().Has("time")
+		w.Header().Set("Content-Type", "application/json")
+		if _, err := w.Write([]byte(`{"status":"success","data":{"resultType":"vector","result":[]}}`)); err != nil {
+			t.Error(err)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	cfg, ov := fixtureConfig(t, srv.URL)
+	if _, err := promclient.Query(context.Background(), cfg, ov, "up_all", "", time.Time{}); err != nil {
+		t.Fatalf("zero now: %v", err)
+	}
+	if <-hasTime {
+		t.Fatal("zero now sent a time parameter")
+	}
+}

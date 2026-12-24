@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -615,5 +616,125 @@ func TestConfigDeclaration(t *testing.T) {
 				t.Fatalf("code = %d, want %d", got, exitcode.Usage)
 			}
 		})
+	}
+}
+
+// TestConfigValidationEdges covers the validation helpers' rejection branches
+// that the fixture set does not reach.
+func TestConfigValidationEdges(t *testing.T) {
+	const withProm = minimal + "backends:\n  - id: prom\n    kind: prom\n"
+	cases := map[string]string{
+		"bad backend id":        minimal + "backends:\n  - id: 1prom\n    kind: prom\n",
+		"unknown backend kind":  minimal + "backends:\n  - id: prom\n    kind: loki\n",
+		"bad backend vantage":   minimal + "backends:\n  - id: prom\n    kind: prom\n    vantage: Bad\n",
+		"bad query name":        withProm + "queries:\n  - name: Q\n    backend: prom\n    expr: up\n",
+		"bad query timeout":     withProm + "queries:\n  - name: q\n    backend: prom\n    expr: up\n    timeout: 0s\n",
+		"negative max series":   withProm + "queries:\n  - name: q\n    backend: prom\n    expr: up\n    max_series: -1\n",
+		"max series over cap":   withProm + "queries:\n  - name: q\n    backend: prom\n    expr: up\n    max_series: 201\n",
+		"empty query expr":      withProm + "queries:\n  - name: q\n    backend: prom\n    expr: \"\"\n",
+		"multi-line query expr": withProm + "queries:\n  - name: q\n    backend: prom\n    expr: \"up\\n\"\n",
+		"long query expr":       withProm + "queries:\n  - name: q\n    backend: prom\n    expr: \"" + strings.Repeat("a", 2049) + "\"\n",
+	}
+	dir := t.TempDir()
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := config.Load(writeFile(t, dir, strings.ReplaceAll(name, " ", "-")+".yaml", body))
+			if err == nil {
+				t.Fatal("loaded, want a refusal")
+			}
+			if got := codeOf(t, err); got != exitcode.Usage {
+				t.Fatalf("exit %d, want %d (%v)", got, exitcode.Usage, err)
+			}
+		})
+	}
+}
+
+// TestConfigValidationBoundaries accepts the exact maximum sizes the checks
+// compare against.
+func TestConfigValidationBoundaries(t *testing.T) {
+	dir := t.TempDir()
+	expr := strings.Repeat("a", 2048)
+	for _, maxSeries := range []int{1, 200} {
+		body := minimal + "backends:\n  - id: prom\n    kind: prom\nqueries:\n  - name: q\n    backend: prom\n    expr: \"" + expr + "\"\n    timeout: 10s\n    max_series: " + fmt.Sprint(maxSeries) + "\n"
+		c, err := config.Load(writeFile(t, dir, "boundary"+fmt.Sprint(maxSeries)+".yaml", body))
+		if err != nil {
+			t.Fatalf("max_series %d: load boundary config: %v", maxSeries, err)
+		}
+		q, ok := c.Query("q")
+		if !ok || len(q.Expr) != 2048 || q.Timeout != "10s" || q.MaxSeries != maxSeries {
+			t.Fatalf("max_series %d: query = %+v ok=%v", maxSeries, q, ok)
+		}
+	}
+}
+
+// TestOverlayValidationEdges covers overlay validation and address-shape
+// rejection branches.
+func TestOverlayValidationEdges(t *testing.T) {
+	cases := map[string]string{
+		"bad backend slug": `apiVersion: vigil.overlay/v0
+backends:
+  - id: 1prom
+    address: http://prom.example.invalid:9090
+`,
+		"duplicate backend id": `apiVersion: vigil.overlay/v0
+backends:
+  - id: prom
+    address: http://a.example.invalid:9090
+  - id: prom
+    address: http://b.example.invalid:9090
+`,
+		"bad host slug": `apiVersion: vigil.overlay/v0
+backends:
+  - id: prom
+    address: http://prom.example.invalid:9090
+hosts:
+  - slug: 1core
+    instances: [core.example.invalid:9100]
+`,
+		"malformed address": `apiVersion: vigil.overlay/v0
+backends:
+  - id: prom
+    address: "http://[::1"
+`,
+		"address scheme": `apiVersion: vigil.overlay/v0
+backends:
+  - id: prom
+    address: ftp://prom.example.invalid:9090
+`,
+		"address no host": `apiVersion: vigil.overlay/v0
+backends:
+  - id: prom
+    address: "http:///path"
+`,
+		"address fragment": `apiVersion: vigil.overlay/v0
+backends:
+  - id: prom
+    address: "http://prom.example.invalid:9090/#frag"
+`,
+	}
+	dir := t.TempDir()
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := config.LoadOverlay(writeFile(t, dir, strings.ReplaceAll(name, " ", "-")+".yaml", body))
+			if err == nil {
+				t.Fatal("loaded, want a refusal")
+			}
+			if got := codeOf(t, err); got != exitcode.Usage {
+				t.Fatalf("exit %d, want %d (%v)", got, exitcode.Usage, err)
+			}
+		})
+	}
+}
+
+// TestOverlayHTTPSAddressAccepted keeps both accepted schemes live.
+func TestOverlayHTTPSAddressAccepted(t *testing.T) {
+	dir := t.TempDir()
+	_, err := config.LoadOverlay(writeFile(t, dir, "https.yaml", `apiVersion: vigil.overlay/v0
+backends:
+  - id: prom
+    address: https://prom.example.invalid:9090
+`))
+	if err != nil {
+		t.Fatalf("https overlay: %v", err)
 	}
 }
