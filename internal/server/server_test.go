@@ -22,7 +22,8 @@ import (
 
 func loopbackAddr(t *testing.T) string {
 	t.Helper()
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	var lc net.ListenConfig
+	ln, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,6 +32,15 @@ func loopbackAddr(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return addr
+}
+
+func waitReady(t *testing.T, ready <-chan struct{}) {
+	t.Helper()
+	select {
+	case <-ready:
+	case <-time.After(3 * time.Second):
+		t.Fatal("server did not start")
+	}
 }
 
 func tokenFile(t *testing.T, secret string, mode os.FileMode) string {
@@ -47,35 +57,33 @@ func tokenHash(t *testing.T, secret string) [32]byte {
 	return sha256.Sum256([]byte(secret))
 }
 
-func startServer(t *testing.T, addr string, read, signal [32]byte, build DocumentBuilder) (context.CancelFunc, string) {
+func startServer(t *testing.T, addr string, read, signal [32]byte, build DocumentBuilder) (func(), string) {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	store := signals.NewStore()
+	ready := make(chan struct{})
 	errCh := make(chan error, 1)
 	go func() {
 		errCh <- Run(ctx, Options{
 			Listen: addr, ReadToken: read, SignalToken: signal, Build: build,
 			Signals: store, Limiter: &signals.Limiter{},
+			OnListen: func() { close(ready) },
 		})
 	}()
-	deadline := time.Now().Add(2 * time.Second)
-	for time.Now().Before(deadline) {
-		conn, err := net.DialTimeout("tcp", addr, 50*time.Millisecond)
-		if err == nil {
-			if closeErr := conn.Close(); closeErr != nil {
-				t.Fatal(closeErr)
-			}
-			return cancel, addr
+	t.Cleanup(cancel)
+	waitReady(t, ready)
+	stop := func() {
+		cancel()
+		if err := <-errCh; err != nil {
+			t.Errorf("Run: %v", err)
 		}
-		time.Sleep(10 * time.Millisecond)
 	}
-	t.Fatal("server did not start")
-	return nil, ""
+	return stop, addr
 }
 
 func get(t *testing.T, url, token string) (int, string) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, url, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,13 +159,16 @@ func TestRoutesAuthAndErrors(t *testing.T) {
 	if code != http.StatusNotFound || !strings.Contains(body, `"not_found"`) {
 		t.Fatalf("unknown = %d %q", code, body)
 	}
-	req, err := http.NewRequest(http.MethodPost, base+"/v0/summary", nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+"/v0/summary", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	req.Header.Set("Authorization", "Bearer "+secret)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadAll(resp.Body); err != nil {
 		t.Fatal(err)
 	}
 	if err := resp.Body.Close(); err != nil {
@@ -170,13 +181,16 @@ func TestRoutesAuthAndErrors(t *testing.T) {
 	if code != http.StatusOK || body != "[]\n" {
 		t.Fatalf("signals GET = %d %q, want empty list", code, body)
 	}
-	reqSig, err := http.NewRequest(http.MethodPost, base+"/v0/signals", strings.NewReader(`{"apiVersion":"vigil.signal/v0","source":"deploy","kind":"k","severity":"info"}`))
+	reqSig, err := http.NewRequestWithContext(t.Context(), http.MethodPost, base+"/v0/signals", strings.NewReader(`{"apiVersion":"vigil.signal/v0","source":"deploy","kind":"k","severity":"info"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
 	reqSig.Header.Set("Authorization", "Bearer "+secret)
 	respSig, err := http.DefaultClient.Do(reqSig)
 	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.ReadAll(respSig.Body); err != nil {
 		t.Fatal(err)
 	}
 	if err := respSig.Body.Close(); err != nil {
@@ -237,7 +251,8 @@ func TestRunRejectsZeroSignalToken(t *testing.T) {
 }
 
 func TestRunReturnsServeError(t *testing.T) {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	var lc net.ListenConfig
+	ln, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,13 +275,15 @@ func TestShutdown(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	store := signals.NewStore()
+	ready := make(chan struct{})
 	go func() {
 		done <- Run(ctx, Options{
 			Listen: addr, ReadToken: tokenHash(t, "s"), SignalToken: tokenHash(t, "s"),
 			Build: staticDoc(t), Signals: store, Limiter: &signals.Limiter{},
+			OnListen: func() { close(ready) },
 		})
 	}()
-	time.Sleep(100 * time.Millisecond)
+	waitReady(t, ready)
 	cancel()
 	select {
 	case err := <-done:
@@ -291,7 +308,7 @@ func TestZeroBackendDial(t *testing.T) {
 	client := &http.Client{Transport: transport}
 	cancel, _ := startServer(t, addr, tokenHash(t, "s"), tokenHash(t, "s"), staticDoc(t))
 	defer cancel()
-	req, err := http.NewRequest(http.MethodGet, "http://"+addr+"/v0/sources", nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+"/v0/sources", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

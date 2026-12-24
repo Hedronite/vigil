@@ -16,6 +16,9 @@ import (
 // server's five seconds.
 var serveShutdownTimeout time.Duration
 
+// serveOnListen, when set by tests, runs once the listener is open.
+var serveOnListen func()
+
 func runServe(ctx context.Context, inv Invocation, allowNonLoopback bool) error {
 	cfg, err := loadSummaryConfig(inv)
 	if err != nil {
@@ -77,6 +80,7 @@ func runServe(ctx context.Context, inv Invocation, allowNonLoopback bool) error 
 		VantageTokens:    vantageTokens,
 		AllowNonLoopback: allowNonLoopback, Build: build, SkewBudget: skew,
 		ShutdownTimeout: serveShutdownTimeout,
+		OnListen:        serveOnListen,
 		Signals:         ring, Limiter: &signals.Limiter{}, Now: clock,
 	}); err != nil {
 		return serveFailure(err, cfg.Listen)

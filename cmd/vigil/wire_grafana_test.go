@@ -74,7 +74,9 @@ func grafanaServer(t *testing.T, status int, ctype, body string) (*httptest.Serv
 		hits.Add(1)
 		w.Header().Set("Content-Type", ctype)
 		w.WriteHeader(status)
-		_, _ = w.Write([]byte(body))
+		if _, err := w.Write([]byte(body)); err != nil {
+			t.Errorf("write body: %v", err)
+		}
 	}))
 	t.Cleanup(srv.Close)
 	return srv, hits
@@ -253,7 +255,9 @@ func TestSourcesRowsAreData(t *testing.T) {
 			t.Fatalf("%s: not JSON: %v", tc.name, err)
 		}
 		var raw any
-		_ = json.Unmarshal([]byte(out), &raw)
+		if err := json.Unmarshal([]byte(out), &raw); err != nil {
+			t.Fatalf("%s: stdout is not JSON: %v", tc.name, err)
+		}
 		if err := loadSchema(t, "vigil.sources.v0.schema.json").Validate(raw); err != nil {
 			t.Errorf("%s: not vigil.sources/v0: %v\n%s", tc.name, err, out)
 		}

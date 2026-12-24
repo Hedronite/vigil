@@ -46,7 +46,9 @@ func serveFixture(t *testing.T, name string) (*httptest.Server, *string) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path = r.URL.Path
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write(body)
+		if _, err := w.Write(body); err != nil {
+			return
+		}
 	}))
 	t.Cleanup(srv.Close)
 	return srv, &path
@@ -57,7 +59,9 @@ func serveBody(t *testing.T, body string) *httptest.Server {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(body))
+		if _, err := w.Write([]byte(body)); err != nil {
+			return
+		}
 	}))
 	t.Cleanup(srv.Close)
 	return srv
@@ -278,7 +282,10 @@ func TestQueryRules(t *testing.T) {
 		if err != nil {
 			t.Fatalf("query: %v", err)
 		}
-		out, _ := json.Marshal(doc)
+		out, err := json.Marshal(doc)
+		if err != nil {
+			t.Fatalf("marshal: %v", err)
+		}
 		if !strings.Contains(string(out), `"series":[]`) {
 			t.Errorf("empty answer did not marshal to an empty array: %s", out)
 		}
@@ -376,7 +383,9 @@ func TestQueryRules(t *testing.T) {
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			chunk := strings.Repeat("x", 1<<20)
 			for range 9 {
-				_, _ = w.Write([]byte(chunk))
+				if _, err := w.Write([]byte(chunk)); err != nil {
+					return
+				}
 			}
 		}))
 		t.Cleanup(srv.Close)
@@ -419,8 +428,12 @@ func validateAgainst(t *testing.T, schemaFile string, doc any) {
 		if err := json.Unmarshal(b, &raw); err != nil {
 			t.Fatalf("decode %s: %v", path, err)
 		}
-		id, _ := raw.(map[string]any)["$id"].(string)
-		if id == "" {
+		obj, ok := raw.(map[string]any)
+		if !ok {
+			t.Fatalf("%s: schema is not an object", path)
+		}
+		id, ok := obj["$id"].(string)
+		if !ok || id == "" {
 			t.Fatalf("%s: missing $id", path)
 		}
 		if err := c.AddResource(id, raw); err != nil {
@@ -452,6 +465,8 @@ func validateAgainst(t *testing.T, schemaFile string, doc any) {
 // would allow three, which is the defect this test exists for.
 func TestInFlightBound(t *testing.T) {
 	var inFlight, peak int32
+	entered := make(chan struct{}, 3)
+	release := make(chan struct{})
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := atomic.AddInt32(&inFlight, 1)
 		for {
@@ -460,10 +475,13 @@ func TestInFlightBound(t *testing.T) {
 				break
 			}
 		}
-		time.Sleep(40 * time.Millisecond)
+		entered <- struct{}{}
+		<-release
 		atomic.AddInt32(&inFlight, -1)
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"status":"success","data":{"activeTargets":[]}}`))
+		if _, err := w.Write([]byte(`{"status":"success","data":{"activeTargets":[]}}`)); err != nil {
+			return
+		}
 	}))
 	t.Cleanup(srv.Close)
 
@@ -476,6 +494,9 @@ func TestInFlightBound(t *testing.T) {
 			}
 		})
 	}
+	<-entered
+	<-entered
+	close(release)
 	wg.Wait()
 
 	if got := atomic.LoadInt32(&peak); got > 2 {

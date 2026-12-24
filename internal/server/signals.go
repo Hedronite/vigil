@@ -114,10 +114,10 @@ func writeAccepted(w http.ResponseWriter, opts Options, body []byte) {
 }
 
 func pruneSignals(ctx context.Context, store *signals.Store, now func() time.Time) {
-	pruneSignalsEvery(ctx, store, now, signalPruneInterval)
+	pruneSignalsEvery(ctx, store, now, signalPruneInterval, nil)
 }
 
-func pruneSignalsEvery(ctx context.Context, store *signals.Store, now func() time.Time, every time.Duration) {
+func pruneSignalsEvery(ctx context.Context, store *signals.Store, now func() time.Time, every time.Duration, onPrune func()) {
 	if store == nil {
 		return
 	}
@@ -129,6 +129,9 @@ func pruneSignalsEvery(ctx context.Context, store *signals.Store, now func() tim
 			return
 		case <-tick.C:
 			store.Prune(now())
+			if onPrune != nil {
+				onPrune()
+			}
 		}
 	}
 }

@@ -19,7 +19,7 @@ import (
 
 func postSignal(t *testing.T, addr, token string, body []byte) (int, string) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodPost, "http://"+addr+"/v0/signals", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+addr+"/v0/signals", bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,10 +169,11 @@ func TestServeSignalPostAccepted(t *testing.T) {
 	addr := listenFromConfig(t, cfg)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	ready := expectListen(t)
 	go func() {
 		_ = run(ctx, []string{"serve", "--config", cfg, "--now", pinned}, io.Discard, io.Discard, liveHandlers())
 	}()
-	waitListen(t, addr)
+	waitListen(t, ready)
 	body := []byte(`{"apiVersion":"vigil.signal/v0","source":"deploy","kind":"roll","severity":"info"}`)
 	code, out := postSignal(t, addr, sigTok, body)
 	if code != http.StatusCreated {
@@ -189,12 +190,13 @@ func TestServeSignalFloodSummaryStable(t *testing.T) {
 	cfg, readTok, sigTok := serveFixture(t)
 	addr := listenFromConfig(t, cfg)
 	ctx := t.Context()
+	ready := expectListen(t)
 	go func() {
 		if code := run(ctx, []string{"serve", "--config", cfg, "--now", pinned}, io.Discard, io.Discard, liveHandlers()); code != 0 {
 			t.Errorf("serve exit %d", code)
 		}
 	}()
-	waitListen(t, addr)
+	waitListen(t, ready)
 	before, code := fetchSummary(t, addr, readTok)
 	if code != http.StatusOK {
 		t.Fatalf("summary before %d", code)
@@ -243,10 +245,11 @@ func TestServeSignalPostAuth(t *testing.T) {
 	cfg, readTok, sigTok := serveFixture(t)
 	addr := listenFromConfig(t, cfg)
 	ctx := t.Context()
+	ready := expectListen(t)
 	go func() {
 		_ = run(ctx, []string{"serve", "--config", cfg, "--now", pinned}, io.Discard, io.Discard, liveHandlers())
 	}()
-	waitListen(t, addr)
+	waitListen(t, ready)
 	body := []byte(`{"apiVersion":"vigil.signal/v0","source":"d","kind":"k","severity":"info"}`)
 	for _, tok := range []string{"", readTok} {
 		code, out := postSignal(t, addr, tok, body)

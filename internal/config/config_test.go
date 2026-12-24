@@ -58,8 +58,14 @@ func wildcardFixture(name string) bool {
 // defect implies.
 func TestConfigFixtures(t *testing.T) {
 	root := repoRoot(t)
-	valid, _ := filepath.Glob(filepath.Join(root, "testdata", "config", "valid", "*.yaml"))
-	invalid, _ := filepath.Glob(filepath.Join(root, "testdata", "config", "invalid", "*.yaml"))
+	valid, err := filepath.Glob(filepath.Join(root, "testdata", "config", "valid", "*.yaml"))
+	if err != nil {
+		t.Fatalf("glob valid configs: %v", err)
+	}
+	invalid, err := filepath.Glob(filepath.Join(root, "testdata", "config", "invalid", "*.yaml"))
+	if err != nil {
+		t.Fatalf("glob invalid configs: %v", err)
+	}
 	if len(valid) == 0 || len(invalid) == 0 {
 		t.Fatalf("found %d valid and %d invalid config fixtures", len(valid), len(invalid))
 	}
@@ -517,7 +523,10 @@ func FuzzConfig(f *testing.F) {
 		filepath.Join(root, "testdata", "config", "valid", "*.yaml"),
 		filepath.Join(root, "testdata", "config", "invalid", "*.yaml"),
 	} {
-		paths, _ := filepath.Glob(pattern)
+		paths, err := filepath.Glob(pattern)
+		if err != nil {
+			f.Fatalf("glob %s: %v", pattern, err)
+		}
 		for _, path := range paths {
 			if b, err := os.ReadFile(path); err == nil {
 				f.Add(b)

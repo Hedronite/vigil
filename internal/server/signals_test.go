@@ -21,7 +21,7 @@ func TestPostSignalBodyCap(t *testing.T) {
 		SignalToken: sig, Signals: store, Limiter: &signals.Limiter{}, Now: func() time.Time { return now },
 	})
 	big := bytes.Repeat([]byte("x"), signals.MaxBody+10)
-	req := httptest.NewRequest(http.MethodPost, "/v0/signals", bytes.NewReader(big))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v0/signals", bytes.NewReader(big))
 	req.RemoteAddr = "127.0.0.1:1234"
 	req.Header.Set("Authorization", "Bearer sig")
 	rec := httptest.NewRecorder()
@@ -35,7 +35,7 @@ func TestPostSignalBodyCap(t *testing.T) {
 func TestPostSignalNilDeps(t *testing.T) {
 	now := time.Date(2026, 11, 13, 18, 0, 0, 0, time.UTC)
 	body := []byte(`{"apiVersion":"vigil.signal/v0","source":"d","kind":"k","severity":"info"}`)
-	req := httptest.NewRequest(http.MethodPost, "/v0/signals", bytes.NewReader(body))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v0/signals", bytes.NewReader(body))
 	req.RemoteAddr = "127.0.0.1:1"
 	req.Header.Set("Authorization", "Bearer sig")
 	rec := httptest.NewRecorder()
@@ -46,7 +46,7 @@ func TestPostSignalNilDeps(t *testing.T) {
 		t.Fatalf("nil deps = %d", rec.Code)
 	}
 	store := signals.NewStore()
-	req2 := httptest.NewRequest(http.MethodPost, "/v0/signals", bytes.NewReader(body))
+	req2 := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v0/signals", bytes.NewReader(body))
 	req2.RemoteAddr = "127.0.0.1:1"
 	req2.Header.Set("Authorization", "Bearer sig")
 	rec2 := httptest.NewRecorder()
@@ -73,7 +73,7 @@ func TestPostSignalBodyLengthBoundary(t *testing.T) {
 		{signals.MaxBody, http.StatusBadRequest, "invalid_signal"},
 	} {
 		body := bytes.Repeat([]byte("x"), tc.size)
-		req := httptest.NewRequest(http.MethodPost, "/v0/signals", bytes.NewReader(body))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v0/signals", bytes.NewReader(body))
 		req.RemoteAddr = "127.0.0.1:1"
 		req.Header.Set("Authorization", "Bearer sig")
 		rec := httptest.NewRecorder()
@@ -91,7 +91,7 @@ func TestPostSignalBadRemoteAddr(t *testing.T) {
 		SignalToken: tokenHash(t, "sig"), Signals: signals.NewStore(),
 		Limiter: &signals.Limiter{}, Now: func() time.Time { return now },
 	})
-	req := httptest.NewRequest(http.MethodPost, "/v0/signals", strings.NewReader(`{"apiVersion":"vigil.signal/v0","source":"d","kind":"k","severity":"info"}`))
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v0/signals", strings.NewReader(`{"apiVersion":"vigil.signal/v0","source":"d","kind":"k","severity":"info"}`))
 	req.RemoteAddr = "not-host-port"
 	req.Header.Set("Authorization", "Bearer sig")
 	rec := httptest.NewRecorder()
@@ -136,7 +136,7 @@ func TestPostSignalRateLimited(t *testing.T) {
 	})
 	body := []byte(`{"apiVersion":"vigil.signal/v0","source":"d","kind":"k","severity":"info"}`)
 	for i := range 11 {
-		req := httptest.NewRequest(http.MethodPost, "/v0/signals", bytes.NewReader(body))
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v0/signals", bytes.NewReader(body))
 		req.RemoteAddr = "192.0.2.7:1234"
 		req.Header.Set("Authorization", "Bearer sig")
 		rec := httptest.NewRecorder()

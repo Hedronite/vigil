@@ -113,8 +113,8 @@ func Code(err error) string {
 
 var errRedirect = errors.New("redirect refused")
 
-// Client is the bounded client for one backend.
-type Client struct {
+// HTTPClient is the bounded client for one backend.
+type HTTPClient struct {
 	base    url.URL
 	maxBody int64
 	timeout time.Duration
@@ -122,19 +122,19 @@ type Client struct {
 	sem     chan struct{}
 }
 
-// New validates cfg and builds the Client.
-func New(cfg Config) (*Client, error) { return newClient(cfg, nil) }
+// New validates cfg and builds the HTTPClient.
+func New(cfg Config) (*HTTPClient, error) { return newClient(cfg, nil) }
 
 type dialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
 
 // newClient is New with a test hook for the dialer. A nil dial uses the
 // system dialer.
-func newClient(cfg Config, dial dialFunc) (*Client, error) {
+func newClient(cfg Config, dial dialFunc) (*HTTPClient, error) {
 	base, err := parseBase(cfg.Base)
 	if err != nil {
 		return nil, err
 	}
-	c := &Client{
+	c := &HTTPClient{
 		base:    *base,
 		maxBody: capBody(cfg.MaxBody, HardMaxBody),
 		timeout: capTimeout(cfg.Timeout, DefaultTimeout),
@@ -158,6 +158,7 @@ func newClient(cfg Config, dial dialFunc) (*Client, error) {
 	}
 	c.hc = &http.Client{
 		Transport: tr,
+		Timeout:   HardMaxTimeout,
 		CheckRedirect: func(*http.Request, []*http.Request) error {
 			return errRedirect
 		},
@@ -231,7 +232,7 @@ func validPath(p string) bool {
 // Get performs one bounded GET. A redirect, a transport failure, a deadline
 // or an oversize body comes back as an *Error; any other status comes back in
 // the Response.
-func (c *Client) Get(ctx context.Context, req Request) (*Response, error) {
+func (c *HTTPClient) Get(ctx context.Context, req Request) (*Response, error) {
 	if !validPath(req.Path) {
 		return nil, &Error{Code: "invalid_path"}
 	}
@@ -289,7 +290,7 @@ func (c *Client) Get(ctx context.Context, req Request) (*Response, error) {
 // request is the one request a call puts on the wire: a GET of the base plus
 // the fixed path and the encoded query, with Vigil's headers and, when the
 // caller gave one, the bearer token.
-func (c *Client) request(ctx context.Context, req Request) (*http.Request, error) {
+func (c *HTTPClient) request(ctx context.Context, req Request) (*http.Request, error) {
 	u := c.base
 	u.Path += req.Path
 	u.RawQuery = req.Query.Encode()

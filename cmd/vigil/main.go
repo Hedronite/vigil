@@ -39,8 +39,7 @@ func runRecovered(ctx context.Context, args []string, stdout, stderr io.Writer) 
 func runRecoveredWith(f func() int, stderr io.Writer) (code int) {
 	defer func() {
 		if r := recover(); r != nil {
-			writeError(stderr, exitcode.New(exitcode.Internal, "internal"))
-			code = exitcode.Internal
+			code = writeError(stderr, exitcode.New(exitcode.Internal, "internal")).Exit
 		}
 	}()
 	return f()

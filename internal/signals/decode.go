@@ -48,7 +48,7 @@ func DecodePost(body []byte) (PostFields, error) {
 	dec.DisallowUnknownFields()
 	var in inbound
 	if err := dec.Decode(&in); err != nil {
-		return PostFields{}, fmt.Errorf("%w: %v", errInvalid, err)
+		return PostFields{}, fmt.Errorf("%w: %w", errInvalid, err)
 	}
 	return validateInbound(in)
 }

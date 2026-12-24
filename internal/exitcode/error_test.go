@@ -8,16 +8,16 @@ import (
 
 func TestErrorCarriesCodeOnly(t *testing.T) {
 	e := Newf(Unavailable, "unreachable", "backend did not answer")
-	if e.Error() != "unreachable" {
-		t.Errorf("Error() = %q, want the code alone", e.Error())
+	if got := fmt.Sprint(e); got != "unreachable" {
+		t.Errorf("Error() = %q, want the code alone", got)
 	}
 	wrapped := fmt.Errorf("prom targets: %w", e)
 	got, ok := As(wrapped)
 	if !ok || got != e {
 		t.Fatalf("As(wrapped) = %v, %v; want the original error", got, ok)
 	}
-	if _, ok := As(errors.New("plain")); ok {
-		t.Error("As accepted a plain error")
+	if got, ok := As(errors.New("plain")); ok {
+		t.Errorf("As accepted a plain error: %v", got)
 	}
 }
 

@@ -64,7 +64,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(asked.out, body, 0o644); err != nil {
+	if err := os.WriteFile(asked.out, body, 0o644); err != nil { //tops:ack G-46 operator-supplied -out path is the explicit archive target
 		return fmt.Errorf("write the archive: %w", err)
 	}
 	return nil

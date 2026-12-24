@@ -12,8 +12,8 @@ import (
 
 var registry = struct {
 	mu      sync.Mutex
-	clients map[string]*Client
-}{clients: map[string]*Client{}}
+	clients map[string]*HTTPClient
+}{clients: map[string]*HTTPClient{}}
 
 // ForBackend returns the process-wide Client for the backend id, building it
 // from cfg on the first call. Later calls return the same Client, and their
@@ -28,12 +28,12 @@ var registry = struct {
 //
 // A configuration that fails to build is an error and is not remembered, so a
 // later call with a good one succeeds. ForBackend is safe for concurrent use.
-func ForBackend(id string, cfg Config) (*Client, error) {
+func ForBackend(id string, cfg Config) (*HTTPClient, error) {
 	return forBackend(id, cfg, nil)
 }
 
 // forBackend is ForBackend with the test hook for the dialer.
-func forBackend(id string, cfg Config, dial dialFunc) (*Client, error) {
+func forBackend(id string, cfg Config, dial dialFunc) (*HTTPClient, error) {
 	if id == "" {
 		return nil, &Error{Code: "invalid_backend"}
 	}
@@ -53,6 +53,6 @@ func forBackend(id string, cfg Config, dial dialFunc) (*Client, error) {
 // resetRegistry forgets every Client. Only tests call it.
 func resetRegistry() {
 	registry.mu.Lock()
-	registry.clients = map[string]*Client{}
+	registry.clients = map[string]*HTTPClient{}
 	registry.mu.Unlock()
 }

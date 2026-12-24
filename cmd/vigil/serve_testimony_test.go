@@ -50,7 +50,7 @@ tokens:
 	return writeText(t, "config.yaml", cfg), readSecret, testimonySecret, addr
 }
 
-func startPushServe(t *testing.T, cfgPath string, nowFn func() time.Time) context.CancelFunc {
+func startPushServe(t *testing.T, cfgPath string, nowFn func() time.Time) (context.CancelFunc, <-chan struct{}) {
 	t.Helper()
 	cfg, err := config.Load(cfgPath)
 	if err != nil {
@@ -76,11 +76,13 @@ func startPushServe(t *testing.T, cfgPath string, nowFn func() time.Time) contex
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	errCh := make(chan error, 1)
+	ready := make(chan struct{})
 	go func() {
 		errCh <- server.Run(ctx, server.Options{
 			Listen: cfg.Listen, ReadToken: read, SignalToken: sig, TestimonyToken: testimonyHash,
 			Testimony: testimony, Config: cfg, State: st, Build: build, SkewBudget: skew,
-			Signals: signals.NewStore(), Limiter: &signals.Limiter{}, Now: nowFn,
+			OnListen: func() { close(ready) },
+			Signals:  signals.NewStore(), Limiter: &signals.Limiter{}, Now: nowFn,
 		})
 	}()
 	t.Cleanup(func() {
@@ -89,12 +91,12 @@ func startPushServe(t *testing.T, cfgPath string, nowFn func() time.Time) contex
 			t.Errorf("serve: %v", err)
 		}
 	})
-	return cancel
+	return cancel, ready
 }
 
 func postTestimonyURL(t *testing.T, addr, token string, body []byte) (int, string) {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodPost, "http://"+addr+"/v0/testimony/simplex", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+addr+"/v0/testimony/simplex", bytes.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +120,7 @@ func postTestimonyURL(t *testing.T, addr, token string, body []byte) (int, strin
 
 func getSummaryDoc(t *testing.T, addr, readToken string) summary.Document {
 	t.Helper()
-	req, err := http.NewRequest(http.MethodGet, "http://"+addr+"/v0/summary", nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+"/v0/summary", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,8 +158,8 @@ func TestServeTestimonyEndToEnd(t *testing.T) {
 		defer nowMu.Unlock()
 		return cur
 	}
-	startPushServe(t, cfgPath, nowFn)
-	waitListen(t, addr)
+	_, ready := startPushServe(t, cfgPath, nowFn)
+	waitListen(t, ready)
 	green := []byte(vendoredDoc(t, "green"))
 	code, _ := postTestimonyURL(t, addr, witTok, green)
 	if code != http.StatusAccepted {
@@ -204,8 +206,8 @@ func TestServeTestimonyNeverUsesPathRef(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "must-not-exist.json")
 	t.Setenv("VIGIL_TEST_SIMPLEX", path)
 	nowFn := func() time.Time { return generated }
-	startPushServe(t, cfgPath, nowFn)
-	waitListen(t, addr)
+	_, ready := startPushServe(t, cfgPath, nowFn)
+	waitListen(t, ready)
 	code, _ := postTestimonyURL(t, addr, witTok, []byte(vendoredDoc(t, "green")))
 	if code != http.StatusAccepted {
 		t.Fatalf("post: %d", code)

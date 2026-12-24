@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"flag"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -62,6 +63,18 @@ type kase struct {
 	noTableGolden bool
 }
 
+// renderDoc adapts a typed renderer to the case table, refusing a document of
+// the wrong kind instead of panicking.
+func renderDoc[T any](render func(io.Writer, *T) error) func(io.Writer, any) error {
+	return func(w io.Writer, doc any) error {
+		typed, ok := doc.(*T)
+		if !ok {
+			return fmt.Errorf("unexpected document %T", doc)
+		}
+		return render(w, typed)
+	}
+}
+
 // cases pins every valid fixture the schemas offer, so a backend fixture
 // that stops rendering surfaces here. The names double as the golden names.
 func cases() []kase {
@@ -69,48 +82,48 @@ func cases() []kase {
 		{
 			name: "mixed", kind: "targets", schema: "vigil.targets.v0.schema.json",
 			decode: decode[promclient.TargetsDoc],
-			render: func(w io.Writer, doc any) error { return render.Targets(w, doc.(*promclient.TargetsDoc)) },
+			render: renderDoc(render.Targets),
 		},
 		{
 			name: "empty", kind: "targets", schema: "vigil.targets.v0.schema.json",
 			decode: decode[promclient.TargetsDoc],
-			render: func(w io.Writer, doc any) error { return render.Targets(w, doc.(*promclient.TargetsDoc)) },
+			render: renderDoc(render.Targets),
 		},
 		{
 			name: "one-host", kind: "query", schema: "vigil.query.v0.schema.json",
 			decode: decode[promclient.QueryDoc],
-			render: func(w io.Writer, doc any) error { return render.Query(w, doc.(*promclient.QueryDoc)) },
+			render: renderDoc(render.Query),
 		},
 		{
 			name: "all-hosts", kind: "query", schema: "vigil.query.v0.schema.json",
 			decode: decode[promclient.QueryDoc],
-			render: func(w io.Writer, doc any) error { return render.Query(w, doc.(*promclient.QueryDoc)) },
+			render: renderDoc(render.Query),
 		},
 		{
 			name: "special-values", kind: "query", schema: "vigil.query.v0.schema.json",
 			noTableGolden: true,
 			decode:        decode[promclient.QueryDoc],
-			render:        func(w io.Writer, doc any) error { return render.Query(w, doc.(*promclient.QueryDoc)) },
+			render:        renderDoc(render.Query),
 		},
 		{
 			name: "ok", kind: "health", schema: "vigil.health.v0.schema.json",
 			decode: decode[grafana.HealthDoc],
-			render: func(w io.Writer, doc any) error { return render.Health(w, doc.(*grafana.HealthDoc)) },
+			render: renderDoc(render.Health),
 		},
 		{
 			name: "unavailable", kind: "health", schema: "vigil.health.v0.schema.json",
 			decode: decode[grafana.HealthDoc],
-			render: func(w io.Writer, doc any) error { return render.Health(w, doc.(*grafana.HealthDoc)) },
+			render: renderDoc(render.Health),
 		},
 		{
 			name: "backends", kind: "sources", schema: "vigil.sources.v0.schema.json",
 			decode: decode[sources.Doc],
-			render: func(w io.Writer, doc any) error { return render.Sources(w, doc.(*sources.Doc)) },
+			render: renderDoc(render.Sources),
 		},
 		{
 			name: "empty", kind: "sources", schema: "vigil.sources.v0.schema.json",
 			decode: decode[sources.Doc],
-			render: func(w io.Writer, doc any) error { return render.Sources(w, doc.(*sources.Doc)) },
+			render: renderDoc(render.Sources),
 		},
 	}
 }
@@ -229,7 +242,10 @@ func docID(doc any) string {
 	if !ok {
 		return ""
 	}
-	id, _ := m["$id"].(string)
+	id, ok := m["$id"].(string)
+	if !ok {
+		return ""
+	}
 	return id
 }
 
