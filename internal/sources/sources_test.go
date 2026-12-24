@@ -218,12 +218,25 @@ func schema(t *testing.T) *jsonschema.Schema {
 	return sch
 }
 
+func waitEntered(t *testing.T, ch <-chan struct{}, n int) {
+	t.Helper()
+	for range n {
+		select {
+		case <-ch:
+		case <-time.After(3 * time.Second):
+			t.Fatal("request did not reach the handler")
+		}
+	}
+}
+
 // TestInFlightBound proves each backend has one shared client: three concurrent
 // runs never put more than two requests on one backend's wire.
 func TestInFlightBound(t *testing.T) {
 	var inFlight, peak int32
 	entered := make(chan struct{}, 3)
 	release := make(chan struct{})
+	var releaseOnce sync.Once
+	releaseAll := func() { releaseOnce.Do(func() { close(release) }) }
 	prom := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		n := atomic.AddInt32(&inFlight, 1)
 		for {
@@ -238,6 +251,7 @@ func TestInFlightBound(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 	}))
 	t.Cleanup(prom.Close)
+	t.Cleanup(releaseAll)
 
 	cfg, ov := cfgFor(t, prom.URL, "http://unused.invalid")
 	cfg.Backends = cfg.Backends[:1]
@@ -250,9 +264,8 @@ func TestInFlightBound(t *testing.T) {
 			}
 		})
 	}
-	<-entered
-	<-entered
-	close(release)
+	waitEntered(t, entered, 2)
+	releaseAll()
 	wg.Wait()
 
 	if got := atomic.LoadInt32(&peak); got > 2 {

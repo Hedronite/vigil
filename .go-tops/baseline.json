@@ -46,7 +46,7 @@
       "github.com/Hedronite/vigil/internal/config.Config.validate": 26.92336589030804,
       "github.com/Hedronite/vigil/internal/config.Overlay.validate": 12.144,
       "github.com/Hedronite/vigil/internal/config.checkAddress": 11.968,
-      "github.com/Hedronite/vigil/internal/httpx.HTTPClient.Get": 14.030955718318758,
+      "github.com/Hedronite/vigil/internal/httpx.Client.Get": 14.030955718318758,
       "github.com/Hedronite/vigil/internal/httpx.parseBase": 12,
       "github.com/Hedronite/vigil/internal/httpx.validPath": 14,
       "github.com/Hedronite/vigil/internal/promclient.Query": 14.05436837346922

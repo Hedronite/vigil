@@ -237,21 +237,17 @@ func (c *HTTPClient) Get(ctx context.Context, req Request) (*Response, error) {
 		return nil, &Error{Code: "invalid_path"}
 	}
 	timeout := capTimeout(req.Timeout, c.timeout)
-	limit := c.maxBody
-	if req.MaxBody > 0 {
-		limit = capBody(req.MaxBody, HardMaxBody)
-	}
+	limit := c.bodyLimit(req)
 
 	// The deadline covers waiting for a slot, the call and the body read.
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
-	select {
-	case c.sem <- struct{}{}:
-		defer func() { <-c.sem }()
-	case <-ctx.Done():
-		return nil, ctxError(ctx)
+	release, err := c.acquireSlot(ctx)
+	if err != nil {
+		return nil, err
 	}
+	defer release()
 
 	hr, err := c.request(ctx, req)
 	if err != nil {
@@ -267,11 +263,39 @@ func (c *HTTPClient) Get(ctx context.Context, req Request) (*Response, error) {
 	}
 	defer func() { _ = resp.Body.Close() }()
 
+	return readBoundedResponse(ctx, resp, limit)
+}
+
+func (c *HTTPClient) bodyLimit(req Request) int64 {
+	limit := c.maxBody
+	if req.MaxBody > 0 {
+		limit = capBody(req.MaxBody, HardMaxBody)
+	}
+	return limit
+}
+
+func (c *HTTPClient) acquireSlot(ctx context.Context) (func(), error) {
+	select {
+	case c.sem <- struct{}{}:
+		return func() { <-c.sem }, nil
+	case <-ctx.Done():
+		return nil, ctxError(ctx)
+	}
+}
+
+func responseError(resp *http.Response, limit int64) error {
 	if resp.StatusCode >= 300 && resp.StatusCode < 400 {
-		return nil, &Error{Code: reasons.RedirectRefused, Status: resp.StatusCode}
+		return &Error{Code: reasons.RedirectRefused, Status: resp.StatusCode}
 	}
 	if resp.ContentLength > limit {
-		return nil, &Error{Code: reasons.BodyCap}
+		return &Error{Code: reasons.BodyCap}
+	}
+	return nil
+}
+
+func readBoundedResponse(ctx context.Context, resp *http.Response, limit int64) (*Response, error) {
+	if err := responseError(resp, limit); err != nil {
+		return nil, err
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, limit+1))
 	if err != nil {

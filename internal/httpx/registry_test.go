@@ -16,10 +16,11 @@ import (
 // peakServer is a backend that records how many calls it served at once.
 type peakServer struct {
 	*httptest.Server
-	cur, peak int32
-	mu        sync.Mutex
-	entered   chan struct{}
-	release   chan struct{}
+	cur, peak   int32
+	mu          sync.Mutex
+	entered     chan struct{}
+	release     chan struct{}
+	releaseOnce sync.Once
 }
 
 func newPeakServer(t *testing.T) *peakServer {
@@ -37,8 +38,11 @@ func newPeakServer(t *testing.T) *peakServer {
 		atomic.AddInt32(&p.cur, -1)
 	}))
 	t.Cleanup(p.Close)
+	t.Cleanup(p.closeRelease)
 	return p
 }
+
+func (p *peakServer) closeRelease() { p.releaseOnce.Do(func() { close(p.release) }) }
 
 func (p *peakServer) peakSeen() int32 {
 	p.mu.Lock()
@@ -95,9 +99,8 @@ func TestForBackendSharesOneSemaphorePerID(t *testing.T) {
 		defer close(done)
 		hammer(t, 9, func() (*HTTPClient, error) { return forBackend("prom", cfg, dialTo(srv.Server)) })
 	}()
-	<-srv.entered
-	<-srv.entered
-	close(srv.release)
+	waitEntered(t, srv.entered, 2)
+	srv.closeRelease()
 	<-done
 	// The literal 2 is the product rule; the constant could be changed along
 	// with the code.
@@ -131,12 +134,10 @@ func TestForBackendDoesNotShareAcrossIDs(t *testing.T) {
 			hammer(t, 6, func() (*HTTPClient, error) { return forBackend(tc.id, cfg, nil) })
 		})
 	}
-	<-a.entered
-	<-a.entered
-	<-b.entered
-	<-b.entered
-	close(a.release)
-	close(b.release)
+	waitEntered(t, a.entered, 2)
+	waitEntered(t, b.entered, 2)
+	a.closeRelease()
+	b.closeRelease()
 	wg.Wait()
 	// Each backend is held to two; neither one throttles the other.
 	if a.peakSeen() != 2 || b.peakSeen() != 2 {

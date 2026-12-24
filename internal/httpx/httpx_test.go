@@ -52,6 +52,19 @@ func mustCode(t *testing.T, err error, want string) {
 	}
 }
 
+// waitEntered waits for n handlers to report they are in flight, failing
+// instead of blocking forever when a refused request never reaches them.
+func waitEntered(t *testing.T, ch <-chan struct{}, n int) {
+	t.Helper()
+	for range n {
+		select {
+		case <-ch:
+		case <-time.After(3 * time.Second):
+			t.Fatal("request did not reach the handler")
+		}
+	}
+}
+
 func TestGetHappyPath(t *testing.T) {
 	var gotMethod, gotURI, gotAccept string
 	var gotLen int64
@@ -148,6 +161,33 @@ func TestRedirectsRefused(t *testing.T) {
 	}
 	if n := landed.Load(); n != 0 {
 		t.Errorf("a redirect was followed %d time(s)", n)
+	}
+}
+
+func TestRedirectBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		status  int
+		wantErr string
+	}{
+		{299, ""},
+		{300, reasons.RedirectRefused},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(tc.status)
+		}))
+		c := newTestClient(t, srv, Config{})
+		resp, err := c.Get(t.Context(), Request{Path: "/api/health"})
+		srv.Close()
+		if tc.wantErr == "" {
+			if err != nil || resp == nil || resp.Status != tc.status {
+				t.Errorf("status %d: resp=%+v err=%v", tc.status, resp, err)
+			}
+			continue
+		}
+		if resp != nil {
+			t.Errorf("status %d: got a response, want none", tc.status)
+		}
+		mustCode(t, err, tc.wantErr)
 	}
 }
 
@@ -410,6 +450,9 @@ func TestTwoInFlight(t *testing.T) {
 		atomic.AddInt32(&cur, -1)
 	}))
 	defer srv.Close()
+	var releaseOnce sync.Once
+	releaseAll := func() { releaseOnce.Do(func() { close(release) }) }
+	defer releaseAll()
 	c := newTestClient(t, srv, Config{Timeout: 5 * time.Second})
 	var wg sync.WaitGroup
 	for range 8 {
@@ -419,9 +462,8 @@ func TestTwoInFlight(t *testing.T) {
 			}
 		})
 	}
-	<-entered
-	<-entered
-	close(release)
+	waitEntered(t, entered, 2)
+	releaseAll()
 	wg.Wait()
 	mu.Lock()
 	got := peak
@@ -435,16 +477,18 @@ func TestTwoInFlight(t *testing.T) {
 
 func TestDeadlineCoversWaitingForSlot(t *testing.T) {
 	release := make(chan struct{})
-	var started sync.WaitGroup
-	started.Add(2)
+	started := make(chan struct{}, 2)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		started.Done()
+		started <- struct{}{}
 		select {
 		case <-release:
 		case <-r.Context().Done():
 		}
 	}))
 	defer srv.Close()
+	var releaseOnce sync.Once
+	releaseAll := func() { releaseOnce.Do(func() { close(release) }) }
+	defer releaseAll()
 	c := newTestClient(t, srv, Config{Timeout: 5 * time.Second})
 	var wg sync.WaitGroup
 	for range 2 {
@@ -454,14 +498,14 @@ func TestDeadlineCoversWaitingForSlot(t *testing.T) {
 			}
 		})
 	}
-	started.Wait()
+	waitEntered(t, started, 2)
 	start := time.Now()
 	_, err := c.Get(context.Background(), Request{Path: "/x", Timeout: 100 * time.Millisecond})
 	mustCode(t, err, reasons.Timeout)
 	if d := time.Since(start); d > 2*time.Second {
 		t.Errorf("waiting for a slot ignored the deadline: %v", d)
 	}
-	close(release)
+	releaseAll()
 	wg.Wait()
 }
 
